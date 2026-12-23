@@ -294,7 +294,9 @@ sled.position.copy(spare); { const p = wayAt(MARK.sled - 0.5); sled.rotation.y =
 const meter = params.has('fps') ? $('fps') : null; let last = 0, slow = 0, seen = 0, n = 0, busy = 0;
 const frame = now => {
   requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
-  if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { view.level--; slow = -1500; }
+  if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); 
+  // Battery savers hold pages at 30 fps. A plainer picture would not help then, so first check that drawing really is the slow part.
+  if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { view.level--; slow = -1500; } else slow = -8000; }
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 const W = { THREE, G, U, view, cam, lofi, other, rig, step, go, start: START, fires, wall, hump, drift, others, trail, land, input, sound, put, hut, grade, air, snow, paused: params.has('hold') }; if (import.meta.env.DEV || params.has('fps')) window.W = W;
