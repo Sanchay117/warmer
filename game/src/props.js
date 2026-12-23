@@ -120,10 +120,10 @@ export const makeFire = (scene, land, [x, z], { heat = 0, size = 1, fallen = 0 }
   return f;
 };
 
-// What is left of the things someone else burned: two sled runners at the third fire, a staff at the second, a corner of a scarf at the first
+// What is left of the things someone else burned: two sled runners lying behind the third fire, a staff at the second, a corner of a scarf at the first
 export const makeRelics = (scene, land) => {
   const char = flat(0x14110f), g = new THREE.Group(), at = ([x, z], a, b, up = 0) => V(x + a, land.H(x + a, z + b) + up, z + b), add = geo => { const o = new THREE.Mesh(geo, char); o.castShadow = o.receiveShadow = true; g.add(o); }; scene.add(g);
-  for (const [a, b, turn, tip] of [[-0.95, -0.55, 3.9, 0.3], [1.05, 0.1, 1.9, -0.22]]) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.2], [0.02, 0.5], [0.1, 0.8], [0.27, 0.95], [0.42, 0.88], [0.45, 0.76]].map(([y, z]) => V(0, y, z))), 22, 0.034, 7); t.deleteAttribute('uv'); const p = at(PLACE.fire3, a, b, 0.03); add(t.rotateZ(tip).rotateY(turn).translate(p.x, p.y, p.z)); }
+  for (const [a, b, turn, tip] of [[-0.9, 0.35, 2.7, 1.42], [0.75, 0.62, 0.6, -1.4]]) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.2], [0.02, 0.5], [0.1, 0.8], [0.27, 0.95], [0.42, 0.88], [0.45, 0.76]].map(([y, z]) => V(0, y, z))), 22, 0.034, 7); t.deleteAttribute('uv'); const p = at(PLACE.fire3, a, b, 0.05); add(t.scale(0.8, 0.8, 0.8).rotateZ(tip).rotateY(turn).translate(p.x, p.y, p.z)); }
   add(stick(at(PLACE.fire2, 0.3, 0.32, 0.2), at(PLACE.fire2, 1.02, 0.66, 0.05), 0.026, 0.034, 3)); join(g);
   const c = new THREE.PlaneGeometry(0.34, 0.5, 12, 16).rotateX(-Math.PI / 2).rotateY(0.9), p = c.attributes.position, o = at(PLACE.fire1, 0.95, 0.42); for (let i = 0; i < p.count; i++) { const k = 1 + 0.35 * noise(p.getX(i) * 9, 1, p.getZ(i) * 9), x = o.x + p.getX(i) * k, z = o.z + p.getZ(i) * k; p.setXYZ(i, x, land.H(x, z) + 0.035 + 0.05 * Math.max(0, noise(x * 11, 4, z * 7)), z); }
   c.computeVertexNormals(); const cloth = new THREE.Mesh(c, flat(0x7d2226, { side: THREE.DoubleSide })); cloth.castShadow = cloth.receiveShadow = true; scene.add(cloth);
@@ -211,21 +211,28 @@ export const makeShards = (scene, land, geo) => {
 };
 
 // ---------- the hut ----------
+// Boards: a gap between each, no two quite the same brown, grain along them. Upright on walls; along the hut on the floor and the roof.
+const boards = color => {
+  const m = flat(color); m.onBeforeCompile = s => {
+    s.uniforms.tN = U.tN; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vF = abs(normal);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vF;\n${NOISE}`).replace('#include <color_fragment>', `
+      float lying = step(.5, vF.y), end = step(.5, vF.x), u = mix(mix(vP.x, vP.z, end), vP.x, lying), v = mix(vP.y, vP.z, lying), b = u / .31, id = floor(b), f = fract(b);
+      float gap = smoothstep(0., .03, f) * smoothstep(1., .97, f), grain = N1(vec3(u * 16., v * 1.5, id * 3.7)), streak = vn(vec3(u * 95., v * 2.6, id));
+      diffuseColor.rgb *= (.60 + .55 * h31(vec3(id, end * 3., lying * 7.))) * (.50 + .85 * grain + .22 * streak) * mix(.12, 1., gap);`);
+  };
+  m.customProgramCacheKey = () => 'boards'; return m;
+};
 export const makeHut = (scene, land) => {
-  const [cx, cz] = PLACE.hut, y = 66.36, hut = new THREE.Group(), wood = flat(0x5b4231), dark = flat(0x3a2a1e), stone = flat(0x4a505c), W = 5.4, D = 4.6, HH = 2.9, T = 0.16, dx = PLACE.door[0] - cx; hut.position.set(cx, y, cz); scene.add(hut);
+  const [cx, cz] = PLACE.hut, y = 66.36, hut = new THREE.Group(), wood = boards(0x7d6a56), roof = boards(0x55463a), dark = flat(0x3a2a1e), stone = flat(0x4a505c), W = 5.4, D = 4.6, HH = 2.9, T = 0.16, dx = PLACE.door[0] - cx; hut.position.set(cx, y, cz); scene.add(hut);
   box(hut, stone, W + 0.5, 0.7, D + 0.5, 0, -0.33, 0); box(hut, wood, W, 0.06, D, 0, 0.02, 0);
   const wall = (w, h, d, x, yy, z) => box(hut, wood, w, h, d, x, yy, z), f = D / 2, half = W / 2, dw = 0.75, dh = 2.55;
   // front, with a doorway and a lit window; back, with a window onto the valley and a door that won't open
   const pane = (x, z, w, h, yy, zz) => { const edges = [x - w / 2, x + w / 2]; return { edges, w, h, yy, z: zz }; }, holes = { front: [[dx - dw, dx + dw, 0, dh], [1.15, 2.05, 1.15, 2.05]], back: [[-1.35, -0.1, 1.0, 2.15]] };
   const pierce = (list, z) => { let x = -half; for (const [a, b, lo, hi] of list) { if (a > x) wall(a - x, HH, T, (a + x) / 2, HH / 2, z); if (lo > 0) wall(b - a, lo, T, (a + b) / 2, lo / 2, z); wall(b - a, HH - hi, T, (a + b) / 2, (HH + hi) / 2, z); x = b; } wall(half - x, HH, T, (half + x) / 2, HH / 2, z); };
   pierce(holes.front, f); pierce(holes.back, -f); for (const s of [-1, 1]) { box(hut, wood, T, HH, D, s * half, HH / 2, 0); for (let i = 0; i < 5; i++) box(hut, dark, W * (1 - i * 0.2), 0.32, T, 0, HH + 0.16 + i * 0.32, s * f); }
-  for (let i = 1; i < 14; i++) { const z = -f + i * D / 14; box(hut, dark, 0.02, HH, 0.025, half - 0.085, HH / 2, z); box(hut, dark, 0.02, HH, 0.025, -half + 0.085, HH / 2, z); } // gaps between the boards
-  const roofSnow = snowRock({ detail: 0.4, level: 0.1 }), a = Math.atan2(1.65, half); for (const s of [-1, 1]) { box(hut, dark, half / Math.cos(a) + 0.55, 0.14, D + 1, s * (half / 2 + 0.16), HH + 0.8, 0, 0, 0, -s * a); const n = new THREE.Mesh(new THREE.BoxGeometry(half / Math.cos(a) + 0.6, 0.36, D + 1.1, 10, 2, 10), roofSnow); n.position.set(s * (half / 2 + 0.18), HH + 1.02, 0); n.rotation.z = -s * a; n.castShadow = n.receiveShadow = true; hut.add(n); }
+  const roofSnow = snowRock({ detail: 0.4, level: 0.1 }), a = Math.atan2(1.65, half); for (const s of [-1, 1]) { box(hut, roof, half / Math.cos(a) + 0.55, 0.14, D + 1, s * (half / 2 + 0.16), HH + 0.8, 0, 0, 0, -s * a); const n = new THREE.Mesh(new THREE.BoxGeometry(half / Math.cos(a) + 0.6, 0.36, D + 1.1, 10, 2, 10), roofSnow); n.position.set(s * (half / 2 + 0.18), HH + 1.02, 0); n.rotation.z = -s * a; n.castShadow = n.receiveShadow = true; hut.add(n); }
   for (const [a, b, lo, hi] of [holes.front[1], holes.back[0]]) { const z = a > 0 ? f : -f; box(hut, dark, 0.05, hi - lo, 0.2, (a + b) / 2, (lo + hi) / 2, z); box(hut, dark, b - a, 0.05, 0.2, (a + b) / 2, (lo + hi) / 2, z); }
   const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.3, 0.7), transparent: true, opacity: 0.9 }), g = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), glass); g.position.set(1.6, 1.6, f + 0.02); hut.add(g);
-  // a patch of green, far below
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const q = c.getContext('2d'), gr = q.createLinearGradient(0, 0, 0, 128); for (const [t, k] of [[0, '#16243f'], [0.36, '#3d5a63'], [0.42, '#6f9a5a'], [0.62, '#4f8a3a'], [1, '#234d24']]) gr.addColorStop(t, k); q.fillStyle = gr; q.fillRect(0, 0, 128, 128); q.fillStyle = 'rgba(30,60,40,.7)'; q.beginPath(); q.moveTo(0, 60); for (let i = 0; i <= 16; i++) q.lineTo(i * 8, 44 + 9 * Math.sin(i * 1.3) + 5 * Math.sin(i * 2.9)); q.lineTo(128, 62); q.fill();
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const view = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.4), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) })); view.position.set(-0.72, 1.5, -f - 1.5); view.visible = false; hut.add(view); // only shown from inside
   box(hut, dark, 1.2, 2.2, 0.1, 1.45, 1.1, -f + 0.12); box(hut, wood, 1.1, 0.12, 0.06, 1.45, 0.8, -f + 0.2); box(hut, wood, 1.1, 0.12, 0.06, 1.45, 1.6, -f + 0.2); // the back door, blocked by what has blown in around it
   const drift = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.5, 30, 20).rotateX(-Math.PI / 2).translate(0, 0, 0.75), roofSnow), dp = drift.geometry.attributes.position; for (let i = 0; i < dp.count; i++) { const x = dp.getX(i), z = dp.getZ(i); dp.setY(i, 0.02 + 0.66 * Math.max(0, 1 - Math.abs(x / 1.15) ** 2.4) * Math.exp(-((z / 0.5) ** 1.5)) * (1 + 0.16 * Math.sin(x * 4.3 + 1) + 0.1 * Math.sin(z * 8 + x * 5))); }
   drift.geometry.computeVertexNormals(); drift.position.set(1.42, 0, -f + 0.1); drift.receiveShadow = true; hut.add(drift);
@@ -233,13 +240,15 @@ export const makeHut = (scene, land) => {
   const table = [-0.72, -1.35]; box(hut, dark, 1.5, 0.07, 0.75, table[0], 0.82, table[1]); for (const [i, j] of [[-0.65, -0.3], [0.65, -0.3], [-0.65, 0.3], [0.65, 0.3]]) box(hut, dark, 0.08, 0.82, 0.08, table[0] + i, 0.41, table[1] + j);
   for (const i of [-0.5, 0.5]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8, 0, TAU, Math.PI / 2, Math.PI / 2), flat(0x6b5a48, { side: THREE.DoubleSide })); b.position.set(table[0] + i, 0.98, table[1] + 0.12); hut.add(b); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.42, 10), dark); s.position.set(table[0] + i * 1.5, 0.22, table[1] + 0.85); s.castShadow = true; hut.add(s); }
   const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.16, 12), flat(0x8a6a3a, { metalness: 0.4, roughness: 0.5 })); lampBase.position.set(table[0], 0.93, table[1]); hut.add(lampBase);
-  const red = flat(0xa3262a), staffMat = flat(0x5a3f28), left = -half + 0.12; for (const z of [0.55, -0.15]) box(hut, staffMat, 0.14, 0.05, 0.05, left + 0.05, 1.95, z);
-  const scarf = new THREE.Group(); hut.add(scarf); box(scarf, red, 0.07, 1.05, 0.2, left + 0.1, 1.42, 0.5); box(scarf, red, 0.07, 0.85, 0.18, left + 0.13, 1.5, 0.66);
+  const staffMat = flat(0x5a3f28), left = -half + 0.12; for (const z of [0.55, -0.15]) box(hut, staffMat, 0.14, 0.05, 0.05, left + 0.05, 1.95, z);
+  const scarf = new THREE.Group(); hut.add(scarf); for (const [long, z, out, k] of [[1.15, 0.47, 0.07, 1.3], [0.8, 0.62, 0.12, 4]]) { // hung over the peg: narrow at the top, in folds
+    const c = new THREE.PlaneGeometry(0.3, long, 16, 14).rotateY(Math.PI / 2), p = c.attributes.position; for (let i = 0; i < p.count; i++) { const v = 0.5 - p.getY(i) / long, w = p.getZ(i); p.setXYZ(i, left + out + 0.028 * Math.sin(w * 42 + k + v * 1.5) * smooth(0, 0.3, v) + 0.03 * v, 1.98 - v * long, z + (0.55 - z) * (1 - v) * 0.8 + w * lerp(0.42, 1, smooth(0, 0.5, v))); }
+    c.computeVertexNormals(); const m = new THREE.Mesh(c, flat(0xa3262a, { side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; scarf.add(m); }
   for (const z of [1.15, 1.6]) box(hut, staffMat, 0.16, 0.06, 0.16, left + 0.06, 1.5, z); const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.3, 8), staffMat); staff.position.set(left + 0.2, 1.15, 1.15); staff.rotation.z = 0.08; staff.castShadow = true; hut.add(staff);
-  const lamp = V(cx + table[0], y + 1.03, cz + table[1]); join(hut, [g, view, staff]);
+  const lamp = V(cx + table[0], y + 1.03, cz + table[1]); join(hut, [g, staff]);
   // Indoors he walks on the boards, a small step up from the snow
   const inside = (x, z, m = 0) => Math.abs(x - cx) < half - m && Math.abs(z - cz) < f - m, ground = land.H; land.H = (x, z) => inside(x, z, -0.05) ? Math.max(ground(x, z), y + 0.05) : ground(x, z);
-  return { group: hut, lamp, scarf, staff, glass, valley: view, window: V(cx + 1.6, y + 1.6, cz + f + 0.3), y, inside, door: V(PLACE.door[0], y, cz + f), dw, half, f, cx, cz, table: V(cx + table[0], y, cz + table[1]) };
+  return { group: hut, lamp, scarf, staff, glass, window: V(cx + 1.6, y + 1.6, cz + f + 0.3), y, inside, door: V(PLACE.door[0], y, cz + f), dw, half, f, cx, cz, table: V(cx + table[0], y, cz + table[1]) };
 };
 
 // ---------- the sled ----------

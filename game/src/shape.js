@@ -94,7 +94,7 @@ export const ground = (x, z) => {
   h += smooth(12, 60, out) * 16 * (ridged(x * 0.017, z * 0.017) - 0.35) * t * smooth(2, 9, nearest(x, z).d);
   if (z < -160) {                                                            // the ledge, then down the far side
     h = lerp(h, soft(SIDE, -z, 2) + 0.4 * fbm(x * 0.12, 2, z * 0.12, 3), smooth(-160, -165, z) * (1 - smooth(17, 42, Math.abs(x - 3))));
-    if (z < -181) h += -76 * smooth(-181, -268, z) + 150 * smooth(-430, -760, z) * ridged(x * 0.005 + 4, z * 0.005);
+    if (z < -176) h += -76 * smooth(-176, -258, z) + 150 * smooth(-430, -760, z) * ridged(x * 0.005 + 4, z * 0.005);
   }
   if (z < -62 && z > -176) { const n = nearest(x, z); if (n.d < 11) h = lerp(rise(n.s), h, lerp(1, smooth(2.1, 11, n.d), smooth(-62, -69, z))); }
   h = pad(h, x, z, PLACE.fire2, -5.5, 3.6, 8); h = pad(h, x, z, PLACE.fire3, 26, 4.5, 10); h = pad(h, x, z, PLACE.hut, 66.2, 4.4, 8);

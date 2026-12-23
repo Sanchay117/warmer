@@ -24,7 +24,7 @@ const noiseBlock = () => {
 
 // Values every shader shares. Lights in the air: xyz and strength, then colour.
 export const U = {
-  tN: { value: noiseBlock() }, uTime: { value: 0 }, uGust: { value: 0.4 }, uDawn: { value: 0 },
+  tN: { value: noiseBlock() }, uTime: { value: 0 }, uGust: { value: 0.4 }, uDawn: { value: 0 }, uFirst: { value: 0 },
   uMoon: { value: new THREE.Vector3(-0.8, 0.5, 0.3).normalize() },
   uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uPalm: { value: new THREE.Vector4(0, 16, 0, 0) },                  // the first fire, as the giant sees it
@@ -128,6 +128,7 @@ uniform vec4 uCloud;   // top height, softness, density, billow size
 uniform vec3 uHaze;    // density, falloff height, base height
 uniform vec4 uClear;   // where the air is kept clear, and how far
 uniform float uVeil, uVeilZ; // the storm that hides the giant, and where it starts
+uniform float uFirst;  // the first light of day on the far side of the pass, where the way out is
 uniform vec4 uGlow[4]; uniform vec3 uGlowCol[4]; uniform int uSteps;
 ${NOISE}
 // Inside the loop the detail level is worked out by hand from the step length: long steps read a blurrier noise.
@@ -154,6 +155,7 @@ void main(){
       float n = NL(vec3(p.xy * .018, p.z * .018 + uTime * .06), coarse(dt, .018)), r = length((p.xz - vec2(-30., uVeilZ + 230.)) * vec2(.92, 1.)) + (n - .47) * 70.; den += uVeil * smoothstep(230., 150., r) * smoothstep(340., 210., p.y + n * 60.) * .05 * (.45 + 1.1 * n); }
     if (cl > uCloud.z * .02) { float o = cloud(p + uMoon * uCloud.y * .6, lod); lit = .16 + 1.35 * exp(-o * uCloud.y * 1.2); }
     vec3 li = base * ph * lit + amb;
+    if (uFirst > .001) { den *= 1. - .72 * uFirst * smoothstep(-182., -235., p.z); li += vec3(.34,.13,.045) * uFirst * (1. - uDawn) * smoothstep(-300., -900., p.z) * exp(-max(p.y - 10., 0.) * .011); }
     for (int k = 0; k < 4; k++) { vec3 e = p - uGlow[k].xyz; li += uGlowCol[k] * uGlow[k].w / (dot(e, e) + 2.); }
     float a = 1. - exp(-den * dt); acc += T * a * li; T *= 1. - a; if (T < .01) break;
   }
@@ -162,7 +164,7 @@ void main(){
 
 // Puts the air over the picture without bleeding across edges, and draws the sky where there is nothing else
 export const JOIN = /* glsl */`
-precision highp float; varying vec2 vUv; uniform sampler2D tCol, tDepth, tAir; uniform vec2 uLow; uniform mat4 uInv; uniform vec3 uCam, uMoon; uniform float uStars, uDawn, uNear, uFar;
+precision highp float; varying vec2 vUv; uniform sampler2D tCol, tDepth, tAir; uniform vec2 uLow; uniform mat4 uInv; uniform vec3 uCam, uMoon; uniform float uStars, uDawn, uFirst, uNear, uFar;
 ${NOISE}
 float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
 vec3 sky(vec3 d){
@@ -171,6 +173,7 @@ vec3 sky(vec3 d){
   vec3 dawn = mix(mix(vec3(1.25,.62,.30), vec3(.30,.34,.52), smoothstep(0., .28, h)), vec3(.10,.17,.36), smoothstep(.1, .8, h));
   c = mix(c, mix(vec3(.16,.2,.32), dawn, .25 + .75 * east * east), uDawn);
   float night = 1. - uDawn * .92;
+  c += uFirst * night * pow(east, 5.) * (vec3(.40,.145,.045) * exp(-h * 17.) + vec3(.050,.040,.062) * exp(-h * 5.));
   c += vec3(.10,.15,.24) * (pow(m, 6.) * .32 + pow(m, 40.) * .5) * night + vec3(1.5,1.7,2.) * smoothstep(.99965, .9998, m) * night;
   float band = exp(-pow(dot(d, normalize(vec3(.55,.35,-.62))) * 3.2, 2.)), stars = uStars * night * night;
   c += vec3(.030,.038,.062) * band * smoothstep(.36, .8, N1(d * 5. + 3.)) * stars;

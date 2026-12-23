@@ -120,7 +120,7 @@ const ending = () => {
 const G = { beat: '', t: 0, flame: 0, has: { flame: false, scarf: false, staff: false }, free: false, hold: false, forced: 0, veil: 1, dawn: 0, moon: 0, wide: 0, fade: 1, wind: 0.55, gust: 0, exposed: 0, lit: [false, false, false], tend: 0, kept: 0, song: 0, choir: 0, hush: 0, steps: [], stepT: 0, back: false, speed: 1, look: null, time: 0, chosen: 0 };
 const hint = (text, show = true) => { const e = $('hint'); if (show && e.dataset.t !== text) { e.dataset.t = text; e.innerHTML = text; } e.classList.toggle('on', !!show && !!text); };
 const say = (id, on, html) => { if (html != null) $(id).innerHTML = html; $(id).classList.toggle('on', on); };
-const HOLD = () => input.touch ? 'Hold <b class="dot"></b> to shelter' : 'Hold <b>Space</b> to shelter', WALK = () => input.touch ? 'Left thumb to walk. Right thumb to look.' : '<b>W A S D</b> to walk. Mouse to look.';
+const HOLD = to => `Hold ${input.touch ? '<b class="dot"></b>' : '<b>Space</b>'} to ${to}`, WALK = () => input.touch ? 'Left thumb to walk. Right thumb to look.' : '<b>W A S D</b> to walk. Mouse to look.';
 const spare = V(PLACE.sled[0], 0, PLACE.sled[1]); spare.y = H(spare.x, spare.z);
 const go = b => { G.beat = b; G.t = 0; enter[b]?.(); };
 
@@ -128,7 +128,7 @@ const enter = {
   ice() { grade.uIce.value = 1; grade.uBreak.value = 0; grade.uCrack.value.forEach(c => c.set(0, 0, 0)); G.taps = 0; G.free = false; lofi.put(-2.0, -2.5, -0.62); rig.yaw = -0.25; rig.at.copy(lofi.pos); const m = hump.big; show(() => upright() ? cut(V(4.3 + m, H(4.3, 9.2) + 2.6 + 0.9 * m, 9.2), V(0.57, H(0, 0) + 4.2, -6.35), 64) : cut(V(4.9 + 1.2 * m, H(4.9, 8) + 2.3 + 0.9 * m, 8), V(-0.4, H(0, 0) + 4.4, -7), 54), 0); }, // the fire, the footprints and the lit window all have to fit, however big the mound has grown
   wake() { sound.crack(1); shake = 0.12; say('title', true); G.hush = 0; },
   up() { G.free = true; say('title', false); follow(2.6); },
-  hut() { show(() => cut(V(hut.cx + hut.half - 0.4, hut.y + 2.45, hut.cz + hut.f - 0.4), V(hut.cx - 1.05, hut.y + 0.95, hut.cz - 1.15), 74), 1.1); sound.creak(); },
+  hut() { show(() => cut(V(hut.cx + hut.half - 0.4, hut.y + 1.8, hut.cz + hut.f - 0.35), V(hut.cx - 0.95, hut.y + 1.12, hut.cz - 1.15), 70), 1.1); sound.creak(); }, // low enough to see the first light through the window
   door() { show(() => cut(V(9.7, hut.y + 1.7, -160.9), V(8.0, hut.y + 0.95, -170), 44), 1.3); G.look = null; },
   turn() { G.free = false; sound.whoosh(0.35, 3); G.back = true; },
   down() { G.free = true; },
@@ -164,19 +164,19 @@ const beats = {
   },
   wake(dt, i) { input.lock = G.t > 2.6; grade.uBreak.value = smooth(0, 1.1, G.t); if (G.t > 1.3) grade.uIce.value = 0; if (G.t > 5.5) hint(WALK()); if (G.t > 2.8 && (i.x || i.y)) go('up'); },
   up(dt) {
-    const p = lofi.pos, n = nearest(p.x, p.z); if (n.s < 9 && G.t < 9) hint(WALK(), G.t < 6); else if (near(p, fires[1].at, 5.2) && fires[1].heat < 0.5 && !G.tended) hint(HOLD()); else hint('', false);
+    const p = lofi.pos, n = nearest(p.x, p.z); if (n.s < 9 && G.t < 9) hint(WALK(), G.t < 6); else if (near(p, fires[1].at, 5.2) && fires[1].heat < 0.5 && !G.tended) hint(HOLD('shelter the embers')); else hint('', false);
     if (lofi.sit > 0.5 && near(p, fires[1].at, 2.6)) { fires[1].heat = Math.min(0.75, fires[1].heat + dt * 0.3); if (fires[1].heat > 0.4) G.tended = true; } else fires[1].heat = Math.max(0.1, fires[1].heat - dt * 0.02);
     const by = lofi.sit > 0.4 && near(p, fires[1].at, 2.8); if (by && !G.aside) { G.aside = true; const f = fires[1].at; show(() => cut(V(f.x + 5.0, H(f.x + 5, f.z - 4.2) + 1.7, f.z - 4.2), V(f.x + 0.3, f.y + 0.95, f.z + 0.8), 46), 2.2); } else if (!by && G.aside && lofi.sit < 0.3) { G.aside = false; follow(1.6); } // from the side, so the embers can be seen coming back
     if (lofi.sit > 0.6 && near(p, fires[2].at, 2.6) && Math.random() < dt * 9) sparks.spawn(fires[2].at.clone().add(V((Math.random() - 0.5) * 0.5, 0.12, 0)), V((Math.random() - 0.5) * 0.3, 0.35, -0.7), 1.4, 0.16, [0.035, 0.038, 0.045]);
     if (hut.inside(p.x, p.z, 0.35)) go('hut');
   },
   hut(dt) {
-    const p = lofi.pos, by = near(p, hut.table, 1.75); if (!G.has.flame) { hint(HOLD(), by && G.t > 0.8); if (by && lofi.sit > 0.7) { G.has = { flame: true, scarf: true, staff: true }; G.flame = 0.9; hut.scarf.visible = hut.staff.visible = false; sound.flare(); hint('', false); } } else hint('', false);
+    const p = lofi.pos, by = near(p, hut.table, 1.75); if (!G.has.flame) { hint(by ? HOLD('take the flame') : 'Walk to the lamp', G.t > 1); if (by && lofi.sit > 0.7) { G.has = { flame: true, scarf: true, staff: true }; G.flame = 0.9; hut.scarf.visible = hut.staff.visible = false; sound.flare(); G.took = G.t; } } else hint('Carry it outside', G.t - G.took > 1.5);
     if (!hut.inside(p.x, p.z, -0.1)) { if (G.has.flame) go('door'); else { go('up'); follow(1.2); } }
   },
   door(dt, i) {
     const p = lofi.pos, L = G.look; G.wind = ease(G.wind, p.z > -168.6 ? 1.5 : 0.8, dt, 2);
-    if (!L) { if (p.z > -168.7) { G.flame = Math.max(0.1, G.flame - dt * 0.3); hint(HOLD()); } if (p.z > -166) p.z = -166; if (hut.inside(p.x, p.z, 0.3)) return go('hut'); if (lofi.sit > 0.35 || (G.flame < 0.11 && G.t > 7)) { G.look = { t: 0, n: 0 }; hint('', false); const a = lofi.pos.clone(); show(() => cut(V(a.x + 0.5, hut.y + 4.7, a.z + 2.5), V(a.x - 0.25, hut.y - 0.1, a.z - 1.75), 50), 2.4); } return; }
+    if (!L) { if (p.z > -168.7) { G.flame = Math.max(0.1, G.flame - dt * 0.3); hint(HOLD('shelter the flame')); } else hint('', false); if (p.z > -166) p.z = -166; if (hut.inside(p.x, p.z, 0.3)) return go('hut'); if (lofi.sit > 0.35 || (G.flame < 0.11 && G.t > 7)) { G.look = { t: 0, n: 0 }; hint('', false); const a = lofi.pos.clone(); show(() => cut(V(a.x + 0.5, hut.y + 4.7, a.z + 2.5), V(a.x - 0.25, hut.y - 0.1, a.z - 1.75), 50), 2.4); } return; }
     // The light falls on the footprints: theirs, one after another, walking out
     L.t += dt; G.free = false; G.flame = Math.min(1, G.flame + dt * 0.4); G.forced = 0.3; while (L.n < out.length && L.t > 2.1 + L.n * 0.3) { out[L.n].hot = 1; sound.note(TUNE[L.n * 2 + 32] || TUNE[L.n * 2 + 33], { v: 0.12, warm: 0.3, long: 1.6 }); L.n++; }
     if (L.t > 2.2 + out.length * 0.3 + 0.9 && !i.hold) go('turn');
@@ -191,8 +191,8 @@ const beats = {
   },
   down(dt) {
     const p = lofi.pos; if (!G.rode && near(p, spare, 1.9)) return go('ride'); let h = null;
-    for (const i of [2, 1, 0]) if (!G.lit[i] && near(p, fires[i].at, 3.4)) { h = HOLD(); if (lofi.sit > 0.75 && near(p, fires[i].at, 2.7)) { G.tend += dt; if (G.tend > 0.5) { G.tend = 0; relight(i); if (G.beat !== 'down') return; } } }
-    hint(h, !!h && G.t > 1);
+    for (const i of [2, 1, 0]) if (!G.lit[i] && near(p, fires[i].at, 3.4)) { h = HOLD('light the fire'); if (lofi.sit > 0.75 && near(p, fires[i].at, 2.7)) { G.tend += dt; if (G.tend > 0.5) { G.tend = 0; relight(i); if (G.beat !== 'down') return; } } }
+    if (!h && G.flame < 0.35 && lofi.sit < 0.3) h = HOLD('shelter the flame'); hint(h, !!h && G.t > 1);
   },
   ride(dt, i) {
     const r = G.r, q = wayAt(r.s), drop = (H(q.x + q.fx, q.z + q.fz) - H(q.x - q.fx, q.z - q.fz)) / 2, stop = MARK.fire3 + 4, off = G.t - 0.7; // he hops on first, then it goes
@@ -210,7 +210,7 @@ const beats = {
     const p = lofi.pos, by = near(p, fires[0].at, 3), t = G.t; G.dawn = smooth(7, 42, t); if (by && lofi.sit > 0.7) { if (!G.reveal) G.kept += dt; G.away = 0; } else { G.kept = Math.max(0, G.kept - dt * 0.6); G.away = (G.away ?? 0) + dt; }
     hump.set(ease(hump.cover, G.away > 1.5 ? 0.75 : 0.16, dt, G.away > 1.5 ? 0.12 : 0.55)); if (t > 3.4 && (G.snore ?? 0) < t) { G.snore = t + 6.6; if (hump.cover < 0.5) sound.snore(); }
     if (upright() && !G.reveal) { const on = G.kept > 1.2 && lofi.sit > 0.7, y = hump.at.y; if (on !== !!G.near) { G.near = on; on ? show(() => cut(V(2.7, y + 2.2, -6.6), V(0.28, y + 1.4, 3.1), 54), 3) : follow(1.8); } }
-    say('left', t > 8.2 && t < 20 && by, `<q>${before.words}</q><small>${before.sui ? `waited ${long(before.hours)}` : 'the first to stay'}</small>`); hint(HOLD(), by && lofi.sit < 0.3 && t > 21 && t < 34);
+    say('left', t > 8.2 && t < 21 && by, `<q>${before.words}</q><small>from the one sitting here, ${before.sui ? `the last player. They stayed ${long(before.hours)} ago.` : 'the first who stayed.'}</small>`); hint(`${HOLD('stay with them')}, or walk away`, by && lofi.sit < 0.3 && !G.reveal && t > 16);
     snowOn(smooth(5, 24, G.kept)); if (G.kept > 25) return go('words'); if (p.z < -31) go('leave');
   },
   words(dt) { G.fade = ease(G.fade, 0.36, dt, 1); G.forced = 0.3; G.kept += dt; snowOn(smooth(5, 34, G.kept)); G.dawn = ease(G.dawn, 1, dt, 0.3); hump.set(ease(hump.cover, 0.12, dt, 0.5)); },
@@ -283,10 +283,10 @@ const step = (dt, raw = input.read()) => {
   const fl = 1 + 0.1 * Math.sin(T * 13) * Math.sin(T * 7.1), hand = G.has.flame ? smooth(0.02, 1, G.flame) * 0.85 + 0.12 : 0; flame.set(lofi.flame, G.has.flame ? (0.25 + 0.75 * G.flame) * fl : 0, cam, 0.1 + 0.5 * G.exposed * (1 - lofi.sit)); lamp.power = (G.has.flame ? 0.22 : 0.8) * fl; lampFlame.set(lamp.at, lamp.power, cam, 0);
   const held = V(-Math.sin(lofi.yaw), 0, -Math.cos(lofi.yaw)).multiplyScalar(lerp(0.45, 0.95, lofi.sit)).add(lofi.flame).add(V(0, lerp(0.42, 0.34, lofi.sit), 0)); // a little in front of him, or it burns out his face
   // A fire's light sits a little to its open side, so it doesn't bleach whoever is behind it
-  const all = [...fires.map(f => ({ at: V(f.at.x, f.at.y + lerp(0.4, 0.95, smooth(0.16, 0.6, f.heat)), f.at.z - 0.4), w: f.power * 7, r: 1 })), { at: held, w: hand * lerp(3.6, 2.1, lofi.sit) * fl, r: 1.6 }, { at: V(lamp.at.x, lamp.at.y + 0.35, lamp.at.z), w: lamp.power * (home ? 13 : 5), r: 1 }], focus = lofi.pos; for (const l of all) l.k = l.w * l.r / (14 + l.at.distanceToSquared(focus));
+  const all = [...fires.map(f => ({ at: V(f.at.x, f.at.y + lerp(0.4, 0.95, smooth(0.16, 0.6, f.heat)), f.at.z - 0.4), w: f.power * 7, r: 1 })), { at: held, w: hand * lerp(3.6, 2.1, lofi.sit) * fl, r: 1.6 }, { at: V(lamp.at.x, lamp.at.y + 0.35, lamp.at.z), w: lamp.power * (home ? 13 : 5), r: 1, c: 0xffb981 }], focus = lofi.pos; for (const l of all) l.k = l.w * l.r / (14 + l.at.distanceToSquared(focus));
   const farOff = fires[0].at.distanceTo(cam.position); U.uFar.value = fires[0].power * smooth(38, 105, farOff) * 1.5 * (1 - G.dawn);
   [[V(hut.window.x, hut.window.y + 0.011 * hut.window.distanceTo(cam.position), hut.window.z), 1.1 * smooth(0.1, 0.8, lamp.power) * (cam.position.z > hut.window.z ? 1 : 0), 14, 90, 0.08], ...fires.map(f => [V(f.at.x, f.at.y + 0.6, f.at.z), 0.8 * f.power, 26, 90, 0.05])].forEach(([at, k, a, b, size], n) => { const d = at.distanceTo(cam.position); halos[n].set(at, k * smooth(a, b, d), d * size); });
-  const top = [...all].sort((a, b) => b.k - a.k); lights.forEach((l, k) => { const s = top[k]; l.position.copy(s.at); l.intensity = s.w; }); for (let k = 0; k < 4; k++) { const s = top[k], far = s.at.distanceTo(cam.position); U.uGlow.value[k].set(s.at.x, s.at.y, s.at.z, s.w * (0.011 + 0.004 * Math.min(far, 220) * (far > 40 ? 1 : 0))); }
+  const top = [...all].sort((a, b) => b.k - a.k); lights.forEach((l, k) => { const s = top[k]; l.position.copy(s.at); l.intensity = s.w; l.color.setHex(s.c ?? 0xff9c52); }); for (let k = 0; k < 4; k++) { const s = top[k], far = s.at.distanceTo(cam.position); U.uGlow.value[k].set(s.at.x, s.at.y, s.at.z, s.w * (0.011 + 0.004 * Math.min(far, 220) * (far > 40 ? 1 : 0))); }
   U.uPalm.value.set(fires[0].at.x, fires[0].at.y + 3, fires[0].at.z, fires[0].power * 0.55 * (1 - G.veil) * (1 - G.dawn));
 
   // footprints cool after each step; soft ones blow away
@@ -295,7 +295,7 @@ const step = (dt, raw = input.read()) => {
   if (G.back && G.free && !lofi.ride) { const p = trail.at(lofi.pos.x, lofi.pos.z); if (p && p.i !== trail.last) { if (p.i > trail.last || trail.last - p.i > 6) { p.hot = 0.8; sound.note(p.note, { v: 0.15, warm: 0.35 + 0.65 * G.song, long: p.long }); if (p.bar !== trail.bar) { trail.bar = p.bar; const c2 = CHORDS[p.bar % CHORDS.length]; sound.chord(c2); if (G.song > 0.5) sound.bass(c2[0] - 12, 0.12 * G.song); } } trail.last = p.i; } }
 
   // air, moon, dawn
-  const m = G.wide, mixA = (k, out_) => k.map((v, n) => lerp(v, out_[n], m)); air.uCloud.value.set(...mixA(A.cloud, B.cloud)); air.uHaze.value.set(...mixA(A.haze, B.haze)); if (G.gone === 1) { air.uCloud.value.z *= 0.1; air.uCloud.value.x = 8; air.uHaze.value.x *= 0.8; } air.uVeil.value = G.veil; air.uVeilZ.value = Math.min(26, lofi.pos.z + lerp(40, 14, smooth(-30, -80, lofi.pos.z))); hut.valley.visible = G.beat === 'hut'; air.uClear.value.set(0, fires[0].at.y + 1, 0, lerp(26, 58, m));
+  const m = G.wide, mixA = (k, out_) => k.map((v, n) => lerp(v, out_[n], m)); air.uCloud.value.set(...mixA(A.cloud, B.cloud)); air.uHaze.value.set(...mixA(A.haze, B.haze)); if (G.gone === 1) { air.uCloud.value.z *= 0.1; air.uCloud.value.x = 8; air.uHaze.value.x *= 0.8; } air.uVeil.value = G.veil; air.uVeilZ.value = Math.min(26, lofi.pos.z + lerp(40, 14, smooth(-30, -80, lofi.pos.z))); U.uFirst.value = smooth(-88, -158, lofi.pos.z) * (1 - G.dawn); air.uClear.value.set(0, fires[0].at.y + 1, 0, lerp(26, 58, m));
   U.uMoon.value.copy(moonA).lerp(moonB, G.moon).normalize(); U.uDawn.value = G.dawn; U.uGust.value = 0.25 + now * 0.75; view.moon.intensity = lerp(lerp(0.62, 1.3, m), 1.5, G.dawn); view.moon.color.setHex(0x9dbcf2).lerp(new THREE.Color(0xffc9a0), G.dawn * 0.75); view.hemi.intensity = lerp(0.2, 1.1, G.dawn); grade.uExp.value = 1.24;
   moveCam(dt, i, want.lengthSq() > 0.05); view.shade(G.beat === 'turn' || (G.beat === 'down' && !G.rode) ? V(-20, 80, 0).lerp(lofi.pos, 1 - m) : lofi.pos, G.beat === 'turn' || (G.beat === 'down' && !G.rode) ? lerp(44, 330, m) : lofi.ride ? 90 : 44);
   grade.uFade.value = G.fade; grade.uFrost.value = ease(grade.uFrost.value, G.has.flame && G.beat !== 'turn' ? smooth(0.45, 0.06, G.flame) * 0.9 : 0, dt, 3);
