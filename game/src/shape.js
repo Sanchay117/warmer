@@ -67,6 +67,9 @@ export const nearest = (x, z) => {
   for (const j of [i - 1, i]) { const a = way[j], b = way[j + 1]; if (!a || !b) continue; const bx = b.x - a.x, bz = b.z - a.z, t = clamp(((x - a.x) * bx + (z - a.z) * bz) / (bx * bx + bz * bz), 0, 1), q = (x - a.x - bx * t) ** 2 + (z - a.z - bz * t) ** 2; if (q <= best) { best = q; s = lerp(a.s, b.s, t); } }
   return { d: Math.sqrt(best), i, s };
 };
+// Where the trail is after s metres, and which way it goes from there
+export const wayAt = s => { const k = clamp(s, 0, way.at(-1).s - 0.01) / way.at(-1).s * (way.length - 1), i = clamp(Math.floor(k), 0, way.length - 2), a = way[i], b = way[i + 1], c = way[Math.max(0, i - 2)], d = way[Math.min(way.length - 1, i + 3)], t = clamp((s - a.s) / (b.s - a.s), 0, 1), L = Math.hypot(d.x - c.x, d.z - c.z); return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), fx: (d.x - c.x) / L, fz: (d.z - c.z) / L }; };
+export const STRIDE = 0.8; // one step
 const at = (x, z) => nearest(x, z).s;
 export const MARK = { fire1: at(0.7, 0.8), fire2: at(1.2, -73), fire3: at(5, -124.4), sled: at(-1, -163.4), door: at(8.2, -170) };
 // Height of the trail: down a snow-filled gap between two fingers, then up the hill
