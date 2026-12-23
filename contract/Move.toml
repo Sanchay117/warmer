@@ -1,0 +1,4 @@
+[package]
+name = "warmer"
+edition = "2024"
+license = "MIT"
