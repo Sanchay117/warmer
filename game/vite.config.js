@@ -21,11 +21,13 @@ const saveShot = {
 };
 
 // On Vercel api/valley.js runs by itself. Here the dev server and the preview run the same file.
-const serve = load => async (req, res) => {
-  const chunks = []; for await (const c of req) chunks.push(c);
-  const handler = (await load())[req.method]; if (!handler) { res.statusCode = 405; return res.end(); }
-  const r = await handler(new Request(`http://${req.headers.host}${req.originalUrl}`, { method: req.method, headers: Object.entries(req.headers).filter(([k]) => !k.startsWith(':')), body: chunks.length ? Buffer.concat(chunks) : undefined }));
-  res.statusCode = r.status; r.headers.forEach((v, k) => res.setHeader(k, v)); res.end(Buffer.from(await r.arrayBuffer()));
+const serve = load => async (req, res, next) => {
+  try {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const handler = (await load())[req.method]; if (!handler) { res.statusCode = 405; return res.end(); }
+    const r = await handler(new Request(`http://${req.headers.host}${req.originalUrl}`, { method: req.method, headers: Object.entries(req.headers).filter(([k]) => !k.startsWith(':')), body: chunks.length ? Buffer.concat(chunks) : undefined }));
+    res.statusCode = r.status; r.headers.forEach((v, k) => res.setHeader(k, v)); res.end(Buffer.from(await r.arrayBuffer()));
+  } catch (e) { next(e); } // for example, the dev server restarted halfway because .env.local changed
 };
 const api = {
   name: 'api',
