@@ -46,7 +46,7 @@ const valley = async () => (await fetch(`${url}api/valley`)).json(), told = [], 
 const [ann, bo, cy, di, ed, flo] = await Promise.all(Array.from({ length: 6 }, player));
 await check('Ann plays from the ice, follows our walk and stays', async () => {
   const o = await ann.open(); assert.deepEqual([o.beat, o.follows, o.ours, o.prints], ['ice', 0, true, o.steps]);
-  const s = await ann.stay(); assert.equal(s.beat, 'after', s.log.join(', ')); assert.match(s.words, /I kept it lit for you.*waited/);
+  const s = await ann.stay(); assert.equal(s.beat, 'after', s.log.join(', ')); assert.match(s.words, /I kept it lit for you.*the last player, who has been sitting here for/);
   const e = await ann.end(); assert.deepEqual([e.state, e.number, e.found, e.ahead, e.button], ['kept', 1, 0, 0, 'Wake up as them']); assert.match(e.line, /^Whoever plays next/); assert.match(e.small, /were ours, left there to begin with.*kept on Sui/);
 });
 await check('Ann comes back and sees her own mound. Bo follows her footprints and frees her', async () => {

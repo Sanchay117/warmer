@@ -48,7 +48,9 @@ if (cmd === 'show' || cmd === 'save') {
   if (save) console.log(`Saved in ${to}`); process.exit(0);
 }
 
-const go = async (tx, signer, name) => { const result = await client.signAndExecuteTransaction({ transaction: tx, signer, include: { effects: true, objectTypes: true } }), t = result.Transaction ?? result.FailedTransaction; if (!t.status.success) throw Error(`${name}: ${t.status.error?.message}`); await client.waitForTransaction({ result }); const g = t.effects.gasUsed; console.log(`${name}: ${t.digest}, cost ${coins(BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate))} SUI`); return t; };
+// It has already gone through by then. This only waits until it can be read back, and asks again if an answer gets lost.
+const settle = async result => { for (let k = 1; ; k++) try { return await client.waitForTransaction({ result, timeout: 8000 }); } catch (e) { if (k === 5) throw e; } };
+const go = async (tx, signer, name) => { const result = await client.signAndExecuteTransaction({ transaction: tx, signer, include: { effects: true, objectTypes: true } }), t = result.Transaction ?? result.FailedTransaction; if (!t.status.success) throw Error(`${name}: ${t.status.error?.message}`); await settle(result); const g = t.effects.gasUsed; console.log(`${name}: ${t.digest}, cost ${coins(BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate))} SUI`); return t; };
 const owner = key('WARMER_OWNER_KEY'), keeper = key('WARMER_KEY'), me = owner.toSuiAddress(); if (!local && nets[net].valley) throw Error(`There is already a valley on ${net}: ${nets[net].valley}. A new one would leave everyone in it behind. If you mean it, set it to null in server/nets.js first.`);
 if (await balance(me) < 2n * SUI) await askFaucet(me); const have = await balance(me);
 if (have < 2n * SUI) throw Error(`${me} has ${coins(have)} SUI on ${net}. It needs 2: about 1.1 to publish, and the rest pays for players' walks at about 0.02 each. Try again later, or ask at faucet.sui.io.`);

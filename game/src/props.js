@@ -120,10 +120,14 @@ export const makeFire = (scene, land, [x, z], { heat = 0, size = 1, fallen = 0 }
   return f;
 };
 
-// What is left of the things someone else burned: two sled runners lying behind the third fire, a staff at the second, a corner of a scarf at the first
+// What is left of the things someone else burned: the front of a sled at the third fire, a staff at the second, a corner of a scarf at the first
 export const makeRelics = (scene, land) => {
   const char = flat(0x14110f), g = new THREE.Group(), at = ([x, z], a, b, up = 0) => V(x + a, land.H(x + a, z + b) + up, z + b), add = geo => { const o = new THREE.Mesh(geo, char); o.castShadow = o.receiveShadow = true; g.add(o); }; scene.add(g);
-  for (const [a, b, turn, tip] of [[-0.9, 0.35, 2.7, 1.42], [0.75, 0.62, 0.6, -1.4]]) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.2], [0.02, 0.5], [0.1, 0.8], [0.27, 0.95], [0.42, 0.88], [0.45, 0.76]].map(([y, z]) => V(0, y, z))), 22, 0.034, 7); t.deleteAttribute('uv'); const p = at(PLACE.fire3, a, b, 0.05); add(t.scale(0.8, 0.8, 0.8).rotateZ(tip).rotateY(turn).translate(p.x, p.y, p.z)); }
+  { // the front of a sled, still sticking out of the ashes: two runners and the bar between them
+    const turn = -1.05, p = at(PLACE.fire3, -0.3, 0.2, 0.03), far = at(PLACE.fire3, -0.3 + Math.sin(turn), 0.2 + Math.cos(turn), 0.03), lay = geo => add(geo.rotateX(-Math.atan2(far.y - p.y, 1)).rotateY(turn).translate(p.x, p.y, p.z));
+    for (const side of [-0.25, 0.25]) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.02, 0.3], [0.02, 0.75], [0.06, 1.05], [0.2, 1.24], [0.35, 1.2], [0.39, 1.09]].map(([y, z]) => V(side, y, z))), 26, 0.036, 7); t.deleteAttribute('uv'); lay(t); }
+    lay(stick(V(-0.29, 0.09, 0.98), V(0.29, 0.1, 0.96), 0.026, 0.03, 5)); lay(stick(V(-0.25, 0.05, 0.62), V(0.02, 0.09, 0.6), 0.024, 0.014, 8));
+  }
   add(stick(at(PLACE.fire2, 0.3, 0.32, 0.2), at(PLACE.fire2, 1.02, 0.66, 0.05), 0.026, 0.034, 3)); join(g);
   const c = new THREE.PlaneGeometry(0.34, 0.5, 12, 16).rotateX(-Math.PI / 2).rotateY(0.9), p = c.attributes.position, o = at(PLACE.fire1, 0.95, 0.42); for (let i = 0; i < p.count; i++) { const k = 1 + 0.35 * noise(p.getX(i) * 9, 1, p.getZ(i) * 9), x = o.x + p.getX(i) * k, z = o.z + p.getZ(i) * k; p.setXYZ(i, x, land.H(x, z) + 0.035 + 0.05 * Math.max(0, noise(x * 11, 4, z * 7)), z); }
   c.computeVertexNormals(); const cloth = new THREE.Mesh(c, flat(0x7d2226, { side: THREE.DoubleSide })); cloth.castShadow = cloth.receiveShadow = true; scene.add(cloth);

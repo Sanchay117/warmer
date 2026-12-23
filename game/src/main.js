@@ -210,7 +210,7 @@ const beats = {
     const p = lofi.pos, by = near(p, fires[0].at, 3), t = G.t; G.dawn = smooth(7, 42, t); if (by && lofi.sit > 0.7) { if (!G.reveal) G.kept += dt; G.away = 0; } else { G.kept = Math.max(0, G.kept - dt * 0.6); G.away = (G.away ?? 0) + dt; }
     hump.set(ease(hump.cover, G.away > 1.5 ? 0.75 : 0.16, dt, G.away > 1.5 ? 0.12 : 0.55)); if (t > 3.4 && (G.snore ?? 0) < t) { G.snore = t + 6.6; if (hump.cover < 0.5) sound.snore(); }
     if (upright() && !G.reveal) { const on = G.kept > 1.2 && lofi.sit > 0.7, y = hump.at.y; if (on !== !!G.near) { G.near = on; on ? show(() => cut(V(2.7, y + 2.2, -6.6), V(0.28, y + 1.4, 3.1), 54), 3) : follow(1.8); } }
-    say('left', t > 8.2 && t < 21 && by, `<q>${before.words}</q><small>from the one sitting here, ${before.sui ? `the last player. They stayed ${long(before.hours)} ago.` : 'the first who stayed.'}</small>`); hint(`${HOLD('stay with them')}, or walk away`, by && lofi.sit < 0.3 && !G.reveal && t > 16);
+    say('left', t > 8.2 && t < 21 && by, `<q>${before.words}</q><small>Left for you by ${before.sui ? `the last player, who has been sitting here for ${long(before.hours)}` : 'the first one who sat here'}</small>`); hint(`${HOLD('stay with them')}, or walk away`, by && lofi.sit < 0.3 && !G.reveal && t > 16);
     snowOn(smooth(5, 24, G.kept)); if (G.kept > 25) return go('words'); if (p.z < -31) go('leave');
   },
   words(dt) { G.fade = ease(G.fade, 0.36, dt, 1); G.forced = 0.3; G.kept += dt; snowOn(smooth(5, 34, G.kept)); G.dawn = ease(G.dawn, 1, dt, 0.3); hump.set(ease(hump.cover, 0.12, dt, 0.5)); },
@@ -281,7 +281,7 @@ const step = (dt, raw = input.read()) => {
   // fires, and which lights matter from here
   fires.forEach(f => { if (f.target) f.heat = ease(f.heat, f.target, dt, 1.4); f.update(cam, 0.34 * (0.5 + 0.5 * now)); if (f.heat > 0.4 && Math.random() < dt * 7 * f.heat) sparks.spawn(f.at.clone().add(V((Math.random() - 0.5) * 0.3, 0.4, 0)), V((Math.random() - 0.5) * 0.5, 0.9 + Math.random() * 0.9, -0.5 - now * 0.8), 1.4, 0.04, [5, 1.7, 0.35]); });
   const fl = 1 + 0.1 * Math.sin(T * 13) * Math.sin(T * 7.1), hand = G.has.flame ? smooth(0.02, 1, G.flame) * 0.85 + 0.12 : 0; flame.set(lofi.flame, G.has.flame ? (0.25 + 0.75 * G.flame) * fl : 0, cam, 0.1 + 0.5 * G.exposed * (1 - lofi.sit)); lamp.power = (G.has.flame ? 0.22 : 0.8) * fl; lampFlame.set(lamp.at, lamp.power, cam, 0);
-  const held = V(-Math.sin(lofi.yaw), 0, -Math.cos(lofi.yaw)).multiplyScalar(lerp(0.45, 0.95, lofi.sit)).add(lofi.flame).add(V(0, lerp(0.42, 0.34, lofi.sit), 0)); // a little in front of him, or it burns out his face
+  const held = V(-Math.sin(lofi.yaw), 0, -Math.cos(lofi.yaw)).multiplyScalar(lerp(0.85, 0.95, lofi.sit)).add(lofi.flame).add(V(0, lerp(0.42, 0.34, lofi.sit), 0)); // a little in front of him, or it burns out his face
   // A fire's light sits a little to its open side, so it doesn't bleach whoever is behind it
   const all = [...fires.map(f => ({ at: V(f.at.x, f.at.y + lerp(0.4, 0.95, smooth(0.16, 0.6, f.heat)), f.at.z - 0.4), w: f.power * 7, r: 1 })), { at: held, w: hand * lerp(3.6, 2.1, lofi.sit) * fl, r: 1.6 }, { at: V(lamp.at.x, lamp.at.y + 0.35, lamp.at.z), w: lamp.power * (home ? 13 : 5), r: 1, c: 0xffb981 }], focus = lofi.pos; for (const l of all) l.k = l.w * l.r / (14 + l.at.distanceToSquared(focus));
   const farOff = fires[0].at.distanceTo(cam.position); U.uFar.value = fires[0].power * smooth(38, 105, farOff) * 1.5 * (1 - G.dawn);
