@@ -3,7 +3,7 @@ import { U } from './glsl.js';
 import { makeView } from './view.js';
 import { makeLand } from './land.js';
 import { loadYeti, makeYeti, freeze, sitPose } from './lofi.js';
-import { makePrints, makeSledLines, makeFire, makeFlame, makeHalo, makeSitter, makeWall, makeShards, makeHut, makeSled, makeSnow, makeSparks } from './props.js';
+import { makePrints, makeSledLines, makeFire, makeRelics, makeFlame, makeHalo, makeSitter, makeWall, makeShards, makeHut, makeSled, makeSnow, makeSparks } from './props.js';
 import { PLACE, MARK, STRIDE, way, wayAt, nearest, clamp, lerp, smooth, noise } from './shape.js';
 import { makeSound, TUNE, CHORDS } from './sound.js';
 import { makeInput } from './input.js';
@@ -21,16 +21,13 @@ const [land, skin, small] = await Promise.all([makeLand(scene), loadYeti('lofi')
 const seated = freeze(skin, sitPose()), seatedSmall = freeze(small, sitPose());
 const beside = (s, side) => { const p = wayAt(s); return [p.x - p.fz * side, p.z + p.fx * side]; }; // side > 0 is to the right, going up
 
-const fires = [makeFire(scene, land, PLACE.fire1, { heat: 1 }), makeFire(scene, land, PLACE.fire2, { heat: 0.1 }), makeFire(scene, land, PLACE.fire3, { heat: 0 })];
+const fires = [makeFire(scene, land, PLACE.fire1, { heat: 1 }), makeFire(scene, land, PLACE.fire2, { heat: 0.1, fallen: 0.6 }), makeFire(scene, land, PLACE.fire3, { heat: 0, fallen: 1 })];
 const hump = makeSitter(scene, land, seated, PLACE.hump, { shells: 12 }), drift = makeSitter(scene, land, seated, PLACE.drift, { scale: 1.85, tint: 1, shells: 10 });
 const others = [[41, 2.1, 0.95], [63.5, -2.2, 1.15], [93, 3.1, 1.0], [112, 3.3, 1.3], [131, 2.9, 0.9]].map(([s, side, scale]) => makeSitter(scene, land, seated, beside(s, side), { scale, tint: 0.7, shells: 7 }));
 const wall = makeWall(scene, land, seatedSmall), shards = makeShards(scene, land, seated), hut = makeHut(scene, land), sled = makeSled(scene), snow = makeSnow(scene), sparks = makeSparks(scene);
 const lines = makeSledLines(scene, land, MARK.fire3 + 3, MARK.sled + 1), lofi = makeYeti(skin, land), other = makeYeti(skin, land); scene.add(lofi.group, other.group); other.group.visible = false; other.own.uTint.value = 0.5;
 const flame = makeFlame(scene, 0.5), lampFlame = makeFlame(scene, 0.32), halos = [0, 1, 2, 3].map(() => makeHalo(scene));
-{ // burnt runners in the third fire, a charred staff in the second, a scrap of cloth in the first
-  const char = new THREE.MeshStandardMaterial({ color: 0x0d0a09, roughness: 1 }), rag = new THREE.MeshStandardMaterial({ color: 0x5e1a1c, roughness: 1 }), put = (w, h, d, [x, z], dx, dz, ry, rz, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x + dx, H(x + dx, z + dz) + 0.09, z + dz); b.rotation.set(0.05, ry, rz); b.castShadow = true; scene.add(b); };
-  put(0.06, 0.06, 1.35, PLACE.fire3, -0.35, 0.15, 0.5, 0.1, char); put(0.06, 0.06, 1.1, PLACE.fire3, 0.42, -0.1, -0.35, -0.2, char); put(0.06, 0.06, 0.95, PLACE.fire2, 0.5, 0.2, 1.1, 0.1, char); put(0.2, 0.02, 0.32, PLACE.fire1, 0.72, 0.28, 0.7, 0.05, rag);
-}
+makeRelics(scene, land);
 // What he takes from the hut
 const onChest = new THREE.Group(), onHead = new THREE.Group(); onChest.matrixAutoUpdate = onHead.matrixAutoUpdate = false; lofi.group.add(onChest, onHead);
 const red = new THREE.MeshStandardMaterial({ color: 0xb02a2c, roughness: 1, side: THREE.DoubleSide }), scarf = new THREE.Group(), loop = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.085, 10, 24).rotateX(Math.PI / 2).scale(1, 1.1, 0.92), red), tailGeo = new THREE.PlaneGeometry(0.2, 1.05, 1, 12).translate(0, -0.52, 0), tail = new THREE.Mesh(tailGeo, red), staff = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0x5a3f28, roughness: 1 }));
@@ -44,7 +41,16 @@ const trail = (() => {
   let used = [];
   return { list, last: -1,
     lay(steps) { steps.forEach(([x, z, yaw, side, time], i) => { const n = (((i - steps.length) % N) + N) % N; list.push(Object.assign(theirs.add(x, z, yaw, side, 0.95), { i, long: time, note: TUNE[n], bar: Math.floor(n / 8) })); }); },
-    snap(x, z) { let best = null, d = 0.42; for (const p of list) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d && !used.includes(p)) { d = q; best = p; } } if (best) { used.push(best); if (used.length > 3) used.shift(); } return best; },
+    // Where a foot that would land at x, z should go instead. Only a footprint on its own side and within easy reach will do. When he is out of step with them, a slightly longer or shorter step brings him in.
+    snap(x, z, dx, dz) {
+      let best = null, d = 0.8; for (const p of list) { const a = p.x - x, b = p.z - z, across = Math.abs(b * dx - a * dz), along = Math.abs(a * dx + b * dz); if (across < 0.17 && along < d && !used.includes(p)) { d = along; best = p; } }
+      if (!best) return null; if (d > 0.42) { const k = ((best.x - x) * dx + (best.z - z) * dz) / 2; return { x: x + dx * k, z: z + dz * k }; } used.push(best); if (used.length > 3) used.shift(); return { x: best.x, z: best.z, print: best };
+    },
+    // The way back to the middle of them, for someone walking along them
+    pull(x, z, dx, dz) {
+      let k = -1, d = 1.3; for (let i = 0; i < list.length; i++) { const q = (list[i].x - x) ** 2 + (list[i].z - z) ** 2; if (q < d) { d = q; k = i; } } if (k < 0) return 0;
+      const p = list[k], a = list[k - 1] ?? p, b = list[k + 1] ?? p, L = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, same = Math.abs(ux * dx + uz * dz); return clamp((((a.x + 2 * p.x + b.x) / 4 - x) * -dz + ((a.z + 2 * p.z + b.z) / 4 - z) * dx) * 2.6, -0.8, 0.8) * smooth(0.75, 0.92, same);
+    },
     at(x, z, r = 1.8) { let best = null, d = r * r; for (const p of list) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) { d = q; best = p; } } return best; } };
 })();
 const out = []; for (let s = MARK.door + 0.1; s > MARK.sled + 0.6; s -= STRIDE) { const p = wayAt(Math.min(s, MARK.door - 0.2)), side = out.length & 1, o = -0.72 + (side ? 0.16 : -0.16); out.push(clear.add(p.x - p.fz * o, p.z + p.fx * o, Math.atan2(p.fx, p.fz), side, 0.8)); }
@@ -87,11 +93,12 @@ const moveCam = (dt, i, moving) => {
     const along = n.d < 4.5 && n.s > 1 && n.s < MARK.door - 3, goal = along ? Math.atan2(-(there.x - lofi.pos.x), -(there.z - lofi.pos.z)) : walkYaw, off = angle(goal - rig.yaw), k = (along ? 1.5 : Math.abs(off) > 2.4 ? 0 : 0.8) * smooth(0.9, 1.8, rig.idle); rig.yaw += clamp(off * k, -1.3, 1.3) * dt;
   }
   if (lofi.ride) { rig.yaw += angle(lofi.ride.back - rig.yaw) * (1 - Math.exp(-dt * 2.2)); }
+  if (rig.aim != null) { const a = angle(rig.aim - rig.yaw); rig.yaw += a * (1 - Math.exp(-dt * 2.4)); if (touchy || Math.abs(a) < 0.03) rig.aim = null; } // swing round to face something, until the player looks elsewhere
   const fx = -Math.sin(rig.yaw), fz = -Math.cos(rig.yaw), ahead = clamp((H(lofi.pos.x + fx * 4, lofi.pos.z + fz * 4) - H(lofi.pos.x - fx * 3, lofi.pos.z - fz * 3)) / 7, -0.8, 0.8); if (rig.idle > 1.2) rig.pitch = ease(rig.pitch, (lofi.ride ? 0.2 : 0.13) - ahead * 0.5, dt, moving || lofi.ride ? 1.3 : 0.25);
-  const dist = lofi.ride ? 6.2 : lerp(rig.dist, 3.7, lofi.sit), goal = V(lofi.pos.x, lofi.pos.y + lerp(1.62, 1.05, lofi.sit), lofi.pos.z); rig.at.x = ease(rig.at.x, goal.x, dt, 14); rig.at.z = ease(rig.at.z, goal.z, dt, 14); rig.at.y = ease(rig.at.y, goal.y, dt, 6);
+  rig.far = ease(rig.far ?? 0, lofi.ride ? 1 : 0, dt, 2); const dist = lerp(lerp(rig.dist, 3.7, lofi.sit), 4.9, rig.far), goal = V(lofi.pos.x, lofi.pos.y + lerp(1.62, 1.05, lofi.sit), lofi.pos.z); rig.at.x = ease(rig.at.x, goal.x, dt, 14); rig.at.z = ease(rig.at.z, goal.z, dt, 14); rig.at.y = ease(rig.at.y, goal.y, dt, 6);
   const c = Math.cos(rig.pitch), p = V(rig.at.x - fx * dist * c - fz * rig.side, rig.at.y + Math.sin(rig.pitch) * dist + 0.12, rig.at.z - fz * dist * c + fx * rig.side); rig.room = Math.min(Math.max(0.28, beforeHut(rig.at, p) * 0.97), ease(rig.room ?? 1, 1, dt, 3)); p.lerpVectors(rig.at, p, rig.room);
   let need = 0; for (const t of [0.4, 0.7, 1]) need = Math.max(need, (tall(lerp(rig.at.x, p.x, t), lerp(rig.at.z, p.z, t)) + 0.5 - lerp(rig.at.y, p.y, t)) / Math.max(t, 0.6)); const lift = rig.lift = ease(rig.lift ?? 0, need, dt, need > (rig.lift ?? 0) ? 9 : 2.5); p.y = Math.max(p.y + lift, tall(p.x, p.z) + 0.35);
-  const own = { p, q: lookAt(p, V(rig.at.x - fz * rig.side + fx * 3, rig.at.y - Math.sin(rig.pitch) * 3 + 0.12 + lift * 0.35, rig.at.z + fx * rig.side + fz * 3)), fov: 58 };
+  const own = { p, q: lookAt(p, V(rig.at.x - fz * rig.side + fx * 3, rig.at.y - Math.sin(rig.pitch) * 3 + 0.12 + lift * 0.35, rig.at.z + fx * rig.side + fz * 3)), fov: 58 + 12 * rig.far * (G.slide ?? 0) };
   rig.k = clamp(rig.k + Math.sign(rig.kTo - rig.k) * dt * rig.speed, 0, 1); rig.mix = clamp((rig.mix ?? 1) + dt * rig.speed, 0, 1);
   let k = smooth(0, 1, rig.k), shot = rig.shot && k > 0 ? rig.shot(dt) : own; if (rig.from && rig.mix < 1) { const m = smooth(0, 1, rig.mix); shot = { p: rig.from.p.clone().lerp(shot.p, m), q: rig.from.q.clone().slerp(shot.q, m), fov: lerp(rig.from.fov, shot.fov, m) }; k = 1; }
   cam.position.lerpVectors(own.p, shot.p, k); cam.quaternion.slerpQuaternions(own.q, shot.q, k); cam.fov = lerp(own.fov, shot.fov, k) * (cam.aspect < 1 ? 1.25 : 1);
@@ -125,7 +132,7 @@ const enter = {
   door() { show(() => cut(V(9.7, hut.y + 1.7, -160.9), V(8.0, hut.y + 0.95, -170), 44), 1.3); G.look = null; },
   turn() { G.free = false; sound.whoosh(0.35, 3); G.back = true; },
   down() { G.free = true; },
-  ride() { G.free = false; G.r = { s: MARK.sled - 0.5, v: 1.5, side: 0 }; follow(1.6); sound.thud(0.3); sound.whoosh(0.3, 1.5); },
+  ride() { G.free = false; const s = nearest(spare.x, spare.z).s, q = wayAt(s); G.r = { s, v: 0, side: (spare.x - q.x) * q.fz - (spare.z - q.z) * q.fx, lean: 0, y: spare.y, vy: 0, jolt: 0, jv: 0 }; lofi.leap(() => { }, 0.4, 0.6); follow(1.6); sound.thud(0.3); sound.whoosh(0.3, 1.5); },
   choice() { G.kept = 0; },
   words() { G.free = false; document.exitPointerLock?.(); input.lock = false; $('words').innerHTML = '<p>Leave a few words for whoever comes next</p>' + WORDS.map((w, i) => `<button data-i="${i}">${w}</button>`).join(''); say('words', true); G.focus = '#words button'; show(() => cut(V(3.4, H(0, 0) + 1.5, -5.4), V(upright() ? 1 : 0.2, H(0, 0) + 2.6, 2), 58), 4); },
   after() { say('words', false); G.saved = leave({ steps: G.steps, words: G.chosen, reached: before.sui ? before.number : null, valley: before.valley }); G.has.flame = false; const a = V(4.6, H(4.6, 7.4) + 2.3, 7.4), b = V(-0.5, H(0, 0) + 2.7, -7), c = V(3.4, H(3.4, 10.5) + 3, 10.5), d = V(-0.13, H(0, 0) + 2.2, -6.1); show(() => upright() ? cut(c, d, 58) : cut(a, b, 54), 5); },
@@ -188,11 +195,16 @@ const beats = {
     hint(h, !!h && G.t > 1);
   },
   ride(dt, i) {
-    const r = G.r, q = wayAt(r.s), drop = (H(q.x + q.fx, q.z + q.fz) - H(q.x - q.fx, q.z - q.fz)) / 2, stop = MARK.fire3 + 4; r.v += (drop * 7.5 - 0.055 * r.v * r.v - 0.2) * dt; r.v = clamp(r.v, 1.4, 12); if (r.s < stop + 9) r.v = Math.min(r.v, 0.8 + (r.s - stop) * 0.95);
-    r.s -= r.v * dt; r.side = clamp(r.side + (i.x * 2.4 * Math.min(1, r.v / 4)) * dt, -1.7, 1.7); const x = q.x + q.fz * r.side, z = q.z - q.fx * r.side, y = H(x, z), n = land.N(x, z, 0.7), f = V(q.fx, 0, q.fz), s = V().crossVectors(f, n).normalize(); f.crossVectors(n, s);
-    sled.position.lerp(V(x, y, z), 1 - Math.exp(-dt * 20)); sled.quaternion.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(s, n, f.clone().negate())), 1 - Math.exp(-dt * 12)); lofi.ride = { pos: V(x, y + 0.26, z), yaw: Math.atan2(-q.fx, -q.fz), back: Math.atan2(q.fx, q.fz) };
-    for (let k = 0; k < r.v * dt * 7; k++) sparks.spawn(V(x + (Math.random() - 0.5) * 0.9, y + 0.05, z), V((Math.random() - 0.5) * 2 + q.fx, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 2 + q.fz), 0.6, 0.12, [0.09, 0.11, 0.15], -3); shake = Math.max(shake, r.v * 0.0016);
-    G.slide = r.v / 12; if (r.s < stop + 0.35) { lofi.ride = null; lofi.put(x + 0.9, z - 0.2, Math.atan2(q.fx, q.fz)); G.rode = true; G.slide = 0; rig.yaw = Math.PI * 0.92; go('down'); sound.thud(0.25); }
+    const r = G.r, q = wayAt(r.s), drop = (H(q.x + q.fx, q.z + q.fz) - H(q.x - q.fx, q.z - q.fz)) / 2, stop = MARK.fire3 + 4, off = G.t - 0.7; // he hops on first, then it goes
+    r.v = clamp(r.v + (drop * 7.5 - 0.055 * r.v * r.v - 0.2) * dt, Math.min(1.4, Math.max(0, off) * 2.2), off > 0 ? 12 : 0); if (r.s < stop + 9) r.v = Math.min(r.v, 0.8 + (r.s - stop) * 0.95); r.s -= r.v * dt;
+    const steer = i.x * Math.min(1, r.v / 4), soon = wayAt(r.s - 3), bend = angle(Math.atan2(-soon.fx, -soon.fz) - Math.atan2(-q.fx, -q.fz)); r.side = clamp(r.side + steer * 2.4 * dt, -1.7, 1.7); r.lean = ease(r.lean, clamp(bend * r.v * 0.3 - steer * 0.8, -1, 1), dt, 4.5);
+    const x = q.x + q.fz * r.side, z = q.z - q.fx * r.side, y = H(x, z), n = land.N(x, z, 0.7), f = V(q.fx, 0, q.fz), s = V().crossVectors(f, n).normalize(); f.crossVectors(n, s);
+    // Bumps throw him about a little, as if he sat on a spring
+    const vy = (y - r.y) / Math.max(dt, 1e-3), push = clamp((vy - r.vy) / Math.max(dt, 1e-3), -26, 26) + (Math.random() - 0.5) * r.v * 5; r.y = y; r.vy = vy; r.jv += (-push * 0.55 - 170 * r.jolt - 13 * r.jv) * dt; r.jolt = clamp(r.jolt + r.jv * dt, -0.07, 0.11);
+    sled.position.set(x, y, z); sled.quaternion.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(s, n, f.clone().negate())).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r.lean * 0.16, -r.lean * 0.09))), 1 - Math.exp(-dt * 14));
+    lofi.ride = { pos: V(x, y, z).addScaledVector(n, 0.27), yaw: Math.atan2(-q.fx, -q.fz), back: Math.atan2(q.fx, q.fz), q: sled.quaternion, lean: r.lean, jolt: r.jolt, up: Math.asin(clamp(f.y, -1, 1)) };
+    for (let k = 0; k < r.v * dt * 12; k++) { const e = Math.random() < 0.5 + r.lean * 0.4 ? -0.32 : 0.32, a = V(x, y + 0.04, z).addScaledVector(s, e).addScaledVector(f, 0.75 * Math.random()); sparks.spawn(a, V(s.x * e * 4 + f.x * 1.5 + (Math.random() - 0.5), 0.5 + Math.random() * (0.8 + r.v * 0.14), s.z * e * 4 + f.z * 1.5 + (Math.random() - 0.5)), 0.7, 0.16, [0.07, 0.085, 0.12], -3.5); } shake = Math.max(shake, r.v * 0.0006);
+    G.slide = r.v / 12; if (r.s < stop + 0.35) { lofi.leap(() => { lofi.ride = null; lofi.put(x + 0.95, z - 0.2, lofi.yaw); }); G.rode = true; G.slide = 0; rig.aim = Math.PI * 0.92; go('down'); sound.thud(0.25); }
   },
   choice(dt) {
     const p = lofi.pos, by = near(p, fires[0].at, 3), t = G.t; G.dawn = smooth(7, 42, t); if (by && lofi.sit > 0.7) { if (!G.reveal) G.kept += dt; G.away = 0; } else { G.kept = Math.max(0, G.kept - dt * 0.6); G.away = (G.away ?? 0) + dt; }
@@ -223,7 +235,7 @@ const shroud = makeSitter(scene, land, seatedSmall, [1.6, -1.9], { cover: 1, she
 const snowOn = k => { lofi.own.uCover.value = k * 0.95; if (k > 0.03 && lofi.sit > 0.8) { if (!shroud.root.visible || shroud.root.position.distanceTo(lofi.pos) > 0.3) shroud.root.position.set(lofi.pos.x, H(lofi.pos.x, lofi.pos.z), lofi.pos.z); shroud.root.visible = true; shroud.mound.visible = true; shroud.root.children[1].visible = false; shroud.set(k); shroud.root.children[1].visible = false; } else if (k < 0.02) shroud.root.visible = false; };
 
 // ---------- steps ----------
-lofi.snap = (x, z) => G.back ? null : trail.snap(x, z);
+lofi.snap = (x, z, dx, dz) => G.back ? null : trail.snap(x, z, dx, dz);
 lofi.onStep = s => {
   const inside = hut.inside(s.x, s.z), icy = G.has.flame; if (inside) return sound.step('wood');
   sound.step(s.print || icy ? 'ice' : 'snow', 0.6 + 0.4 * Math.min(1, s.speed / 2)); const v = Math.random; for (let k = 0; k < 3; k++) sparks.spawn(V(s.x, H(s.x, s.z) + 0.06, s.z), V((v() - 0.5) * 0.7, 0.4 + v() * 0.4, (v() - 0.5) * 0.7 - G.wind), 0.5, 0.09, [0.05, 0.06, 0.085], -1.5);
@@ -248,6 +260,7 @@ const step = (dt, raw = input.read()) => {
   // walking, in the direction the camera faces
   const c = rig.k > 0.5 ? (() => { const f = V(0, 0, -1).applyQuaternion(cam.quaternion); return Math.atan2(-f.x, -f.z); })() : rig.yaw, sit = (G.hold || G.forced > 0) && !lofi.ride && !G.stroll, want = V();
   if (G.free && !sit && (i.x || i.y)) { want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x); const into = want.z / (want.length() || 1); want.multiplyScalar((home ? 1.5 : 2.15) * G.speed * (into > 0 ? 1 - 0.26 * into * Math.min(1, G.exposed) : 1 - 0.13 * into * now)); }
+  if (!G.back && want.lengthSq() > 1) { const L = want.length(), dx = want.x / L, dz = want.z / L, k = trail.pull(lofi.pos.x, lofi.pos.z, dx, dz); want.x -= dz * k; want.z += dx * k; } // his whole body drifts over the footprints, not just his feet
   if (G.stroll && (G.beat === 'turn' || G.reveal)) want.copy(G.stroll); if (G.beat === 'leave') want.set(G.gone ? -0.22 : 0, 0, -1).setLength(G.gone ? 1.25 : 2.4);
   const upwind = clamp(lofi.vel.z / 2, -1, 1); if (G.beat !== 'leave') keepIn(lofi.pos, lofi.vel);
   lofi.own.uBlow.value.set(Math.sin(lofi.yaw), 0, -Math.cos(lofi.yaw)).multiplyScalar((1 - calm) * now * (0.9 + 0.25 * Math.sin(T * 9))); lofi.lookYaw = ease(lofi.lookYaw, G.beat === 'wake' ? Math.sin(G.t * 1.1) * 0.6 : 0, dt, 2);
@@ -269,7 +282,8 @@ const step = (dt, raw = input.read()) => {
   fires.forEach(f => { if (f.target) f.heat = ease(f.heat, f.target, dt, 1.4); f.update(cam, 0.34 * (0.5 + 0.5 * now)); if (f.heat > 0.4 && Math.random() < dt * 7 * f.heat) sparks.spawn(f.at.clone().add(V((Math.random() - 0.5) * 0.3, 0.4, 0)), V((Math.random() - 0.5) * 0.5, 0.9 + Math.random() * 0.9, -0.5 - now * 0.8), 1.4, 0.04, [5, 1.7, 0.35]); });
   const fl = 1 + 0.1 * Math.sin(T * 13) * Math.sin(T * 7.1), hand = G.has.flame ? smooth(0.02, 1, G.flame) * 0.85 + 0.12 : 0; flame.set(lofi.flame, G.has.flame ? (0.25 + 0.75 * G.flame) * fl : 0, cam, 0.1 + 0.5 * G.exposed * (1 - lofi.sit)); lamp.power = (G.has.flame ? 0.22 : 0.8) * fl; lampFlame.set(lamp.at, lamp.power, cam, 0);
   const held = V(-Math.sin(lofi.yaw), 0, -Math.cos(lofi.yaw)).multiplyScalar(lerp(0.45, 0.95, lofi.sit)).add(lofi.flame).add(V(0, lerp(0.42, 0.34, lofi.sit), 0)); // a little in front of him, or it burns out his face
-  const all = [...fires.map(f => ({ at: V(f.at.x, f.at.y + 0.85, f.at.z), w: f.power * 7.5, r: 1 })), { at: held, w: hand * lerp(3.6, 2.1, lofi.sit) * fl, r: 1.6 }, { at: V(lamp.at.x, lamp.at.y + 0.35, lamp.at.z), w: lamp.power * (home ? 13 : 5), r: 1 }], focus = lofi.pos; for (const l of all) l.k = l.w * l.r / (14 + l.at.distanceToSquared(focus));
+  // A fire's light sits a little to its open side, so it doesn't bleach whoever is behind it
+  const all = [...fires.map(f => ({ at: V(f.at.x, f.at.y + lerp(0.4, 0.95, smooth(0.16, 0.6, f.heat)), f.at.z - 0.4), w: f.power * 7, r: 1 })), { at: held, w: hand * lerp(3.6, 2.1, lofi.sit) * fl, r: 1.6 }, { at: V(lamp.at.x, lamp.at.y + 0.35, lamp.at.z), w: lamp.power * (home ? 13 : 5), r: 1 }], focus = lofi.pos; for (const l of all) l.k = l.w * l.r / (14 + l.at.distanceToSquared(focus));
   const farOff = fires[0].at.distanceTo(cam.position); U.uFar.value = fires[0].power * smooth(38, 105, farOff) * 1.5 * (1 - G.dawn);
   [[V(hut.window.x, hut.window.y + 0.011 * hut.window.distanceTo(cam.position), hut.window.z), 1.1 * smooth(0.1, 0.8, lamp.power) * (cam.position.z > hut.window.z ? 1 : 0), 14, 90, 0.08], ...fires.map(f => [V(f.at.x, f.at.y + 0.6, f.at.z), 0.8 * f.power, 26, 90, 0.05])].forEach(([at, k, a, b, size], n) => { const d = at.distanceTo(cam.position); halos[n].set(at, k * smooth(a, b, d), d * size); });
   const top = [...all].sort((a, b) => b.k - a.k); lights.forEach((l, k) => { const s = top[k]; l.position.copy(s.at); l.intensity = s.w; }); for (let k = 0; k < 4; k++) { const s = top[k], far = s.at.distanceTo(cam.position); U.uGlow.value[k].set(s.at.x, s.at.y, s.at.z, s.w * (0.011 + 0.004 * Math.min(far, 220) * (far > 40 ? 1 : 0))); }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { PLACE, MARK, way, nearest, clamp, lerp, smooth, noise } from './shape.js';
 import { U, NOISE, FLAME, snowRock } from './glsl.js';
 import { coat } from './lofi.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
@@ -75,19 +75,58 @@ export const makeSledLines = (scene, land, a, b) => {
 };
 
 // ---------- fire ----------
-const flameGeo = new THREE.PlaneGeometry(1.25, 1.5).translate(0, 0.72, 0);
+const flameGeo = new THREE.PlaneGeometry(1.7, 1.5).translate(0, 0.72, 0);
 export const makeFlame = (scene, size = 1) => {
   const uniforms = { ...U, uGain: { value: 4 }, uLean: { value: 0.34 }, uSeed: { value: Math.random() * 50 } };
   const m = new THREE.Mesh(flameGeo, new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: FLAME, uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   m.frustumCulled = false; scene.add(m);
-  return { m, set(at, k, cam, lean = 0) { m.visible = k > 0.01; if (!m.visible) return; m.position.copy(at); m.scale.setScalar(size * (0.25 + 0.75 * k)); m.rotation.set(0, Math.atan2(cam.position.x - at.x, cam.position.z - at.z), 0); uniforms.uLean.value = lean; uniforms.uGain.value = 1.5 + 2.6 * k; } };
+  return { m, set(at, k, cam, lean = 0) { m.visible = k > 0.01; if (!m.visible) return; m.position.copy(at); m.scale.setScalar(size * (0.25 + 0.75 * k)); m.rotation.set(0, Math.atan2(cam.position.x - at.x, cam.position.z - at.z), 0); uniforms.uLean.value = lean; uniforms.uGain.value = 1.3 + 1.7 * k; } };
 };
-export const makeFire = (scene, land, [x, z], { heat = 0, size = 1 } = {}) => {
-  const y = land.H(x, z), g = new THREE.Group(), coal = new THREE.MeshStandardMaterial({ color: 0x17100c, roughness: 1, emissive: 0xff3c06, emissiveIntensity: 0 }); g.position.set(x, y, z); scene.add(g);
-  for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3, m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.8, 7), coal); m.position.set(Math.cos(a) * 0.17, 0.09 + (i % 3) * 0.05, Math.sin(a) * 0.17); m.rotation.order = 'YXZ'; m.rotation.set(1.15, -a + Math.PI / 2, 0); m.castShadow = true; g.add(m); }
-  const ash = new THREE.Mesh(new THREE.CircleGeometry(0.62, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x12141a, roughness: 1, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); ash.position.y = 0.06; g.add(ash); join(g);
-  const flame = makeFlame(scene, size), at = V(x, y + 0.08, z), f = { at, group: g, heat, power: 0, update(cam, lean) { const h = f.heat, fl = 1 + 0.12 * Math.sin(U.uTime.value * 11) * Math.sin(U.uTime.value * 6.3); coal.emissiveIntensity = h * 1.6 * fl; flame.set(at, smooth(0.16, 1, h) * fl, cam, lean); f.power = (h < 0.16 ? h * 0.7 : 0.11 + smooth(0.16, 1, h)) * fl; } };
+// Bark at the ends, charcoal towards the middle, snow on top once it has gone cold. The heat shows in the cracks.
+const firewood = own => {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1 });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, own, { tN: U.tN, uTime: U.uTime });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vU = mat3(modelMatrix) * objectNormal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vU; uniform float uHeat, uTime; float gHot;\n${NOISE}`)
+      .replace('#include <color_fragment>', `
+        float n = N1(vP * 9.), grain = vn(vP * vec3(70., 26., 70.)), burnt = smoothstep(.60, .28, length(vP.xz) + (n - .47) * .45), split = pow(max(0., 1. - abs(N1(vP * 21. + 2.) - .47) * 9.), 3.);
+        vec3 col = mix(vec3(.10,.066,.043) + vec3(.13,.092,.06) * grain, vec3(.010,.010,.012) + .035 * grain, burnt); col = mix(col, vec3(.27,.27,.29), burnt * smoothstep(.60, .85, grain) * .55);
+        diffuseColor.rgb = mix(col, vec3(.80,.86,.95), smoothstep(.40, .75, normalize(vU).y + (n - .47) * .8) * (1. - smoothstep(0., .1, uHeat)));
+        gHot = uHeat * burnt * (split * .75 + .5 * smoothstep(.42, .62, n) * smoothstep(.34, .06, length(vP.xz))) * smoothstep(.40, .02, vP.y) * (.75 + .25 * sin(uTime * 2.3 + n * 40.));`)
+      .replace('#include <opaque_fragment>', 'outgoingLight += vec3(1., .17, .02) * gHot * 2.6 + vec3(1., .5, .14) * gHot * gHot * 2.2;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'firewood'; return m;
+};
+const stick = (a, b, r0, r1, seed) => { // a branch from a to b, not quite straight and not quite round
+  const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 9, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = Math.atan2(z, x), k = 1 + 0.13 * Math.sin(t * 3 + seed) + 0.1 * Math.sin(y * 13 + seed * 2 + t * 2); p.setXYZ(i, x * k + 0.03 * Math.sin(y * 4 + seed), y, z * k + 0.025 * Math.cos(y * 5 + seed)); }
+  g.deleteAttribute('uv'); g.computeVertexNormals(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); return g;
+};
+const rock = (r, seed, fine = 3) => { let g = new THREE.IcosahedronGeometry(1, fine); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-3); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.34 * noise(x * 1.3 + seed, y * 1.3, z * 1.3) + 0.12 * noise(x * 3 + seed, y * 3, z * 3); p.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g.scale(...r); };
+// A ring of stones, a bed of ash, and wood that has burnt down as far as "fallen" says (0: just built, 1: collapsed)
+export const makeFire = (scene, land, [x, z], { heat = 0, size = 1, fallen = 0 } = {}) => {
+  const y = land.H(x, z), g = new THREE.Group(), own = { uHeat: { value: 0 } }, mat = firewood(own), rnd = seeded(Math.round(x * 31 + z * 17) + 90), low = (a, b) => land.H(x + a, z + b) - y; g.position.set(x, y, z); scene.add(g);
+  const add = (geo, m, cast = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; o.receiveShadow = true; g.add(o); return o; };
+  for (const [a, r] of [[0.35, 0.075], [2.5, 0.068]]) add(stick(V(Math.cos(a) * 0.52, low(Math.cos(a) * 0.52, Math.sin(a) * 0.52) + 0.08, Math.sin(a) * 0.52), V(-Math.cos(a) * 0.46, low(-Math.cos(a) * 0.46, -Math.sin(a) * 0.46) + 0.1, -Math.sin(a) * 0.46), r, r * 0.8, a), mat);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.5 + rnd() * 0.4, down = fallen * (0.55 + 0.45 * rnd()), c = Math.cos(a), s = Math.sin(a), far = lerp(0.36, 0.5, down); add(stick(V(c * far, low(c * far, s * far) + 0.04, s * far), V(-c * lerp(0.1, 0.02, down) + (rnd() - 0.5) * 0.08, lerp(0.62, 0.17, down) + rnd() * 0.07, -s * lerp(0.1, 0.02, down) + (rnd() - 0.5) * 0.08), 0.052, 0.034, i * 1.7), mat); }
+  for (let i = 0; i < 18; i++) { const a = rnd() * TAU, r = 0.3 * Math.sqrt(rnd()), k = 0.03 + rnd() * 0.035; add(rock([k * 1.3, k, k * 1.1], i).translate(Math.cos(a) * r, low(Math.cos(a) * r, Math.sin(a) * r) + 0.05 + k * 0.4, Math.sin(a) * r), mat, false); }
+  const stone = snowRock({ detail: 0.5, level: 0.82 }); for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + rnd() * 0.22, r = 0.7 + rnd() * 0.07, k = 0.1 + rnd() * 0.055, c = Math.cos(a) * r, s = Math.sin(a) * r; add(rock([k * 1.35, k * 0.95, k * 1.15], i + 40).rotateY(rnd() * 6).translate(c, low(c, s) + k * 0.42, s), stone); }
+  { // ash, lying on the ground as it really is, darkest in the middle and wet snow at its edge
+    const R = 1.2, nr = 10, ns = 32, pos = [], col = [], idx = []; for (let i = 0; i <= nr; i++) for (let k = 0; k <= ns; k++) { const q = i / nr, a = k / ns * TAU, r = q * R * (1 + 0.2 * q * noise(Math.cos(a) * 1.6 + x, 3, Math.sin(a) * 1.6 + z)), px = Math.cos(a) * r, pz = Math.sin(a) * r, t = 0.5 + 0.5 * noise(px * 7, 1, pz * 7); pos.push(px, low(px, pz) + 0.035, pz); const c = q < 0.5 ? lerp(0.012, 0.1 + 0.07 * t, q * 2) : lerp(0.1 + 0.07 * t, 0.3, q * 2 - 1); col.push(c, c * 1.02, c * 1.1, smooth(1, 0.5, q)); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + 1, o + ns + 1, o + 1, o + ns + 2, o + ns + 1); } }
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); b.setIndex(idx); b.computeVertexNormals(); const o = new THREE.Mesh(b, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); o.receiveShadow = true; join(g); g.add(o);
+  }
+  const flames = [[0, 0, 1], [0.17, 0.06, 0.6], [-0.16, 0.09, 0.52]].map(([a, b, k]) => ({ f: makeFlame(scene, size * k), at: V(x + a, y + 0.06, z + b), k })), at = V(x, y + 0.08, z);
+  const f = { at, group: g, heat, power: 0, update(cam, lean) { const h = f.heat, T = U.uTime.value, fl = 1 + 0.12 * Math.sin(T * 11) * Math.sin(T * 6.3), up = smooth(0.16, 1, h); own.uHeat.value = (0.55 * smooth(0, 0.22, h) + 0.6 * h) * fl; flames.forEach((q, i) => q.f.set(q.at, up * fl * (i ? 0.75 + 0.25 * Math.sin(T * (5 + i) + i * 2) : 1), cam, lean)); f.power = (h < 0.16 ? h * 0.7 : 0.11 + up) * fl; } };
   return f;
+};
+
+// What is left of the things someone else burned: two sled runners at the third fire, a staff at the second, a corner of a scarf at the first
+export const makeRelics = (scene, land) => {
+  const char = flat(0x14110f), g = new THREE.Group(), at = ([x, z], a, b, up = 0) => V(x + a, land.H(x + a, z + b) + up, z + b), add = geo => { const o = new THREE.Mesh(geo, char); o.castShadow = o.receiveShadow = true; g.add(o); }; scene.add(g);
+  for (const [a, b, turn, tip] of [[-0.95, -0.55, 3.9, 0.3], [1.05, 0.1, 1.9, -0.22]]) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.2], [0.02, 0.5], [0.1, 0.8], [0.27, 0.95], [0.42, 0.88], [0.45, 0.76]].map(([y, z]) => V(0, y, z))), 22, 0.034, 7); t.deleteAttribute('uv'); const p = at(PLACE.fire3, a, b, 0.03); add(t.rotateZ(tip).rotateY(turn).translate(p.x, p.y, p.z)); }
+  add(stick(at(PLACE.fire2, 0.3, 0.32, 0.2), at(PLACE.fire2, 1.02, 0.66, 0.05), 0.026, 0.034, 3)); join(g);
+  const c = new THREE.PlaneGeometry(0.34, 0.5, 12, 16).rotateX(-Math.PI / 2).rotateY(0.9), p = c.attributes.position, o = at(PLACE.fire1, 0.95, 0.42); for (let i = 0; i < p.count; i++) { const k = 1 + 0.35 * noise(p.getX(i) * 9, 1, p.getZ(i) * 9), x = o.x + p.getX(i) * k, z = o.z + p.getZ(i) * k; p.setXYZ(i, x, land.H(x, z) + 0.035 + 0.05 * Math.max(0, noise(x * 11, 4, z * 7)), z); }
+  c.computeVertexNormals(); const cloth = new THREE.Mesh(c, flat(0x7d2226, { side: THREE.DoubleSide })); cloth.castShadow = cloth.receiveShadow = true; scene.add(cloth);
 };
 
 // A soft bloom round a light that is far away, so it can be seen from the other end of the valley
@@ -123,7 +162,8 @@ export const makeWall = (scene, land, geo) => {
   // Both ends shrink towards the crest, so the wall closes like a drift does
   const MID = 3.1, taper = u => Math.sqrt(smooth(0, 0.2, u) * smooth(1, 0.8, u)), crest = x => 1 + 0.17 * noise(x * 0.16, 5, 1) + 0.06 * noise(x * 0.6, 8, 1), sheet = (prof, mat, bump, cast, nu = 150, fine = 3) => {
     const pos = [], idx = [], m = prof.length - 1, nv = m * fine;
-    for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) { const u = i / nu, q = line(u), v = k / fine, a = prof[Math.min(m, Math.floor(v))], b = prof[Math.min(m, Math.floor(v) + 1)], t = v % 1, e = taper(u), n = bump(u * 42, k / nv) * e, d = MID + (lerp(a[0], b[0], t) - MID) * lerp(0.1, 1, e) + n, y = lerp(a[1], b[1], t); pos.push(q.x + q.nx * d, top - 0.5 * (1 - e) + (y > 0 ? y * e * crest(u * 42) : y) + n * 0.4, q.z + q.nz * d); if (i < nu && k < nv) { const o = i * (nv + 1) + k; idx.push(o, o + 1, o + nv + 1, o + 1, o + nv + 2, o + nv + 1); } }
+    // The foot of each sheet reaches down to the ground, wherever that is, or you can see right under the wall where the hill falls away
+    for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) { const u = i / nu, q = line(u), v = k / fine, a = prof[Math.min(m, Math.floor(v))], b = prof[Math.min(m, Math.floor(v) + 1)], t = v % 1, e = taper(u), n = bump(u * 42, k / nv) * e, d = MID + (lerp(a[0], b[0], t) - MID) * e + n, y = lerp(a[1], b[1], t), X = q.x + q.nx * d, Z = q.z + q.nz * d, Y = top - 0.5 * (1 - e) + (y > 0 ? y * e * crest(u * 42) : y) + n * 0.4; pos.push(X, a[1] < 0 && b[1] >= 0 ? lerp(Math.min(top + a[1], land.H(X, Z) - 0.8), Y, t) : Y, Z); if (i < nu && k < nv) { const o = i * (nv + 1) + k; idx.push(o, o + 1, o + nv + 1, o + 1, o + nv + 2, o + nv + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const o = new THREE.Mesh(g, mat); o.castShadow = !!cast; o.receiveShadow = true; scene.add(o); return o;
   };
   const iceMat = new THREE.MeshStandardMaterial({ color: 0x132b49, roughness: 0.2, metalness: 0.05, transparent: true, opacity: DARK, side: THREE.DoubleSide }), iceLit = { value: 0 };
@@ -203,8 +243,14 @@ export const makeHut = (scene, land) => {
 };
 
 // ---------- the sled ----------
+// It runs towards +z. The runners curl up in front and hold a bar between them.
 export const makeSled = scene => {
-  const s = new THREE.Group(), w = flat(0x5a3d26), m = flat(0x3d2a1b); for (const k of [-0.29, 0.29]) { box(s, m, 0.06, 0.05, 1.5, k, 0.04, 0); box(s, m, 0.06, 0.05, 0.4, k, 0.13, 0.88, -0.5); for (const z of [-0.45, 0.35]) box(s, m, 0.05, 0.2, 0.05, k, 0.15, z); } for (let i = 0; i < 4; i++) box(s, w, 0.13, 0.04, 1.4, -0.24 + i * 0.16, 0.27, 0); join(s); s.position.y = -50; scene.add(s); return s;
+  const s = new THREE.Group(), w = flat(0x7a5433), m = flat(0x4a3220), iron = flat(0x2b2f38, { metalness: 0.5, roughness: 0.45 }), tube = (line, r, mat, x = 0, sides = 7) => { const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 30, r, sides), mat); o.position.x = x; o.castShadow = o.receiveShadow = true; s.add(o); };
+  const run = lift => [[0.03, -0.82], [0.02, -0.4], [0.02, 0.2], [0.05, 0.62], [0.17, 0.92], [0.36, 1.03], [0.5, 0.94], [0.52, 0.82]].map(([y, z]) => V(0, y + lift, z));
+  for (const x of [-0.31, 0.31]) { tube(run(0.02), 0.032, m, x); tube(run(-0.012).slice(0, 5), 0.017, iron, x, 5); for (const z of [-0.6, -0.02, 0.5]) box(s, m, 0.045, 0.24, 0.055, x, 0.15, z); }
+  for (const z of [-0.6, -0.02, 0.5]) box(s, m, 0.68, 0.045, 0.07, 0, 0.255, z); const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.66, 8), m); bar.rotation.z = Math.PI / 2; bar.position.set(0, 0.52, 0.86); bar.castShadow = true; s.add(bar);
+  for (let i = 0; i < 5; i++) box(s, w, 0.112, 0.028, 1.4 - 0.1 * Math.abs(i - 2), -0.256 + i * 0.128, 0.292, -0.05); tube([V(-0.2, 0.52, 0.86), V(-0.12, 0.42, 0.7), V(0.02, 0.34, 0.55), V(0.14, 0.42, 0.7), V(0.2, 0.52, 0.86)], 0.011, flat(0x9a7b4f), 0, 5);
+  join(s); s.position.y = -50; scene.add(s); return s;
 };
 
 // ---------- snow in the air ----------

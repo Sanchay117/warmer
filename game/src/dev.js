@@ -61,9 +61,10 @@ export const makeDev = W => {
     },
     // Play forward without waiting for the clock. until: a beat to stop at.
     run(seconds, opts = {}) { W.paused = true; const dt = 1 / 30, log = []; let b = G.beat; for (let t = 0; t < seconds; t += dt) { W.step(dt, bot(opts)); if (G.beat !== b) { b = G.beat; log.push(`${G.time.toFixed(1)}s ${b}`); if (b === opts.until) break; } } return log; },
-    async film(name, { seconds = 30, every = 2, cols = 4, w = 480, ...opts } = {}) {
+    // near: a camera that keeps its place beside him, as [to his right, up, ahead of him, field of view]
+    async film(name, { seconds = 30, every = 2, cols = 4, w = 480, near = null, ...opts } = {}) {
       W.paused = true; const dt = 1 / 30, n = Math.floor(seconds / every), h = Math.round(w / W.cam.aspect), s = document.createElement('canvas'); s.width = cols * w; s.height = Math.ceil(n / cols) * h; const c = s.getContext('2d'); c.font = '13px monospace'; const log = []; let b = G.beat;
-      for (let k = 0; k < n; k++) { for (let t = 0; t < every - 1e-6; t += dt) { W.step(dt, opts.input ? opts.input(G) : bot(opts)); if (G.beat !== b) { b = G.beat; log.push(`${G.time.toFixed(1)}s ${b}`); } } view.draw(); const x = (k % cols) * w, y = Math.floor(k / cols) * h; c.drawImage(view.renderer.domElement, x, y, w, h); c.fillStyle = '#9fd'; c.fillText(`${G.time.toFixed(0)}s ${G.beat} flame ${G.flame.toFixed(2)} (${lofi.pos.x.toFixed(0)},${lofi.pos.z.toFixed(0)})`, x + 6, y + 15); if (k % 6 === 5) await new Promise(r => setTimeout(r)); }
+      for (let k = 0; k < n; k++) { for (let t = 0; t < every - 1e-6; t += dt) { W.step(dt, opts.input ? opts.input(G) : bot(opts)); if (G.beat !== b) { b = G.beat; log.push(`${G.time.toFixed(1)}s ${b}`); } } if (near) { const [r, u, f, fov = 40] = near, a = lofi.yaw, p = lofi.pos; W.rig.free = [[p.x + Math.cos(a) * r - Math.sin(a) * f, p.y + u, p.z - Math.sin(a) * r - Math.cos(a) * f], [p.x, p.y + 0.95, p.z], fov]; W.step(1e-5, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); W.rig.free = null; } view.draw(); const x = (k % cols) * w, y = Math.floor(k / cols) * h; c.drawImage(view.renderer.domElement, x, y, w, h); c.fillStyle = '#9fd'; c.fillText(`${G.time.toFixed(0)}s ${G.beat} flame ${G.flame.toFixed(2)} (${lofi.pos.x.toFixed(0)},${lofi.pos.z.toFixed(0)})`, x + 6, y + 15); if (k % 6 === 5) await new Promise(r => setTimeout(r)); }
       return [await post(s, name), ...log];
     },
   };

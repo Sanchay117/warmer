@@ -234,12 +234,12 @@ void main(){
 export const FLAME = /* glsl */`
 varying vec2 vUv; uniform float uTime, uGain, uLean, uSeed; ${NOISE}
 void main(){
-  vec2 p = vec2((vUv.x - .5) * 2., vUv.y);
-  float t = (uTime + uSeed) * 2.2, lean = p.y * p.y * uLean;
-  float n = N1(vec3((p.x - lean) * 2.3, p.y * 2.1 - t, t * .35)), n2 = vn(vec3((p.x - lean) * 6., p.y * 4.5 - t * 1.7, 4.));
-  float wdt = mix(.62, .02, pow(p.y, .9)) * (.5 + n * 1.0), d = abs(p.x - lean + (n - .47) * 1.1 * p.y + (n2 - .5) * .22 * p.y);
-  float b = smoothstep(wdt, wdt * .15, d) * smoothstep(0., .07, p.y) * smoothstep(1., .45, p.y + n2 * .32);
-  float core = smoothstep(.55, 1., b) * smoothstep(.75, .08, p.y);
-  vec3 c = mix(vec3(1., .16, .015), vec3(1., .5, .09), b); c = mix(c, vec3(1., .86, .5), core);
-  gl_FragColor = vec4(c * b * uGain, 1.);
+  vec2 p = vec2((vUv.x - .5) * 2.7, vUv.y); float t = (uTime + uSeed) * 1.9, x = p.x - p.y * p.y * uLean;
+  float slow = N1(vec3(x * 2.2, p.y * 1.7 - t, t * .3)) - .47, quick = vn(vec3(x * 5.5, p.y * 3.6 - t * 1.7, 4.)) - .5;
+  x += (slow * 1.3 + quick * .4) * p.y * (.35 + p.y);                          // the tips whip about, the foot holds still
+  float w = .60 * pow(1. - p.y, .85) * (.55 + .45 * smoothstep(0., .22, p.y)), f = 1. - abs(x) / max(w, .001);
+  f -= vn(vec3(p.x * 6.5, p.y * 4.5 - t * 2.4, 9.)) * p.y * 1.15;              // gaps that run up through it, so it splits into tongues
+  float edge = smoothstep(0., .26, f), mid = smoothstep(.14, .5, f), core = smoothstep(.42, .9, f) * smoothstep(.72, .1, p.y);
+  vec3 c = mix(mix(vec3(1., .12, .01), vec3(1., .37, .045), mid), vec3(1., .78, .36), core);
+  gl_FragColor = vec4(c * edge * smoothstep(0., .05, p.y) * smoothstep(1.35, 1.1, abs(p.x)) * uGain, 1.);
 }`;
