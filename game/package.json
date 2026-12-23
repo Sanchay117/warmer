@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "vite --port 5199 --strictPort",
-    "bake": "for m in hand giant wake ledge lofi1 lofi2; do node tools/bake.mjs $m & done; wait",
+    "bake": "rm -rf public/m; for m in hand giant land lofi crowd; do node tools/bake.mjs $m & done; wait",
     "build": "pnpm bake && vite build"
   },
   "keywords": [],
