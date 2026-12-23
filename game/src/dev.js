@@ -9,6 +9,7 @@ export const makeDev = W => {
   // stay: which ending. keys: true plays with one key only on the way up, leaning on the camera's help
   const bot = ({ stay = true, keys = true } = {}) => {
     const p = lofi.pos, n = nearest(p.x, p.z), B = G.beat, still = { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] };
+    if (B === 'visit') return { ...still, taps: G.t > 5 ? [[0.5, 0.5]] : [] };
     if (B === 'ice') return { ...still, taps: G.t > 1.2 + G.taps * 0.9 ? [[0.4 + G.taps * 0.12, 0.45]] : [] };
     if (B === 'wake') return { ...still, y: G.t > 4 ? 1 : 0 };
     if (B === 'up') {

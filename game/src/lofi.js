@@ -1,6 +1,6 @@
 // Lofi, and anyone else who walks or sits like him
 import * as THREE from 'three';
-import { BONES, clamp, lerp, smooth } from './shape.js';
+import { BONES, STRIDE, clamp, lerp, smooth } from './shape.js';
 import { fur } from './glsl.js';
 import { loadMesh } from './land.js';
 
@@ -71,7 +71,6 @@ export const coat = (make, shells = 13, still = false) => {
   return { group, own, thin };
 };
 
-export const STRIDE = 0.8;
 export const makeYeti = (geo, land, { shells } = {}) => {
   const bones = BONES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), mats = bones.map(b => b.matrixWorld), skeleton = new THREE.Skeleton(bones, BONES.map(M4));
   const { group, own, thin } = coat(mat => { const m = new THREE.SkinnedMesh(geo, mat); m.bindMode = THREE.DetachedBindMode; m.bind(skeleton, M4()); return m; }, shells);

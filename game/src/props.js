@@ -99,12 +99,14 @@ export const makeHalo = scene => {
 // ---------- the ones who sit ----------
 // A seated figure under a drift. cover 1 hides them completely; the snow leaves the sheltered side first.
 export const makeSitter = (scene, land, geo, [x, z], { scale = 1, cover = 1, tint = 0.5, shells = 8, yaw = 0 } = {}) => {
-  const R = 2.3, n = 40, base = land.H(x, z), root = new THREE.Group(), g = new THREE.PlaneGeometry(R * 2, R * 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, rough = []; root.position.set(x, base, z); scene.add(root);
-  for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getZ(i), q = Math.hypot(a / 1.12, (b + 0.12) / (b > 0 ? 1.12 : 1.22)) * (1 + 0.13 * noise(a * 1.1 + x, 3, b * 1.1 + z)); rough.push([1.55 * (1 - smooth(0.2, 1.95, q)) * (1 + 0.05 * noise(a * 2.6, x, b * 2.6)), smooth(0.55, -0.95, b), land.H(x + a * scale, z + b * scale) - base - 0.22 * smooth(1.5, R, Math.hypot(a, b)) + 0.02]); }
+  const R = 2.3, n = 40, base = land.H(x, z), root = new THREE.Group(), g = new THREE.PlaneGeometry(R * 2, R * 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, flat0 = p.array.slice(), rough = []; root.position.set(x, base, z); scene.add(root);
+  // big: 0 when they have just sat down, towards 1 after days. The drift builds up over them and behind them, where the wind comes from, and never over the fire.
+  const shape = big => { rough.length = 0; for (let i = 0; i < p.count; i++) { const a = flat0[i * 3], b = flat0[i * 3 + 2], A = a * (1 + 0.3 * big), B = b * (b > 0 ? 1 + 0.8 * big : 1), q = Math.hypot(a / 1.12, (b + 0.12) / (b > 0 ? 1.12 : 1.22)) * (1 + 0.13 * noise(a * 1.1 + x, 3, b * 1.1 + z)); p.setX(i, A); p.setZ(i, B); rough.push([1.55 * (1 + 0.6 * big) * (1 - smooth(0.2, 1.95, q)) * (1 + 0.05 * noise(a * 2.6, x, b * 2.6)), smooth(0.55, -0.95, b), land.H(x + A * scale, z + B * scale) - base - 0.22 * smooth(1.5, R, Math.hypot(a, b)) + 0.02]); } }; shape(0);
   const mound = new THREE.Mesh(g, snowRock({ detail: 0.5, level: 0.02 })); mound.castShadow = mound.receiveShadow = true; mound.scale.setScalar(scale); root.add(mound);
   const { group, own, thin } = coat(m => new THREE.Mesh(geo, m), shells, true); group.scale.setScalar(scale); group.position.y = -0.04; group.rotation.y = yaw; own.uTint.value = tint; root.add(group);
   const s = {
-    root, mound, own, at: V(x, base, z), scale, cover: -1, breath: Math.random() * 6, warm: 0,
+    root, mound, own, at: V(x, base, z), scale, cover: -1, big: 0, breath: Math.random() * 6, warm: 0,
+    grow(hours) { s.big = 1 - Math.exp(-Math.max(0, hours) / 36); shape(s.big); const c = s.cover; s.cover = -1; s.set(c); g.computeBoundingSphere(); return s; }, // or a big one would vanish at the edge of the screen
     set(c) {
       if (Math.abs(c - s.cover) < 0.002) return s; s.cover = c; own.uCover.value = smooth(0.05, 0.8, c) * 0.9; own.uFrost.value = smooth(0, 0.35, c); group.visible = c < 0.97;
       for (let i = 0; i < p.count; i++) { const [h, front, g0] = rough[i]; p.setY(i, g0 / scale + h * smooth(0, 1, c * 1.95 - front * 0.95) - 0.12 * smooth(0.5, 0, c)); } p.needsUpdate = true; g.computeVertexNormals(); return s;

@@ -2,22 +2,23 @@ import * as THREE from 'three';
 import { U } from './glsl.js';
 import { makeView } from './view.js';
 import { makeLand } from './land.js';
-import { loadYeti, makeYeti, freeze, sitPose, STRIDE, LAP } from './lofi.js';
+import { loadYeti, makeYeti, freeze, sitPose } from './lofi.js';
 import { makePrints, makeSledLines, makeFire, makeFlame, makeHalo, makeSitter, makeWall, makeShards, makeHut, makeSled, makeSnow, makeSparks } from './props.js';
-import { PLACE, MARK, way, nearest, clamp, lerp, smooth, noise } from './shape.js';
+import { PLACE, MARK, STRIDE, way, wayAt, nearest, clamp, lerp, smooth, noise } from './shape.js';
 import { makeSound, TUNE, CHORDS } from './sound.js';
 import { makeInput } from './input.js';
-import { WORDS, loadWalk, saveWalk, waited } from './walks.js';
+import { WORDS } from './footprints.js';
+import { meet, leave, again, visiting, long } from './walks.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
 const near = (a, b, r) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < r * r, ease = (a, b, dt, k) => a + (b - a) * (1 - Math.exp(-dt * k)), angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const mark = n => import.meta.env.DEV && performance.mark(n); mark('code');
+const met = meet(); let before = null; // whoever has waited longest. Asked for now, needed once the valley is built.
 const view = makeView($('c')), { scene, cam, air, grade } = view, sound = makeSound(), input = makeInput($('c'), $('hold'));
 
 // ---------- the valley ----------
 const [land, skin, small] = await Promise.all([makeLand(scene), loadYeti('lofi'), loadYeti('crowd')]), { H } = land; mark('models');
 const seated = freeze(skin, sitPose()), seatedSmall = freeze(small, sitPose());
-const wayAt = s => { const k = clamp(s, 0, way.at(-1).s - 0.01) / way.at(-1).s * (way.length - 1), i = clamp(Math.floor(k), 0, way.length - 2), a = way[i], b = way[i + 1], c = way[Math.max(0, i - 2)], d = way[Math.min(way.length - 1, i + 3)], t = clamp((s - a.s) / (b.s - a.s), 0, 1), L = Math.hypot(d.x - c.x, d.z - c.z); return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), fx: (d.x - c.x) / L, fz: (d.z - c.z) / L }; };
 const beside = (s, side) => { const p = wayAt(s); return [p.x - p.fz * side, p.z + p.fx * side]; }; // side > 0 is to the right, going up
 
 const fires = [makeFire(scene, land, PLACE.fire1, { heat: 1 }), makeFire(scene, land, PLACE.fire2, { heat: 0.1 }), makeFire(scene, land, PLACE.fire3, { heat: 0 })];
@@ -38,13 +39,11 @@ loop.position.set(0, 1.57, 0); tail.position.set(-0.12, 1.56, 0.3); staff.positi
 // ---------- footprints ----------
 const ICE = [0.20, 0.31, 0.52], theirs = makePrints(scene, land, { max: 420, blur: 0.5, ice: ICE, rough: 0.3 }), clear = makePrints(scene, land, { max: 40, blur: 0.02, ice: ICE, rough: 0.3 });
 const mine = makePrints(scene, land, { max: 400, blur: 0.1 }), kept = makePrints(scene, land, { max: 600, blur: 0.06, ice: ICE, rough: 0.3 });
-const before = loadWalk(); // whoever stayed last on this machine, or one of our own walks
 const trail = (() => {
-  let list = before?.steps.map(([x, z, yaw, side, long]) => ({ x, z, yaw, side, long }));
-  if (!list) { list = []; let side = 0; for (let s = MARK.fire3 - 1.5; s > 0.2; s -= STRIDE) { const p = wayAt(s), o = 0.22 * noise(s * 0.11, 2, 7) + (side ? 0.15 : -0.15) + (s < 3 ? 0 : 0.1 * noise(s * 0.5, 9, 1)); list.push({ x: p.x - p.fz * o, z: p.z + p.fx * o, yaw: Math.atan2(p.fx, p.fz) + 0.1 * noise(s, 4, 4), side, long: 1 }); side = 1 - side; } }
-  list.forEach((p, i) => Object.assign(p, theirs.add(p.x, p.z, p.yaw, p.side, 0.95), { i, long: p.long, note: TUNE[(((i - list.length) % TUNE.length) + TUNE.length) % TUNE.length], bar: Math.floor(((((i - list.length) % TUNE.length) + TUNE.length) % TUNE.length) / 8) }));
+  const list = [], N = TUNE.length;
   let used = [];
   return { list, last: -1,
+    lay(steps) { steps.forEach(([x, z, yaw, side, time], i) => { const n = (((i - steps.length) % N) + N) % N; list.push(Object.assign(theirs.add(x, z, yaw, side, 0.95), { i, long: time, note: TUNE[n], bar: Math.floor(n / 8) })); }); },
     snap(x, z) { let best = null, d = 0.42; for (const p of list) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d && !used.includes(p)) { d = q; best = p; } } if (best) { used.push(best); if (used.length > 3) used.shift(); } return best; },
     at(x, z, r = 1.8) { let best = null, d = r * r; for (const p of list) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) { d = q; best = p; } } return best; } };
 })();
@@ -57,6 +56,7 @@ const calmAt = (x, z) => { if (hut.inside(x, z)) return 1; let c = 0; for (const
 // ---------- where he may walk ----------
 const blocks = [[PLACE.hump, 1.25], [PLACE.drift, 2.2], [PLACE.fire1, 0.62], [PLACE.fire2, 0.62], [PLACE.fire3, 0.62], [[-3.15, -1.6], 0.95], [[-5, -4.2], 1.9]].map(([p, r]) => ({ x: p[0], z: p[1], r })).concat(others.map(s => ({ x: s.at.x, z: s.at.z, r: 1.05 * s.scale })), Array.from({ length: 26 }, (_, i) => { const q = wall.line((i + 0.5) / 26); return { x: q.x + q.nx * 0.9, z: q.z + q.nz * 0.9, r: 2.3 }; }));
 const boxes = (() => { const { cx, cz, half: h, f, dw } = hut, d = PLACE.door[0] - cx; return [[-h, d - dw, f, f], [d + dw, h, f, f], [-h, h, -f, -f], [-h, -h, -f, f], [h, h, -f, f], [-1.4, -0.05, -1.68, -1.02]].map(([a, b, c, e]) => [cx + a - 0.42, cx + b + 0.42, cz + c - 0.42, cz + e + 0.42]); })();
+const bury = hours => { hump.grow(hours); blocks[0].r = 1.25 + 0.65 * hump.big; }; // the longer someone has waited, the more snow is on them
 const keepIn = (p, v) => {
   for (const b of blocks) { const dx = p.x - b.x, dz = p.z - b.z, r = b.r + 0.3, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { p.x = b.x + dx / d * r; p.z = b.z + dz / d * r; } }
   for (const [x0, x1, z0, z1] of boxes) if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) { const m = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z], i = m.indexOf(Math.min(...m)); if (i === 0) p.x = x0; else if (i === 1) p.x = x1; else if (i === 2) p.z = z0; else p.z = z1; }
@@ -68,7 +68,7 @@ const keepIn = (p, v) => {
 
 // ---------- camera ----------
 // The camera goes over anyone sitting in its way, and stays out of the hut
-const sitters = [hump, drift, ...others], tall = (x, z) => { let y = H(x, z); for (const s of sitters) { const q = Math.hypot((x - s.at.x) / 1.12, (z - s.at.z) / 1.17) / s.scale; if (q < 1.95) y = Math.max(y, s.at.y + 1.55 * s.scale * (1 - smooth(0.2, 1.95, q))); } return Math.max(y, wall.top(x, z)); };
+const sitters = [hump, drift, ...others], tall = (x, z) => { let y = H(x, z); for (const s of sitters) { const q = Math.hypot((x - s.at.x) / (1.12 + 0.34 * s.big), (z - s.at.z) / (1.17 + 0.5 * s.big)) / s.scale; if (q < 1.95) y = Math.max(y, s.at.y + 1.55 * (1 + 0.6 * s.big) * s.scale * (1 - smooth(0.2, 1.95, q))); } return Math.max(y, wall.top(x, z)); };
 const beforeHut = (a, b) => { const X = hut.half + 0.5, Z = hut.f + 0.55, x = a.x - hut.cx, z = a.z - hut.cz, dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(x) < X && Math.abs(z) < Z) return 1; let lo = 0, hi = 1; for (const [o, d, R] of [[x, dx, X], [z, dz, Z]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > R) return 1; continue; } const p = (-R - o) / d, q = (R - o) / d; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)); } return lo < hi ? lo : 1; };
 const rig = { yaw: 0, pitch: 0.1, at: V(), idle: 9, shot: null, from: null, k: 0, kTo: 0, speed: 1, pos: V(), q: new THREE.Quaternion(), fov: 56, dist: 4.5, side: 0.5 };
 const lookAt = (() => { const m = new THREE.Matrix4(), up = V(0, 1, 0); return (p, l) => new THREE.Quaternion().setFromRotationMatrix(m.lookAt(p, l, up)); })();
@@ -100,6 +100,15 @@ const moveCam = (dt, i, moving) => {
 };
 let shake = 0;
 
+// The last screen. This is the first time the game mentions Sui, and it only says what has really happened.
+const ending = () => {
+  const { state, walk } = G.saved ?? {}, next = state === 'kept' && walk.ahead === 0, n = walk?.ahead, wait = walk?.found != null ? (walk.satDown - before.satDown) / 36e5 : before.hours; // if he freed them, their wait ended when he sat down
+  const line = !G.stayed ? 'The fire is still burning.' : next ? 'Whoever plays next wakes by your fire, and walks in your footprints.' : state === 'kept' || state === 'sending' ? 'Someone will wake by your fire, and walk in your footprints.' : 'Your fire is lit.';
+  const theirs = before.own ? `The footprints you followed were your own, from ${long(wait)} ago.` : !before.sui ? 'We could not reach Sui this time, so the footprints you followed were ours.' : before.ours ? 'The footprints you followed were ours, left there to begin with.' : `The footprints you followed were a real player's. They had waited ${long(wait)}.`;
+  const yours = !G.stayed ? '' : { sending: 'Saving yours...', short: 'You started partway down, so yours were not saved.', refused: 'Yours could not be saved.', later: 'Yours could not reach Sui either. They are safe in this browser, and go up the next time you open the game.', kept: `${before.sui && walk?.found == null && !before.own ? 'Someone else reached them just before you, so now you are waiting too. ' : ''}Yours are now kept on Sui, a public blockchain${walk?.net === 'testnet' ? ' (its test network)' : ''}, with your words and the moment you sat down, ${walk && new Date(walk.satDown).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${walk?.see ? `. <a href="${walk.see}" target="_blank" rel="noopener">See them there</a>` : ''}. ${n > 0 ? `${n === 1 ? 'One person is' : `${n} people are`} waiting ahead of you. ` : ''}Come back later to find out if anyone came for you.` }[state];
+  return `<h1>Warmer</h1><p>${line}</p><button id="again">${next ? 'Wake up as them' : 'Wake again'}</button><small>${theirs}</small>${yours && `<small>${yours}</small>`}`;
+};
+
 // ---------- the story ----------
 const G = { beat: '', t: 0, flame: 0, has: { flame: false, scarf: false, staff: false }, free: false, hold: false, forced: 0, veil: 1, dawn: 0, moon: 0, wide: 0, fade: 1, wind: 0.55, gust: 0, exposed: 0, lit: [false, false, false], tend: 0, kept: 0, song: 0, choir: 0, hush: 0, steps: [], stepT: 0, back: false, speed: 1, look: null, time: 0, chosen: 0 };
 const hint = (text, show = true) => { const e = $('hint'); if (show && e.dataset.t !== text) { e.dataset.t = text; e.innerHTML = text; } e.classList.toggle('on', !!show && !!text); };
@@ -109,7 +118,7 @@ const spare = V(PLACE.sled[0], 0, PLACE.sled[1]); spare.y = H(spare.x, spare.z);
 const go = b => { G.beat = b; G.t = 0; enter[b]?.(); };
 
 const enter = {
-  ice() { grade.uIce.value = 1; grade.uBreak.value = 0; grade.uCrack.value.forEach(c => c.set(0, 0, 0)); G.taps = 0; G.free = false; lofi.put(-2.0, -2.5, -0.62); rig.yaw = -0.25; rig.at.copy(lofi.pos); show(() => upright() ? cut(V(4.3, H(4.3, 9.2) + 2.6, 9.2), V(0.57, H(0, 0) + 4.2, -6.35), 64) : cut(V(4.9, H(4.9, 8) + 2.3, 8), V(-0.4, H(0, 0) + 4.4, -7), 54), 0); }, // the fire, the footprints and the lit window all have to fit
+  ice() { grade.uIce.value = 1; grade.uBreak.value = 0; grade.uCrack.value.forEach(c => c.set(0, 0, 0)); G.taps = 0; G.free = false; lofi.put(-2.0, -2.5, -0.62); rig.yaw = -0.25; rig.at.copy(lofi.pos); const m = hump.big; show(() => upright() ? cut(V(4.3 + m, H(4.3, 9.2) + 2.6 + 0.9 * m, 9.2), V(0.57, H(0, 0) + 4.2, -6.35), 64) : cut(V(4.9 + 1.2 * m, H(4.9, 8) + 2.3 + 0.9 * m, 8), V(-0.4, H(0, 0) + 4.4, -7), 54), 0); }, // the fire, the footprints and the lit window all have to fit, however big the mound has grown
   wake() { sound.crack(1); shake = 0.12; say('title', true); G.hush = 0; },
   up() { G.free = true; say('title', false); follow(2.6); },
   hut() { show(() => cut(V(hut.cx + hut.half - 0.4, hut.y + 2.45, hut.cz + hut.f - 0.4), V(hut.cx - 1.05, hut.y + 0.95, hut.cz - 1.15), 74), 1.1); sound.creak(); },
@@ -119,9 +128,13 @@ const enter = {
   ride() { G.free = false; G.r = { s: MARK.sled - 0.5, v: 1.5, side: 0 }; follow(1.6); sound.thud(0.3); sound.whoosh(0.3, 1.5); },
   choice() { G.kept = 0; },
   words() { G.free = false; document.exitPointerLock?.(); input.lock = false; $('words').innerHTML = '<p>Leave a few words for whoever comes next</p>' + WORDS.map((w, i) => `<button data-i="${i}">${w}</button>`).join(''); say('words', true); G.focus = '#words button'; show(() => cut(V(3.4, H(0, 0) + 1.5, -5.4), V(upright() ? 1 : 0.2, H(0, 0) + 2.6, 2), 58), 4); },
-  after() { say('words', false); saveWalk({ steps: G.steps, words: G.chosen }); G.has.flame = false; const a = V(4.6, H(4.6, 7.4) + 2.3, 7.4), b = V(-0.5, H(0, 0) + 2.7, -7), c = V(3.4, H(3.4, 10.5) + 3, 10.5), d = V(-0.13, H(0, 0) + 2.2, -6.1); show(() => upright() ? cut(c, d, 58) : cut(a, b, 54), 5); },
+  after() { say('words', false); G.saved = leave({ steps: G.steps, words: G.chosen, reached: before.sui ? before.number : null, valley: before.valley }); G.has.flame = false; const a = V(4.6, H(4.6, 7.4) + 2.3, 7.4), b = V(-0.5, H(0, 0) + 2.7, -7), c = V(3.4, H(3.4, 10.5) + 3, 10.5), d = V(-0.13, H(0, 0) + 2.2, -6.1); show(() => upright() ? cut(c, d, 58) : cut(a, b, 54), 5); },
   leave() { G.free = false; },
-  end() { G.free = false; document.exitPointerLock?.(); input.lock = false; say('end', true, `<h1>Warmer</h1><p>${G.stayed ? 'Whoever plays next wakes by your fire, and walks in your footprints.' : 'The fire is still burning.'}</p><button id="again">${G.stayed ? 'Wake up as them' : 'Wake again'}</button><small>${before ? 'You followed the last person who stayed on this device.' : 'Nobody had stayed on this device before you, so we made the footprints you followed, and picked the words by the fire.'}${G.stayed ? ' For now, your walk is saved in this browser only.' : ''}</small>`); $('again').onclick = () => location.assign(location.pathname); G.focus = '#again'; },
+  end() { G.free = false; document.exitPointerLock?.(); input.lock = false; const tell = () => { $('end').innerHTML = ending(); $('again').onclick = again; }; tell(); say('end', true); G.focus = '#again'; G.saved?.done?.then(() => { const had = document.activeElement?.id === 'again'; tell(); if (had) $('again').focus(); }); },
+  visit() { // his own mound, or whoever sits there now because they came for him
+    const { foundBy, hours, since } = before.me, back = foundBy != null, small = upright(); Object.assign(G, { veil: 0, wide: 1, moon: 1, fade: 0, free: false, gone: 0 }); grade.uIce.value = 0; lofi.group.visible = false; bury(back ? since : hours);
+    $('visit').innerHTML = back ? `<p>Someone turned around for you.</p><small>You had waited ${long(hours)}.${before.me.stillThere ? ' Now they are the one sitting here.' : ''}</small>` : `<p>You are still sitting here.</p><small>${long(hours)[0].toUpperCase() + long(hours).slice(1)} now. Nobody has come yet.</small>`; const a = small ? V(4.2, H(4.2, -8.4) + 1.5, -8.4) : V(4.4, H(4.4, -4.6) + 1.3, -4.6), b = V(small ? 0.1 : -0.2, H(0, 0) + 2.2, 2.4); show(() => cut(a, b, small ? 58 : 52), 0);
+  },
 };
 $('words').addEventListener('click', e => { const i = e.target.dataset?.i; if (i != null && G.beat === 'words') { G.chosen = +i; go('after'); } });
 
@@ -136,6 +149,7 @@ const relight = i => {
 };
 
 const beats = {
+  visit(dt, i) { if (!G.gone) { G.fade = smooth(0.3, 3, G.t); say('visit', G.t > 1.4); hint(`${input.touch ? 'Tap' : 'Click, or press any key,'} to wake as someone new`, G.t > 4.5); if (i.taps.length && G.t > 1.5) { G.gone = 1; G.t = 0; sound.start(); hint('', false); say('visit', false); } } else { G.fade = 1 - smooth(0, 0.9, G.t); if (G.t > 1) { Object.assign(G, { veil: 1, wide: 0, moon: 0, fade: 1, gone: 0 }); lofi.group.visible = true; bury(before.hours); go('ice'); } } },
   ice(dt, i) {
     const b = Math.sin(U.uTime.value * 0.72); grade.uIceGlow.value = 0.55 + 0.35 * b + G.taps * 0.22; hint(input.touch ? 'Tap' : 'Click, or press any key', G.t > 2.4 && G.taps === 0);
     for (const [x, y] of i.taps) if (G.taps < 3) { const c = grade.uCrack.value[G.taps]; c.set((x - 0.5) * cam.aspect, 0.5 - y, 0.05); c.goal = 0.42 + G.taps * 0.38; G.taps++; sound.start(); sound.crack(G.taps * 0.3); shake = 0.02; hint('', false); if (G.taps === 3) G.t = 100; }
@@ -184,7 +198,7 @@ const beats = {
     const p = lofi.pos, by = near(p, fires[0].at, 3), t = G.t; G.dawn = smooth(7, 42, t); if (by && lofi.sit > 0.7) { if (!G.reveal) G.kept += dt; G.away = 0; } else { G.kept = Math.max(0, G.kept - dt * 0.6); G.away = (G.away ?? 0) + dt; }
     hump.set(ease(hump.cover, G.away > 1.5 ? 0.75 : 0.16, dt, G.away > 1.5 ? 0.12 : 0.55)); if (t > 3.4 && (G.snore ?? 0) < t) { G.snore = t + 6.6; if (hump.cover < 0.5) sound.snore(); }
     if (upright() && !G.reveal) { const on = G.kept > 1.2 && lofi.sit > 0.7, y = hump.at.y; if (on !== !!G.near) { G.near = on; on ? show(() => cut(V(2.7, y + 2.2, -6.6), V(0.28, y + 1.4, 3.1), 54), 3) : follow(1.8); } }
-    say('left', t > 8.2 && t < 20 && by, `<q>${WORDS[before?.words ?? 0]}</q><small>${waited(before)}</small>`); hint(HOLD(), by && lofi.sit < 0.3 && t > 21 && t < 34);
+    say('left', t > 8.2 && t < 20 && by, `<q>${before.words}</q><small>${before.sui ? `waited ${long(before.hours)}` : 'the first to stay'}</small>`); hint(HOLD(), by && lofi.sit < 0.3 && t > 21 && t < 34);
     snowOn(smooth(5, 24, G.kept)); if (G.kept > 25) return go('words'); if (p.z < -31) go('leave');
   },
   words(dt) { G.fade = ease(G.fade, 0.36, dt, 1); G.forced = 0.3; G.kept += dt; snowOn(smooth(5, 34, G.kept)); G.dawn = ease(G.dawn, 1, dt, 0.3); hump.set(ease(hump.cover, 0.12, dt, 0.5)); },
@@ -299,10 +313,12 @@ const frame = now => {
   if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { view.level--; slow = -1500; } else slow = -8000; }
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
-const W = { THREE, G, U, view, cam, lofi, other, rig, step, go, start: START, fires, wall, hump, drift, others, trail, land, input, sound, put, hut, grade, air, snow, paused: params.has('hold') }; if (import.meta.env.DEV || params.has('fps')) window.W = W;
+const W = { THREE, G, U, view, cam, lofi, other, rig, step, go, start: START, fires, wall, hump, drift, others, trail, bury, get before() { return before; }, set before(v) { before = v; }, land, input, sound, put, hut, grade, air, snow, paused: params.has('hold') }; if (import.meta.env.DEV || params.has('fps')) window.W = W;
 // Match the detail to the machine while the screen is still dark
 mark('built');
 { const want = params.get('level'); await view.warm(); mark('shaders'); view.cost(4); mark('first frames'); if (want != null) view.level = +want; else { let ms = view.cost(6); if (ms < 5 && !input.touch) { view.level = 4; if (view.cost(6) > 8) view.level = 3; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(6); } } }
 mark('level picked');
 if (import.meta.env.DEV) W.dev = (await import('./dev.js')).makeDev(W);
+before = await met; trail.lay(before.steps); bury(before.hours); mark('walk'); if (!params.has('at')) go(visiting(before.me) ? 'visit' : 'ice');
+document.addEventListener('visibilitychange', () => { if (!document.hidden && performance.now() > 6e5 && (G.beat === 'visit' || (G.beat === 'ice' && !G.taps))) location.reload(); }); // left open for a while: someone else may be first in line by now
 $('load').classList.add('done'); document.title = 'Warmer'; requestAnimationFrame(t => { last = t; frame(t); });
