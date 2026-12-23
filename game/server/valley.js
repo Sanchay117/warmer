@@ -27,10 +27,10 @@ const tell = (w, prints) => ({ number: num(w.number), id: w.id, see: at.see && a
 // Who has waited longest, and how the player's own last walk is doing. Many players at once share one look at Sui.
 let recent = null;
 const front = () => { if (!recent || performance.now() - recent.t > 1000) { const p = valleyNow().then(async v => ({ ...v, walk: v.first < v.total ? await walkAt(v.table, v.first) : null })); recent = { t: performance.now(), p }; p.catch(() => { recent = null; }); } return recent.p; };
-export const find = async me => {
+export const find = async (me, prints = false) => {
   if (!at.valley) throw Error(`There is no valley on ${net} yet`);
   const v = await front(), mine = me != null && me < v.total ? await walkAt(v.table, me) : null;
-  return { net, valley: at.valley, now: v.now, total: v.total, first: v.first, walk: v.walk && tell(v.walk, true), me: mine && tell(mine) };
+  return { net, valley: at.valley, now: v.now, total: v.total, first: v.first, walk: v.walk && tell(v.walk, true), me: mine && tell(mine, prints) };
 };
 // What the keeper has left to pay with, in SUI
 export const purse = async () => { const [v] = await read([at.valley]), owner = Valley.parse(v).keeper; return { owner, sui: Number((await client.getBalance({ owner })).balance.balance) / 1e9 }; };

@@ -3,4 +3,5 @@ dist
 public/m
 *.log
 .shots
+.walks
 .env*

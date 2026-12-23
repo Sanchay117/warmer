@@ -1,12 +1,15 @@
 // Puts the valley on Sui, looks after it, and shows who is sitting in it. In game/: node tools/valley.mjs <command>
 //   local [walk.json]    a throwaway valley on a private network, for testing. First, in another window:
 //                        sui start --with-faucet --force-regenesis
+//                        The game finds it through .env.local. The tests put theirs elsewhere, with WARMER_FILE.
 //   keys                 makes the two testnet keys, in .env.testnet.local, which git ignores
 //   testnet [walk.json]  the public valley, with those keys. Once is enough: a new valley starts empty.
 //   feed                 asks the testnet faucet for more SUI, to pay players' fees with
 //   show [local]         everyone in it, in the order they sat down
-// walk.json is the walk to lay first, a list of [x, z, yaw, side, long]. Without one it is the walk that comes with the game.
+//   save [local]         the same, and writes each walk to .walks/<valley>/<number>.json
+// walk.json is the walk to lay first, a list of [x, z, yaw, side, long], such as a saved one. Without one it is the walk that comes with the game.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
@@ -14,12 +17,12 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { getFaucetHost, requestSuiFromFaucetV2, requestSuiFromFaucetV3 } from '@mysten/sui/faucet';
 import { nets } from '../server/nets.js';
-import { ourWalk, pack, tidy } from '../src/footprints.js';
+import { fromText, ourWalk, pack, tidy, unpack } from '../src/footprints.js';
 
 const game = path.resolve(import.meta.dirname, '..'), file = n => path.join(game, n), [, , cmd, arg] = process.argv, SUI = 1_000_000_000n, coins = v => (Number(v) / 1e9).toFixed(3);
 process.on('uncaughtException', e => { console.error(e.message); process.exit(1); });
-if (!['local', 'keys', 'testnet', 'feed', 'show'].includes(cmd)) { console.log(fs.readFileSync(import.meta.filename, 'utf8').split('\nimport')[0]); process.exit(1); }
-const net = cmd === 'local' || arg === 'local' ? 'local' : 'testnet', local = net === 'local', url = local ? 'http://127.0.0.1:9000' : nets[net].url, envFile = file(`.env.${local ? '' : net + '.'}local`), env = process.env;
+if (!['local', 'keys', 'testnet', 'feed', 'show', 'save'].includes(cmd)) { console.log(fs.readFileSync(import.meta.filename, 'utf8').split('\nimport')[0]); process.exit(1); }
+const net = cmd === 'local' || arg === 'local' ? 'local' : 'testnet', local = net === 'local', url = local ? 'http://127.0.0.1:9000' : nets[net].url, env = process.env, envFile = local && env.WARMER_FILE || file(`.env.${local ? '' : net + '.'}local`);
 
 if (cmd === 'keys') {
   if (fs.existsSync(envFile)) throw Error(`${path.basename(envFile)} is already there. Whoever loses those keys loses the valley, so move it away yourself if you mean it.`);
@@ -36,12 +39,13 @@ const askFaucet = async who => { const had = await balance(who); if (local) awai
 
 if (cmd === 'feed') { const who = key('WARMER_KEY', false).toSuiAddress(); await askFaucet(who); console.log(`The keeper has ${coins(await balance(who))} SUI`); process.exit(0); }
 
-if (cmd === 'show') {
-  env.WARMER_NET = local ? 'localnet' : net;
+if (cmd === 'show' || cmd === 'save') {
+  env.WARMER_NET = local ? 'localnet' : net; const save = cmd === 'save';
   const { find, purse } = await import('../server/valley.js'), v = await find(null), p = await purse(), ago = ms => ms < 36e5 ? `${Math.round(ms / 6e4)} min` : `${(ms / 36e5).toFixed(1)} h`;
   console.log(`${v.total} ${v.total === 1 ? 'walk' : 'walks'} in ${v.valley} on ${v.net}. ${v.total - v.first} still waiting.\nThe keeper ${p.owner.slice(0, 10)}... has ${p.sui.toFixed(2)} SUI, enough for about ${Math.floor(p.sui / 0.02)} more.`);
-  for (let n = 0; n < v.total; n++) { const { me: w } = await find(n); console.log(`${String(n).padStart(4)}  ${new Date(w.satDown).toISOString()}  ${w.foundBy == null ? 'waiting for' : 'waited'} ${ago((w.foundAt ?? v.now) - w.satDown)}${w.foundBy == null ? '' : `, found by ${w.foundBy}`}${w.found == null ? '' : `, found ${w.found}`}${w.ours ? ', ours' : ''}  "${w.words}"`); }
-  process.exit(0);
+  const to = `.walks/${v.valley.slice(2, 10)}`; if (save) fs.mkdirSync(file(to), { recursive: true });
+  for (let n = 0; n < v.total; n++) { const { me: w } = await find(n, save); if (save) fs.writeFileSync(file(`${to}/${n}.json`), JSON.stringify(unpack(fromText(w.footprints)))); console.log(`${String(n).padStart(4)}  ${new Date(w.satDown).toISOString()}  ${w.foundBy == null ? 'waiting for' : 'waited'} ${ago((w.foundAt ?? v.now) - w.satDown)}${w.foundBy == null ? '' : `, found by ${w.foundBy}`}${w.found == null ? '' : `, found ${w.found}`}${w.ours ? ', ours' : ''}  "${w.words}"`); }
+  if (save) console.log(`Saved in ${to}`); process.exit(0);
 }
 
 const go = async (tx, signer, name) => { const result = await client.signAndExecuteTransaction({ transaction: tx, signer, include: { effects: true, objectTypes: true } }), t = result.Transaction ?? result.FailedTransaction; if (!t.status.success) throw Error(`${name}: ${t.status.error?.message}`); await client.waitForTransaction({ result }); const g = t.effects.gasUsed; console.log(`${name}: ${t.digest}, cost ${coins(BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate))} SUI`); return t; };
@@ -49,8 +53,10 @@ const owner = key('WARMER_OWNER_KEY'), keeper = key('WARMER_KEY'), me = owner.to
 if (await balance(me) < 2n * SUI) await askFaucet(me); const have = await balance(me);
 if (have < 2n * SUI) throw Error(`${me} has ${coins(have)} SUI on ${net}. It needs 2: about 1.1 to publish, and the rest pays for players' walks at about 0.02 each. Try again later, or ask at faucet.sui.io.`);
 
-const built = JSON.parse(execFileSync('sui', ['move', 'build', '--path', path.resolve(game, '../contract'), '--dump-bytecode-as-base64'], { stdio: ['ignore', 'pipe', 'ignore'] }));
-const tx = new Transaction(); tx.transferObjects([tx.publish(built)], me);
+// Sui's own tool wants a settings folder with a key in it, and makes one if there is none. It gets a temporary one, so nothing lands in
+// anybody's home folder. The last option keeps the build on this computer: without it, it asks a public server about the libraries.
+const build = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-sui-')); try { const said = execFileSync('sui', ['move', 'build', '--path', path.resolve(game, '../contract'), '--dump-bytecode-as-base64', '--no-tree-shaking'], { env: { ...env, SUI_CONFIG_DIR: dir }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return JSON.parse(said.slice(said.indexOf('{'))); } finally { fs.rmSync(dir, { recursive: true, force: true }); } };
+const built = build(), tx = new Transaction(); tx.transferObjects([tx.publish(built)], me);
 const up = await go(tx, owner, 'Published'), made = end => Object.entries(up.objectTypes).find(([, t]) => t.endsWith(end))?.[0], pkg = up.effects.changedObjects.find(o => o.outputState === 'PackageWrite').objectId, valley = made('::valley::Valley'), cap = made('::valley::Owner');
 
 // The server gets its own key, which can add walks and nothing else. Its money sits in its balance, so players who finish together don't get in each other's way.

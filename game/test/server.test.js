@@ -1,12 +1,12 @@
 // The server piece against a private Sui network: what players, bad connections and troublemakers might send it.
-// Skipped unless there is one (tools/valley.mjs local). It never runs against a public network.
+// Skipped unless there is one (see tools/valley.mjs). It makes its own valley there, and never touches a public network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { WORDS, ourWalk, pack, unpack, fromText, toText } from '../src/footprints.js';
+import { ownValley, running } from './own-valley.js';
 
-const file = new URL('../.env.local', import.meta.url); if (fs.existsSync(file)) process.loadEnvFile(file);
-const ready = process.env.WARMER_NET === 'localnet' && await fetch(process.env.WARMER_URL).then(() => true, () => false), skip = ready ? false : 'no private network is running';
+const ready = await running(), skip = ready ? false : 'no private network is running'; if (ready) fs.rmSync(ownValley(), { recursive: true });
 const { GET, POST } = ready ? await import('../api/valley.js') : {};
 
 const ticket = () => toText(crypto.getRandomValues(new Uint8Array(16))), print = steps => toText(pack(steps)); let door = 0;

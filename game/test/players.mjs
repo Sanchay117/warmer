@@ -4,13 +4,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createServer } from 'vite';
+import { ownValley } from './own-valley.js';
 
-const game = path.resolve(import.meta.dirname, '..'), wait = ms => new Promise(r => setTimeout(r, ms)), began = performance.now();
-execFileSync('node', ['tools/valley.mjs', 'local'], { cwd: game, stdio: ['ignore', 'ignore', 'inherit'] });
+const game = path.resolve(import.meta.dirname, '..'), wait = ms => new Promise(r => setTimeout(r, ms)), began = performance.now(), dir = ownValley();
 
 // Everything the game's server says to Sui goes through here, so Sui can be made slow, or unreachable
 let mode = 'up'; const open = new Set(), sui = m => { mode = m; for (const s of open) s.destroy(); open.clear(); };
@@ -21,7 +20,7 @@ const relay = net.createServer(c => {
 process.env.WARMER_URL = 'http://127.0.0.1:9100';
 const site = await createServer({ root: game, logLevel: 'error', server: { port: 5201, strictPort: true } }); await site.listen(); const url = 'http://127.0.0.1:5201/';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-')), prefs = { 'media.volume_scale': '0.0', 'browser.shell.checkDefaultBrowser': false, 'datareporting.policy.dataSubmissionEnabled': false, 'app.update.enabled': false, 'browser.aboutwelcome.enabled': false, 'dom.min_background_timeout_value': 4, 'dom.timeout.enable_budget_timer_throttling': false, 'layout.throttled_frame_rate': 60 }; // the last three keep tabs in the background at full speed
+const prefs = { 'media.volume_scale': '0.0', 'browser.shell.checkDefaultBrowser': false, 'datareporting.policy.dataSubmissionEnabled': false, 'app.update.enabled': false, 'browser.aboutwelcome.enabled': false, 'dom.min_background_timeout_value': 4, 'dom.timeout.enable_budget_timer_throttling': false, 'layout.throttled_frame_rate': 60 }; // the last three keep tabs in the background at full speed
 fs.writeFileSync(path.join(dir, 'user.js'), Object.entries(prefs).map(([k, v]) => `user_pref("${k}", ${JSON.stringify(v)});`).join('\n'));
 const firefox = spawn(process.env.FIREFOX ?? '/Applications/Firefox.app/Contents/MacOS/firefox', ['--headless', '--no-remote', '--profile', dir, '--remote-debugging-port', '9334', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 let said = ''; firefox.stderr.on('data', d => { said += d; }); for (let k = 0; k < 100 && !said.includes('WebDriver BiDi listening'); k++) await wait(150);
