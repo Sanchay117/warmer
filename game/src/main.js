@@ -17,7 +17,7 @@ const met = meet(); let before = null; // whoever has waited longest. Asked for 
 const view = makeView($('c')), { scene, cam, air, grade } = view, sound = makeSound(), input = makeInput($('c'), $('hold'));
 
 // ---------- the valley ----------
-const [land, skin, small] = await Promise.all([makeLand(scene), loadYeti('lofi'), loadYeti('crowd')]), { H } = land; mark('models');
+const [land, skin, small] = await Promise.all([makeLand(scene), loadYeti('lofi'), loadYeti('crowd')]), H = (x, z) => land.H(x, z); mark('models');
 const seated = freeze(skin, sitPose()), seatedSmall = freeze(small, sitPose());
 const beside = (s, side) => { const p = wayAt(s); return [p.x - p.fz * side, p.z + p.fx * side]; }; // side > 0 is to the right, going up
 
@@ -262,7 +262,7 @@ const step = (dt, raw = input.read()) => {
   if (G.free && !sit && (i.x || i.y)) { want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x); const into = want.z / (want.length() || 1); want.multiplyScalar((home ? 1.5 : 2.15) * G.speed * (into > 0 ? 1 - 0.26 * into * Math.min(1, G.exposed) : 1 - 0.13 * into * now)); }
   if (!G.back && want.lengthSq() > 1) { const L = want.length(), dx = want.x / L, dz = want.z / L, k = trail.pull(lofi.pos.x, lofi.pos.z, dx, dz); want.x -= dz * k; want.z += dx * k; } // his whole body drifts over the footprints, not just his feet
   if (G.stroll && (G.beat === 'turn' || G.reveal)) want.copy(G.stroll); if (G.beat === 'leave') want.set(G.gone ? -0.22 : 0, 0, -1).setLength(G.gone ? 1.25 : 2.4);
-  const upwind = clamp(lofi.vel.z / 2, -1, 1); if (G.beat !== 'leave') keepIn(lofi.pos, lofi.vel);
+  const upwind = clamp(lofi.vel.z / 2, -1, 1); if (G.beat !== 'leave' && !G.place) keepIn(lofi.pos, lofi.vel);
   lofi.own.uBlow.value.set(Math.sin(lofi.yaw), 0, -Math.cos(lofi.yaw)).multiplyScalar((1 - calm) * now * (0.9 + 0.25 * Math.sin(T * 9))); lofi.lookYaw = ease(lofi.lookYaw, G.beat === 'wake' ? Math.sin(G.t * 1.1) * 0.6 : 0, dt, 2);
   lofi.update(dt, { want, sit, carry: G.has.flame, lean: Math.max(0, upwind) * 0.26 * Math.min(1.2, G.exposed), face: G.beat === 'turn' && G.t > 0.5 && !sit ? G.face : null });
   onChest.matrix.copy(lofi.group.children[0].skeleton.bones[1].matrixWorld); onChest.matrixWorldNeedsUpdate = true; scarf.visible = G.has.scarf; staff.visible = G.has.staff;
@@ -295,9 +295,9 @@ const step = (dt, raw = input.read()) => {
   if (G.back && G.free && !lofi.ride) { const p = trail.at(lofi.pos.x, lofi.pos.z); if (p && p.i !== trail.last) { if (p.i > trail.last || trail.last - p.i > 6) { p.hot = 0.8; sound.note(p.note, { v: 0.15, warm: 0.35 + 0.65 * G.song, long: p.long }); if (p.bar !== trail.bar) { trail.bar = p.bar; const c2 = CHORDS[p.bar % CHORDS.length]; sound.chord(c2); if (G.song > 0.5) sound.bass(c2[0] - 12, 0.12 * G.song); } } trail.last = p.i; } }
 
   // air, moon, dawn
-  const m = G.wide, mixA = (k, out_) => k.map((v, n) => lerp(v, out_[n], m)); air.uCloud.value.set(...mixA(A.cloud, B.cloud)); air.uHaze.value.set(...mixA(A.haze, B.haze)); if (G.gone === 1) { air.uCloud.value.z *= 0.1; air.uCloud.value.x = 8; air.uHaze.value.x *= 0.8; } air.uVeil.value = G.veil; air.uVeilZ.value = Math.min(26, lofi.pos.z + lerp(40, 14, smooth(-30, -80, lofi.pos.z))); U.uFirst.value = smooth(-88, -158, lofi.pos.z) * (1 - G.dawn); air.uClear.value.set(0, fires[0].at.y + 1, 0, lerp(26, 58, m));
+  const m = G.wide, mixA = (k, out_) => k.map((v, n) => lerp(v, out_[n], m)); air.uCloud.value.set(...mixA(A.cloud, B.cloud)); air.uHaze.value.set(...mixA(A.haze, B.haze)); if (G.gone === 1) { air.uCloud.value.z *= 0.1; air.uCloud.value.x = 8; air.uHaze.value.x *= 0.8; } air.uVeil.value = G.veil; air.uVeilZ.value = Math.min(26, lofi.pos.z + lerp(40, 14, smooth(-30, -80, lofi.pos.z))); U.uFirst.value = smooth(-88, -158, lofi.pos.z) * (1 - G.dawn); air.uClear.value.set(0, fires[0].at.y + 1, 0, lerp(26, 58, m)); if (G.place) air.uClear.value.copy(G.place);
   U.uMoon.value.copy(moonA).lerp(moonB, G.moon).normalize(); U.uDawn.value = G.dawn; U.uGust.value = 0.25 + now * 0.75; view.moon.intensity = lerp(lerp(0.62, 1.3, m), 1.5, G.dawn); view.moon.color.setHex(0x9dbcf2).lerp(new THREE.Color(0xffc9a0), G.dawn * 0.75); view.hemi.intensity = lerp(0.2, 1.1, G.dawn); grade.uExp.value = 1.24;
-  moveCam(dt, i, want.lengthSq() > 0.05); view.shade(G.beat === 'turn' || (G.beat === 'down' && !G.rode) ? V(-20, 80, 0).lerp(lofi.pos, 1 - m) : lofi.pos, G.beat === 'turn' || (G.beat === 'down' && !G.rode) ? lerp(44, 330, m) : lofi.ride ? 90 : 44);
+  moveCam(dt, i, want.lengthSq() > 0.05); view.shade(G.beat === 'turn' || (G.beat === 'down' && !G.rode) ? V(-20, 80, 0).lerp(lofi.pos, 1 - m) : lofi.pos, G.beat === 'turn' || (G.beat === 'down' && !G.rode) ? lerp(44, 330, m) : lofi.ride ? 90 : G.place ? 150 : 44);
   grade.uFade.value = G.fade; grade.uFrost.value = ease(grade.uFrost.value, G.has.flame && G.beat !== 'turn' ? smooth(0.45, 0.06, G.flame) * 0.9 : 0, dt, 3);
 
   // snow, and the lulls behind whoever is sitting there
@@ -334,5 +334,6 @@ mark('built');
 mark('level picked');
 if (import.meta.env.DEV) W.dev = (await import('./dev.js')).makeDev(W);
 before = await met; trail.lay(before.steps); bury(before.hours); mark('walk'); if (!params.has('at')) go(visiting(before.me) ? 'visit' : 'ice');
+if (import.meta.env.DEV && params.get('at') === 'whale') { (await import('./whale.js')).tryWhale({ W, beats, hint, HOLD, reveal, sparks, kept }); await view.warm(); } // a test, not part of the game yet
 document.addEventListener('visibilitychange', () => { if (!document.hidden && performance.now() > 6e5 && (G.beat === 'visit' || (G.beat === 'ice' && !G.taps))) location.reload(); }); // left open for a while: someone else may be first in line by now
 $('load').classList.add('done'); document.title = 'Warmer'; requestAnimationFrame(t => { last = t; frame(t); });

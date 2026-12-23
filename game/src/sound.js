@@ -46,7 +46,7 @@ export const makeSound = () => {
     e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + a); e.gain.exponentialRampToValueAtTime(0.0002, t + a + d); o.start(t); o.stop(t + a + d + 0.05);
   };
   return {
-    start, get on() { return !!ctx; }, get ctx() { return ctx; }, get out() { return S?.out; },
+    start, tone, get on() { return !!ctx; }, get ctx() { return ctx; }, get out() { return S?.out; },
     // warm 0: a thin glassy note, alone. warm 1: the same note with body and an octave under it.
     note(m, { v = 0.16, warm = 0, long = 1, at = 0 } = {}) { if (!m) return; const f = hz(m); tone({ f, v, d: 1.5 * long + warm * 0.6, wet: 0.9 - warm * 0.3, at }); tone({ f: f * 2.756, v: v * 0.16 * (1 - warm * 0.5), d: 0.35, wet: 0.6, at }); tone({ f: f * 2, v: v * (0.22 - warm * 0.05), d: 0.8 * long, wet: 0.7, at }); if (warm > 0.05) { tone({ f: f / 2, v: v * 0.6 * warm, a: 0.012, d: 1.7, type: 'triangle', wet: 0.4, at }); } },
     bass(m, v = 0.12) { tone({ f: hz(m), v, a: 0.03, d: 2.2, type: 'triangle', wet: 0.25 }); },
