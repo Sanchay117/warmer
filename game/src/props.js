@@ -170,7 +170,7 @@ export const makeShards = (scene, land, geo) => {
 
 // ---------- the hut ----------
 export const makeHut = (scene, land) => {
-  const [cx, cz] = PLACE.hut, y = 66.28, hut = new THREE.Group(), wood = flat(0x5b4231), dark = flat(0x3a2a1e), stone = flat(0x4a505c), W = 5.4, D = 4.6, HH = 2.9, T = 0.16, dx = PLACE.door[0] - cx; hut.position.set(cx, y, cz); scene.add(hut);
+  const [cx, cz] = PLACE.hut, y = 66.36, hut = new THREE.Group(), wood = flat(0x5b4231), dark = flat(0x3a2a1e), stone = flat(0x4a505c), W = 5.4, D = 4.6, HH = 2.9, T = 0.16, dx = PLACE.door[0] - cx; hut.position.set(cx, y, cz); scene.add(hut);
   box(hut, stone, W + 0.5, 0.7, D + 0.5, 0, -0.33, 0); box(hut, wood, W, 0.06, D, 0, 0.02, 0);
   const wall = (w, h, d, x, yy, z) => box(hut, wood, w, h, d, x, yy, z), f = D / 2, half = W / 2, dw = 0.75, dh = 2.55;
   // front, with a doorway and a lit window; back, with a window onto the valley and a door that won't open
@@ -184,7 +184,9 @@ export const makeHut = (scene, land) => {
   // a patch of green, far below
   const c = document.createElement('canvas'); c.width = 128; c.height = 128; const q = c.getContext('2d'), gr = q.createLinearGradient(0, 0, 0, 128); for (const [t, k] of [[0, '#16243f'], [0.36, '#3d5a63'], [0.42, '#6f9a5a'], [0.62, '#4f8a3a'], [1, '#234d24']]) gr.addColorStop(t, k); q.fillStyle = gr; q.fillRect(0, 0, 128, 128); q.fillStyle = 'rgba(30,60,40,.7)'; q.beginPath(); q.moveTo(0, 60); for (let i = 0; i <= 16; i++) q.lineTo(i * 8, 44 + 9 * Math.sin(i * 1.3) + 5 * Math.sin(i * 2.9)); q.lineTo(128, 62); q.fill();
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const view = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.4), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) })); view.position.set(-0.72, 1.5, -f - 1.5); view.visible = false; hut.add(view); // only shown from inside
-  box(hut, dark, 1.2, 2.2, 0.1, 1.45, 1.1, -f + 0.12); box(hut, wood, 1.1, 0.12, 0.06, 1.45, 0.8, -f + 0.2); box(hut, wood, 1.1, 0.12, 0.06, 1.45, 1.6, -f + 0.2); const drift = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 10), roofSnow); drift.scale.set(1, 0.45, 0.55); drift.position.set(1.45, 0, -f + 0.25); hut.add(drift);
+  box(hut, dark, 1.2, 2.2, 0.1, 1.45, 1.1, -f + 0.12); box(hut, wood, 1.1, 0.12, 0.06, 1.45, 0.8, -f + 0.2); box(hut, wood, 1.1, 0.12, 0.06, 1.45, 1.6, -f + 0.2); // the back door, blocked by what has blown in around it
+  const drift = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.5, 30, 20).rotateX(-Math.PI / 2).translate(0, 0, 0.75), roofSnow), dp = drift.geometry.attributes.position; for (let i = 0; i < dp.count; i++) { const x = dp.getX(i), z = dp.getZ(i); dp.setY(i, 0.02 + 0.66 * Math.max(0, 1 - Math.abs(x / 1.15) ** 2.4) * Math.exp(-((z / 0.5) ** 1.5)) * (1 + 0.16 * Math.sin(x * 4.3 + 1) + 0.1 * Math.sin(z * 8 + x * 5))); }
+  drift.geometry.computeVertexNormals(); drift.position.set(1.42, 0, -f + 0.1); drift.receiveShadow = true; hut.add(drift);
   // two of everything
   const table = [-0.72, -1.35]; box(hut, dark, 1.5, 0.07, 0.75, table[0], 0.82, table[1]); for (const [i, j] of [[-0.65, -0.3], [0.65, -0.3], [-0.65, 0.3], [0.65, 0.3]]) box(hut, dark, 0.08, 0.82, 0.08, table[0] + i, 0.41, table[1] + j);
   for (const i of [-0.5, 0.5]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8, 0, TAU, Math.PI / 2, Math.PI / 2), flat(0x6b5a48, { side: THREE.DoubleSide })); b.position.set(table[0] + i, 0.98, table[1] + 0.12); hut.add(b); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.42, 10), dark); s.position.set(table[0] + i * 1.5, 0.22, table[1] + 0.85); s.castShadow = true; hut.add(s); }
@@ -193,7 +195,9 @@ export const makeHut = (scene, land) => {
   const scarf = new THREE.Group(); hut.add(scarf); box(scarf, red, 0.07, 1.05, 0.2, left + 0.1, 1.42, 0.5); box(scarf, red, 0.07, 0.85, 0.18, left + 0.13, 1.5, 0.66);
   for (const z of [1.15, 1.6]) box(hut, staffMat, 0.16, 0.06, 0.16, left + 0.06, 1.5, z); const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.3, 8), staffMat); staff.position.set(left + 0.2, 1.15, 1.15); staff.rotation.z = 0.08; staff.castShadow = true; hut.add(staff);
   const lamp = V(cx + table[0], y + 1.03, cz + table[1]); join(hut, [g, view, staff]);
-  return { group: hut, lamp, scarf, staff, glass, valley: view, window: V(cx + 1.6, y + 1.6, cz + f + 0.3), y, inside: (x, z, m = 0) => Math.abs(x - cx) < half - m && Math.abs(z - cz) < f - m, door: V(PLACE.door[0], y, cz + f), dw, half, f, cx, cz, table: V(cx + table[0], y, cz + table[1]) };
+  // Indoors he walks on the boards, a small step up from the snow
+  const inside = (x, z, m = 0) => Math.abs(x - cx) < half - m && Math.abs(z - cz) < f - m, ground = land.H; land.H = (x, z) => inside(x, z, -0.05) ? Math.max(ground(x, z), y + 0.05) : ground(x, z);
+  return { group: hut, lamp, scarf, staff, glass, valley: view, window: V(cx + 1.6, y + 1.6, cz + f + 0.3), y, inside, door: V(PLACE.door[0], y, cz + f), dw, half, f, cx, cz, table: V(cx + table[0], y, cz + table[1]) };
 };
 
 // ---------- the sled ----------
