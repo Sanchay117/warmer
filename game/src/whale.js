@@ -134,7 +134,7 @@ export const makeWhale = (scene, land, [x, z], turn = -0.16) => {
 export const tryWhale = ({ W, beats, hint, HOLD, reveal, sparks, kept }) => {
   const { G, lofi, rig, fires, sound, view, land } = W, [x, z] = [78, -34], whale = makeWhale(view.scene, land, [x, z]), u = whale.uniforms, { top, at } = whale, eye = V(x + 0.4, top - 2.9, z + 3), P = (a, b, c) => V(x + a, top + b, z + c); let lit = 0, tend = 0, blink = 6;
   const tone = (f, slideTo, when, d, v = 0.2) => { sound.tone({ f, slideTo, v, a: d * 0.4, d, at: when, wet: 1, dry: 0.3 }); sound.tone({ f: f * 2.01, slideTo: slideTo * 2.01, v: v * 0.3, a: d * 0.4, d, at: when, wet: 1, dry: 0.1 }); }, call = () => { tone(104, 156, 0, 1.7); tone(156, 98, 1.6, 2.8); tone(196, 131, 5.2, 2.4, 0.13); };
-  fires[2] = Object.assign(whale, { target: 0 }); view.grade.uIce.value = 0; G.place = new THREE.Vector4(x, top, z, 90);
+  fires[2] = Object.assign(whale, { target: 0 }); view.grade.uIce.value = 0; W.input.lock = true; G.place = new THREE.Vector4(x, top, z, 90);
   Object.assign(G, { beat: 'whale', t: 0, veil: 0, moon: 1, wide: 1, back: true, free: true, flame: 1, has: { flame: true, scarf: true, staff: false } }); lofi.put(x + 4.5, z + 17, 0.44); rig.yaw = 0.52; rig.at.copy(lofi.pos).y += 1.6; rig.k = rig.kTo = 0;
   beats.whale = dt => {
     const p = lofi.pos, d = Math.hypot(p.x - x, p.z - z), a = Math.hypot(p.x - at.x + 0.3, p.z - at.z); G.wind = Math.min(G.wind, 0.4); u.uFoot.value.copy(p);
@@ -142,7 +142,7 @@ export const tryWhale = ({ W, beats, hint, HOLD, reveal, sparks, kept }) => {
     if (!whale.target) {
       const by = a < 2.7; hint(by ? HOLD('light the lantern') : 'Walk to the lantern', G.t > 1.2); if (!by || lofi.sit < 0.7 || (tend += dt) < 0.5) return;
       whale.target = 1; hint('', false); sound.start(); sound.flare(); for (let k = 0; k < 26; k++) sparks.spawn(at.clone().add(V(0, 0.1, 0)), V((Math.random() - 0.5) * 1.1, 0.8 + Math.random() * 1.6, (Math.random() - 0.5) * 1.1), 0.9 + Math.random() * 0.6, 0.035, [6, 2, 0.4], -0.6);
-      reveal([[0, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 48], [2.2, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 48], [8, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [9.4, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [13.5, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 42], [17, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 40]], 0.1, 9); return;
+      reveal([[0, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 48], [2.2, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 48], [8, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [9.4, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [13.5, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 42], [17, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 40]], Math.atan2(p.x - eye.x - 0.6, p.z - eye.z), 9); return;
     }
     lit += dt; u.uMelt.value = smooth(0.4, 8, lit); for (const f of kept.list) if (f && f.show > 0) kept.set(f, Math.min(f.show, 1 - smooth(0.05, 0.4, u.uMelt.value))); if (lit > 8.6 && !whale.called) { whale.called = 1; call(); } if (lit > blink) blink = lit + 5 + Math.random() * 6;
     const shut = Math.max(smooth(0.22, 0, Math.abs(lit - blink + 0.4)), 0); u.uOpen.value = smooth(11.2, 13.8, lit) * (1 - shut); // once awake, it watches him
