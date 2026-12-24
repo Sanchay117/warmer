@@ -71,3 +71,15 @@ export const mitt = (x, y, z) => {
   for (const [a, b, c, r] of [...FING, THUMB]) { let f = cap(x, y, z, a, b, r * 1.02, r * 0.94); f = smin(f, cap(x, y, z, b, c, r * 0.94, r * 0.9), 0.008); f = smax(f, -(Math.hypot(x - b[0], (y - r * 1.28) * 1, z - b[2]) - r * 0.42), 0.012); d = smin(d, f, 0.014); }
   return smax(d, -ell(x, y, z, 0, 0.062, -0.012, 0.05, 0.044, 0.05), 0.02);                  // the hollow of the palm
 };
+
+// ---------- a yeti somebody built out of snow ----------
+// Two big balls and a head, the arms brought round in front, both hands cupped and empty. Faces -z, like Lofi.
+export const NECK = 1.42, SHOULDER = 1.25, BOWL = [0, 1.135, -0.49];
+export const snowBody = (x, y, z) => smin(smin(ell(x, y, z, 0, 0.42, 0.03, 0.50, 0.47, 0.46), ell(x, y, z, 0, 1.07, 0.02, 0.365, 0.365, 0.32), 0.09), ell(x, y, z, 0, 0.0, 0.02, 0.62, 0.10, 0.60), 0.2);
+export const snowman = (x, y, z) => {
+  const m = Math.abs(x); let arm = smin(cap(m, y, z, [0.27, SHOULDER, 0], [0.42, 1.04, -0.16], 0.125, 0.112), cap(m, y, z, [0.42, 1.04, -0.16], [0.13, 1.03, -0.44], 0.11, 0.09), 0.05);
+  arm = smin(arm, ell(x, y, z, 0, 1.02, -0.485, 0.205, 0.095, 0.145), 0.05); arm = smax(arm, -ell(x, y, z, 0, 1.135, -0.49, 0.14, 0.11, 0.088), 0.035);
+  let h = ell(x, y, z, 0, 1.69, 0, 0.305, 0.29, 0.28); h = smin(h, ell(x, y, z, 0, 1.6, -0.2, 0.175, 0.105, 0.115), 0.05); h = smin(h, cap(m, y, z, [0.03, 1.812, -0.25], [0.17, 1.785, -0.215], 0.04, 0.03), 0.04); // muzzle and brow
+  const c = Math.cos(0.45), s = Math.sin(0.45), ex = (m - 0.35) * c + (z - 0.01) * s, ez = -(m - 0.35) * s + (z - 0.01) * c; let ear = ell(ex, y, ez, 0, 1.735, 0, 0.135, 0.125, 0.058); ear = smax(ear, -ell(ex, y, ez, 0.02, 1.735, -0.06, 0.082, 0.078, 0.045), 0.02); h = smin(h, ear, 0.025);
+  return smin(smin(snowBody(x, y, z), arm, 0.045), h, 0.05) + 0.030 * noise(x * 3.1 + 2, y * 3.1, z * 3.1) + 0.013 * noise(x * 8.5, y * 8.5 + 4, z * 8.5);
+};

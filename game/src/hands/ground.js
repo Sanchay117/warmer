@@ -6,7 +6,7 @@ import { clamp, lerp, smooth, noise, fbm } from './shape.js';
 import { SKY } from './sky.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
-export const SPOT = { start: [3, 86], whale: [12, 34], light: [-76, -24], ship: [68, -46], door: [-58, 56], tree: [70, 50] };
+export const SPOT = { start: [3, 86], whale: [12, 34], light: [-76, -24], ship: [68, -46], door: [-58, 56], tree: [70, 50], yetis: [-28, -4] };
 export const ROAM = 128; // how far out he can walk
 
 const LINES = [ // where, how wide, how deep
@@ -21,17 +21,17 @@ const raw = (x, z) => {
   y += smooth(126, 440, q) * (60 + 28 * noise(c * 2.6 + 9, 2, s * 2.6)) + smooth(135, 300, q) * 26 * (ridged(x * 0.0105, z * 0.0105, 4) - 0.32);
   return y - smooth(455, 800, r) * 420;
 };
-const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) }));
+const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23, yetis: 11 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) }));
 const height = (x, z) => { let y = raw(x, z); if (Math.hypot(x, z) < 200) y += creases(x, z); for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 2.4) y = lerp(f.y, y, smooth(f.r * 0.8, f.r * 2.4, d)); } return y; };
 
 // Snow on whatever faces up, rock where it is steep, warm pools round the lanterns
 export const snowfield = ({ steep = 0.5 } = {}) => {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }); mat.userData.under = true;
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uSteep: { value: steep }, uFoot: GROUND.uFoot, uGrass: GROUND.uGrass, uGrow: GROUND.uGrow, uDoor: GROUND.uDoor, tN: U.tN, uTime: U.uTime, uGust: U.uGust }, SKY);
+    Object.assign(s.uniforms, { uSteep: { value: steep }, uFoot: GROUND.uFoot, uGrass: GROUND.uGrass, uGrow: GROUND.uGrow, uDoor: GROUND.uDoor, tCrowd: GROUND.tCrowd, uCrowd: GROUND.uCrowd, tN: U.tN, uTime: U.uTime, uGust: U.uGust }, SKY);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vWN;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW, vWN; uniform sampler2D tShade; uniform mat4 uShadeM; uniform vec3 uFoot; uniform float uSteep, uTime, uGust, uOut, uSunK, uGrow; uniform vec4 uLamp[12], uBeamAt, uBeamTo, uGrass, uDoor; float gRock, gSpark, gBlow, gGreen; vec3 gN;\n${NOISE}
+      varying vec3 vW, vWN; uniform sampler2D tShade, tCrowd; uniform mat4 uShadeM; uniform vec3 uFoot; uniform float uSteep, uTime, uGust, uOut, uSunK, uGrow; uniform vec4 uLamp[12], uBeamAt, uBeamTo, uGrass, uDoor, uCrowd; float gRock, gSpark, gBlow, gGreen; vec3 gN;\n${NOISE}
       float past(vec3 p){ if (uSunK < .001) return 1.; vec2 q = (uShadeM * vec4(p, 1.)).xy; return .2 * (texture2D(tShade, q).r + texture2D(tShade, q + vec2(.0012, .0005)).r + texture2D(tShade, q + vec2(-.0005, .0012)).r + texture2D(tShade, q + vec2(-.0012, -.0005)).r + texture2D(tShade, q + vec2(.0005, -.0012)).r); }`)
       .replace('#include <normal_fragment_maps>', `
         vec3 wn = normalize(vWN); float dist = length(vW - cameraPosition), n1 = N1(vW * .09), n2 = N1(vec3(vW.x * .47 + vW.z * .17, vW.y * .9, vW.z * .47 - vW.x * .17));
@@ -50,14 +50,15 @@ export const snowfield = ({ steep = 0.5 } = {}) => {
         vec3 pool = vec3(0.); for (int i = 0; i < 12; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vW; float r2 = dot(q, q); pool += vec3(1., .45, .15) * uLamp[i].w * (.16 + .84 * max(dot(gN, q / sqrt(r2)), 0.)) / (.9 + r2 * .062) * smoothstep(2600., 200., r2); }
         if (uBeamAt.w > .001) { vec3 e = vW - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), w = .7 + max(a, 0.) * uBeamTo.w * 1.5; pool += vec3(1., .74, .40) * uBeamAt.w * step(0., a) * exp(-r * r / (w * w)) * (.25 + .75 * max(dot(gN, -uBeamTo.xyz), 0.)) * 2.4; }
         if (uDoor.w > .001) { vec2 e = vW.xz - uDoor.xy; float c = cos(uDoor.z), s = sin(uDoor.z), u = e.x * c - e.y * s, v = e.x * s + e.y * c; pool += vec3(1.25,1.06,.70) * uDoor.w * 1.7 * smoothstep(-.1, .4, v) * smoothstep(1.35 + v * 1.2, .55 + v * .5, abs(u)) / (1. + v * v * .012) * (.35 + .65 * max(dot(gN, normalize(vec3(-s, .4, -c))), 0.)); }
+        if (uCrowd.w > .001) { vec2 q = (vW.xz - uCrowd.xy) * uCrowd.z + .5; if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) pool += vec3(1., .45, .15) * texture2D(tCrowd, q).r * uCrowd.w * (.35 + .65 * max(gN.y, 0.)); }
         outgoingLight += diffuseColor.rgb * pool * .9 + gSpark * (reflectedLight.directDiffuse * 5. + pool * 2.) + gBlow * (vec3(.10,.145,.23) * (1. - uOut * .5) + reflectedLight.directDiffuse * .5) * .55;
         vec2 ft = vW.xz - uFoot.xz; outgoingLight *= 1. - .55 * exp(-dot(ft, ft) * 5.);
         #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'snowfield'; return mat;
 };
-// Shared by every patch of snow: where he stands, and the summer that comes out of the door (x, z, which way, how far)
-export const GROUND = { uFoot: { value: V(0, -99, 0) }, uGrass: { value: new THREE.Vector4(0, 0, 0, 22) }, uGrow: { value: 0 }, uDoor: { value: new THREE.Vector4(0, 0, 0, 0) } };
+// Shared by every patch of snow: where he stands, and the summer that comes out of the door (x, z, which way, how far), the lights among the snow yetis (x, z, one over how wide, how bright)
+export const GROUND = { uFoot: { value: V(0, -99, 0) }, uGrass: { value: new THREE.Vector4(0, 0, 0, 22) }, uGrow: { value: 0 }, uDoor: { value: new THREE.Vector4(0, 0, 0, 0) }, tCrowd: { value: null }, uCrowd: { value: new THREE.Vector4(0, 0, 1, 0) } };
 
 export const makeGround = scene => {
   const E = 156, n = E * 2 + 1, h = new Float32Array(n * n); for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) h[i + n * k] = height(i - E, k - E);

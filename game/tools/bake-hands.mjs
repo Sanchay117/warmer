@@ -1,7 +1,7 @@
-// Turns the distance functions of the valley-in-his-hands version into small files. Usage: node tools/bake-hands.mjs head|trunk|mitt ...
+// Turns the distance functions of the valley-in-his-hands version into small files. Usage: node tools/bake-hands.mjs head|trunk|mitt|snowman ...
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { head, trunk, mitt, fluff, MITT, BONES, clamp } from '../src/hands/shape.js';
+import { head, trunk, mitt, fluff, snowman, MITT, BONES, clamp } from '../src/hands/shape.js';
 
 const out = new URL('../public/m/', import.meta.url);
 const save = (name, arrays, extra = {}) => {
@@ -58,6 +58,7 @@ for (const what of process.argv.slice(2)) {
     const m = mesh((x, y, z) => trunk(x, y, z)[0], [-0.78, -0.08, -0.5], [0.78, 1.8, 0.42], 0.03), [a, e] = pack(m), kind = kinds(m.pos, trunk), at = Object.fromEntries(BONES.map(([k], i) => [k, i]));
     save(what, { ...a, kind, fluff: longs(m.pos, () => 1), ...skin(m.pos, BONES, 20, (name, x) => name !== 'head' && (!/[LR]$/.test(name) || name.endsWith(x > 0 ? 'R' : 'L')), (x, y, z) => trunk(x, y, z)[1] && y < 0.25 ? at['foot' + (x > 0 ? 'R' : 'L')] : -1) }, e);
   }
+  if (what === 'snowman') { const [a, e] = pack(mesh(snowman, [-0.86, -0.16, -0.82], [0.86, 2.12, 0.86], 0.068)); save(what, a, e); }
   if (what === 'mitt') { const m = mesh(mitt, [-0.14, -0.07, -0.24], [0.16, 0.08, 0.19], 0.0055), [a, e] = pack(m); save(what, { ...a, ...skin(m.pos, MITT, 160) }, e); }
   console.log(what, ((Date.now() - t0) / 1000).toFixed(1) + 's');
 }

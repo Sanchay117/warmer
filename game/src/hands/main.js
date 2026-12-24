@@ -18,6 +18,7 @@ import { makeLighthouse } from './lighthouse.js';
 import { makeShip } from './ship.js';
 import { makeDoor } from './door.js';
 import { makeTree, wink } from './tree.js';
+import { loadCrowd, makeCrowd } from './crowd.js';
 import { makeValleys } from './valleys.js';
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
@@ -25,8 +26,8 @@ const view = makeView($('c'), { air: AIR, join: JOIN, uniforms: SKY, far: 9000 }
 const valleys = makeValleys(), asked = valleys.start(); // whose valley is in his hands. The answer comes while everything else loads.
 
 // ---------- the valley ----------
-const geo = await loadLofi(), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
-const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
+const [geo, snowman] = await Promise.all([loadLofi(), loadCrowd()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
+const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree), makeCrowd(scene, land, snowman, SPOT.yetis, sky.line(2.5, 0.742))], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
 const lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = makeGiant(geo, scene, {}), sparks = makeSparks(scene, 500), snow = makeSnow(scene), prints = makePrints(scene, land, { max: 260, blur: 0.12, lamps: SKY.uLamp }); scene.add(lofi.group); lofi.put(...SPOT.start, 0);
 const cupLight = new THREE.PointLight(0xff8a3c, 0.7, 14, 1.6), lampLight = new THREE.PointLight(0xff9c52, 0, 26, 1.7); scene.add(cupLight, lampLight); scene.traverse(o => { if (o.isMesh) underHands(o.material); });
 view.air.uHaze.value.set(0.0042, 26, 4);
@@ -193,7 +194,7 @@ lofi.onStep = s => { const onIce = lake.lit > 3 && Math.hypot(s.x - SPOT.whale[0
 // All of them, and the light in his hands, as they look from one camera. Gives back the one he stands closest to.
 const lamps = (dt, camera, cup = lofi.cup) => {
   const T = U.uTime.value, L = SKY.uLamp.value, cold = G.gutter ?? 0, s = by.ship, l = by.light, t = by.tree; let best = null;
-  wonders.forEach((w, k) => { if (w.lit > 0) w.lit += dt; const low = 1 - cold * (0.55 + 0.35 * Math.sin(T * 13 + k * 3)); w.lantern.set(w.lit > 0 ? smooth(0, 1.2, w.lit) * low : 0, camera, 0.2, G.state === 'play' ? 1 : 0.4); w.update(dt, T, camera, sparks, sound, lofi); L[k + 1].set(w.at.x, w.at.y, w.at.z, w.lantern.power * 1.6); const q = w.lantern.power / (6 + w.at.distanceToSquared(lofi.pos)); if (!best || q > best.q) best = { q, w }; });
+  wonders.forEach((w, k) => { if (w.lit > 0) w.lit += dt; const low = 1 - cold * (0.55 + 0.35 * Math.sin(T * 13 + k * 3)); w.lantern.set(w.lit > 0 ? smooth(0, 1.2, w.lit) * low * (w.soft ?? 1) : 0, camera, 0.2, G.state === 'play' ? 1 : 0.4); w.update(dt, T, camera, sparks, sound, lofi); L[k + 1].set(w.at.x, w.at.y, w.at.z, w.lantern.power * 1.6); const q = w.lantern.power / (6 + w.at.distanceToSquared(lofi.pos)); if (!best || q > best.q) best = { q, w }; });
   L[0].set(cup.x, cup.y, cup.z, 0.42 * G.glow * (1 - 0.8 * lofi.shut)); L[9].set(s.under?.x ?? 0, s.under?.y ?? 0, s.under?.z ?? 0, (s.warm ?? 0) * 5); L[10].set(l.top.x, l.top.y, l.top.z, l.beam * 3); L[11].set(t.crown.x, t.crown.y, t.crown.z, 2.6 * smooth(3, 7, t.lit)); return best;
 };
 
@@ -217,6 +218,7 @@ const step = (dt, i = input.read()) => {
   // Ice and grass keep no footprints
   for (const [w, r, t0, t1] of [[lake, 18, 0.6, 3.2], [by.door, 15, 5, 9]]) if (w.lit > t0 && !w.swept) { const k = 1 - smooth(t0, t1, w.lit); for (const p of prints.list) if (Math.hypot(p.x - w.at.x, p.z - w.at.z) < r) prints.set(p, Math.min(p.show, 0.9 * k)); w.swept = k <= 0; }
 
+  { const c = by.yetis; c.raise = G.state === 'sky' ? smooth(12, 16, G.t) : G.state === 'mirror' ? 1 - smooth(0.3, 0.6, G.shut) : 0; if (c.raise > 0) c.toward = giant.eye(); } // they hold their lights up to him
   { const b = by.tree.birds; b.az = opening.az; b.crowd = G.state === 'sky' ? (G.t > 17.5 ? 2 : G.t > 4.3 ? 1 : 0) : G.state === 'mirror' ? (G.shut < 0.42 ? 2 : 0.5) : 0; if (by.tree.lit > 12 && !G.glide) b.guest = crown; }
   // Lanterns, and the light in his hands
   const flick = 1 + 0.06 * Math.sin(T * 9) * Math.sin(T * 5.1), pulse = G.n >= ENOUGH && G.state === 'play' && !G.after ? 0.5 + 0.5 * Math.sin(T * 3.2) : 0, much = Math.min(G.n, 5), glow = G.glow = (0.55 + 0.08 * much + 0.45 * pulse) * flick * (1 - 0.35 * cold * Math.random()) * G.dim, best = lamps(dt, cam);
