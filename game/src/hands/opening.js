@@ -17,8 +17,8 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
   const clear = () => { const c = cam.position, m = V(0, -0.20, -0.30).applyMatrix4(giant.g.headAt.matrixWorld), dx = m.x - c.x, dz = m.z - c.z, d = Math.hypot(dx, dz), a0 = Math.atan2(dx, dz); let top = -1; for (const a of [-0.2, -0.1, 0, 0.1, 0.2]) for (let r = 8; r < 440; r *= 1.14) top = Math.max(top, (land.H(c.x + Math.sin(a0 + a) * r, c.z + Math.cos(a0 + a) * r) - c.y) / r); return c.y + (top + 0.015) * d - m.y; };
   const o = {
     az: 0, sun: V(-0.16, 0.74, -0.65).normalize(), choir: 0, t: 0, fallen: 0, beat: 0,
-    // Which way he turns to see the place where the two hands meet
-    aim() { const p = lofi.pos; o.az = Math.atan2(p.x - crack.x, p.z - crack.z); o.sun.copy(crack).sub(p).normalize(); return o.az; },
+    // Which way he turns to see the place where the two hands meet. p: from where.
+    aim(p = lofi.pos) { o.az = Math.atan2(p.x - crack.x, p.z - crack.z); o.sun.copy(crack).sub(p).normalize(); return o.az; },
     // Where the camera stands: to his right, up, and behind him
     view(keys) { const right = V(Math.cos(o.az), 0, -Math.sin(o.az)), back = V(Math.sin(o.az), 0, Math.cos(o.az)), w = ([a, b, c]) => { const p = lofi.pos.clone().addScaledVector(right, a).addScaledVector(back, c); p.y = lofi.pos.y + b; return p; }; return keys.map(([t, p, l, f]) => { const q = w(p); q.y = Math.max(q.y, land.H(q.x, q.z) + 0.45); return [t, q, w(l), f]; }); },
     // Put his face in the sky. peek: 0 far off with both eyes on the valley, 1 one eye against the gap.

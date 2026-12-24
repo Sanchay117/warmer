@@ -95,6 +95,8 @@ export const makeBirds = (scene, nests, far, { x, y, z }, P, eye) => {
       to.copy(b.home); return b.size;
     },
     go(b, kind) { b.live = b.kind === 'flock' && (kind === 'seat' || kind === 'orbit' || kind === 'through') && clock - b.t0 >= b.T; b.kind = kind; b.t0 = clock; b.T = LONG[kind] * (kind === 'seat' || kind === 'flock' || kind === 'through' ? 1 : 1 + 0.35 * b.r1); b.from.copy(b.p); b.fv.copy(b.v).clampLength(0, 26); b.s0 = b.s; b.arc.set(0, 0, 0); if (kind === 'flock') b.arc.copy(b.burst); if (kind === 'head') b.arc.set(0, 2.2, 0); if (b.first && kind === 'home') b.T = 4; if (kind === 'seat') b.T += SEATS.indexOf(b.seat) * 0.17; b.sat = false; }, // they sit down one after another
+    // Everybody back in the tree and asleep, as if the lantern had never been lit
+    reset() { for (const b of list) { Object.assign(b, { kind: 'home', t0: -99, live: false, sat: true, hop: 0, fold: 1, glow: 0, doze: 1, up: false, s: b.size }); b.p.copy(b.home); b.v.set(0, 0, 0); } Object.assign(o, { burst: false, late: false, was: false, guest: null, crowd: 0 }); first = true; },
     // t: seconds since the lantern was lit, 0 before
     update(dt, t, cam, sound, him) {
       clock += dt; const lid = SKY.uLid.value; f.copy(SKY.uMoonAt.value).sub(cam.position); c.copy(cam.position).addScaledVector(f, NEAR); f.normalize(); r.copy(f).cross(UP).normalize(); u.copy(r).cross(f); const startled = lid > 0.35 && lid0 <= 0.35; lid0 = lid; if (o.crowd) o.was = true; else if (o.was) o.late = true; o.sunny += ((o.crowd === 2 ? 1 : 0) - o.sunny) * (1 - Math.exp(-dt * 0.8));
