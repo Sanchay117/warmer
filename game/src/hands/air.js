@@ -8,6 +8,17 @@ varying vec2 vUv; uniform sampler2D tDepth, tShade; uniform mat4 uInv, uShadeM; 
 ${NOISE}
 float NL(vec3 p, float lod){ return textureLod(tN, p * .125, lod).r; }
 float coarse(float dt, float size){ return log2(max(dt * size * 4., 1.)); }
+// The lighthouse beam is too thin for the steps below to catch, so find where this line of sight goes through it and look closely there
+vec3 beam(vec3 d, float end, float T, float j){
+  vec3 o = uCam - uBeamAt.xyz, b = uBeamTo.xyz; float B = dot(d, b), E = dot(b, o), k = uBeamTo.w, R = .7 + k * E, t0 = 0., t1 = end;
+  float a2 = 1. - B * B - 4.84 * k * k * B * B, a1 = dot(d, o) - E * B - 4.84 * R * k * B, a0 = dot(o, o) - E * E - 4.84 * R * R;
+  if (a2 > 1e-4) { float h = a1 * a1 - a2 * a0; if (h <= 0.) return vec3(0.); h = sqrt(h); t0 = max(t0, (-a1 - h) / a2); t1 = min(t1, (-a1 + h) / a2); }
+  if (abs(B) > 1e-4) { float s = -(E + 1.) / B; if (B > 0.) t0 = max(t0, s); else t1 = min(t1, s); }
+  if (t1 <= t0) return vec3(0.);
+  float sum = 0., dt = (t1 - t0) / 12.;
+  for (int i = 0; i < 12; i++) { float t = t0 + (float(i) + j) * dt, s = E + B * t; vec3 e = o + d * t - b * s; float w = .7 + max(s, 0.) * k, g = exp(-dot(e, e) / (w * w)); sum += smoothstep(-1., 2., s) * g * exp(-max(s, 0.) * .0022) / (w * w * .35 + 9.) * (uThin + .0016 * g + uHaze.x * exp(-max(uCam.y + d.y * t - uHaze.z, 0.) / uHaze.y)); }
+  return vec3(1., .72, .36) * uBeamAt.w * 58. * sum * dt * pow(max(T, 1e-3), (t0 + t1) * .5 / end);
+}
 void main(){
   float z = texture2D(tDepth, vUv).x; vec4 w = uInv * vec4(vUv * 2. - 1., z * 2. - 1., 1.); w /= w.w; vec3 d = w.xyz - uCam; float L = length(d); d /= L; bool open = z >= .999999;
   float ob = dot(uCam, d), oc = dot(uCam, uCam) - 640. * 640., oq = ob * ob - oc, t0 = oc > 0. && oq > 0. ? max(-ob - sqrt(oq), 0.) : 0.; // from far above, start where the valley's air begins
@@ -21,9 +32,9 @@ void main(){
     if (uBank > .001) { float r = length(p.xz), b = smoothstep(560., 900., r) * smoothstep(1500., 1250., r); if (b > 0.) { float q = NL(vec3(p.xz * .0034, uTime * .006), 0.) * .62 + NL(p * vec3(.011, .017, .011) + vec3(uTime * .01, 0., 0.), coarse(dt, .011)) * .38; den += uBank * b * smoothstep(120., -60., p.y - 40. - 620. * (q - .32)) * .011; } }
     vec3 li = night + day; if (uSunK > .001) { vec4 q = uShadeM * vec4(p, 1.); li += vec3(1., .80, .52) * uSunK * phS * texture2D(tShade, q.xy).r; }
     for (int k = 0; k < 12; k++) { if (uLamp[k].w < .001) continue; vec3 e = p - uLamp[k].xyz; li += vec3(1., .42, .12) * uLamp[k].w / (dot(e, e) + 2.5); }
-    if (uBeamAt.w > .001) { vec3 e = p - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), wd = .7 + max(a, 0.) * uBeamTo.w; li += vec3(1., .72, .36) * uBeamAt.w * smoothstep(-1., 2., a) * exp(-r * r / (wd * wd)) * 58. / (wd * wd * .35 + 9.) * exp(-max(a, 0.) * .0022); den += .0016 * uBeamAt.w * exp(-r * r / (wd * wd)) * step(0., a); }
     float a = 1. - exp(-den * dt); acc += T * a * li; T *= 1. - a; if (T < .01) break;
   }
+  if (uBeamAt.w > .001) acc += beam(d, end, T, j);
   if (!open && L > 700.) { float a = 1. - exp(-(L - 700.) * uFar); acc += T * a * uFog * uOut * .8 * (1. + 1.2 * pow(max(s, 0.), 9.)); T *= 1. - a; } // whoever is out there is a long way off
   gl_FragColor = vec4(acc, T);
 }`;
