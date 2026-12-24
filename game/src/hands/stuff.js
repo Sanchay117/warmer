@@ -1,6 +1,6 @@
 // What the wonders are made of
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, NOISE } from '../glsl.js';
 import { makeFlame, makeHalo } from '../props.js';
 import { clamp, lerp, smooth, noise } from './shape.js';
@@ -11,7 +11,13 @@ export const put = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => g.applyMa
 export const lump = list => mergeGeometries(list.map(q => { const o = q.index ? q.toNonIndexed() : q; for (const n of Object.keys(o.attributes)) if (n !== 'position' && n !== 'normal') o.deleteAttribute(n); return o; }));
 export const box = (w, h, d, ...p) => put(new THREE.BoxGeometry(w, h, d), ...p);
 export const rod = (a, b, r0, r1 = r0, seg = 6) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), seg, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); return g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); };
-export const boulder = (r, seed) => { const g = new THREE.IcosahedronGeometry(1, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = r * (1 + 0.34 * noise(x * 1.3 + seed, y * 1.3, z * 1.3) + 0.12 * noise(x * 3 + seed, y * 3, z * 3)); p.setXYZ(i, x * k * 1.2, y * k * 0.8, z * k); } g.computeVertexNormals(); return g; };
+// A rock: a ball with a dozen flat cuts taken off it, then worn a little
+export const boulder = (r, seed) => {
+  const cuts = Array.from({ length: 12 }, (_, i) => { const y = 1 - 2 * (i + 0.5) / 12, q = Math.sqrt(1 - y * y), a = i * 2.4 + seed * 5 + 0.5 * noise(i, seed, 3), f = Math.sin(i * 12.9 + seed * 78.2) * 43758.5; return [Math.cos(a) * q, y, Math.sin(a) * q, 0.68 + 0.3 * (f - Math.floor(f))]; });
+  const ball = new THREE.IcosahedronGeometry(1, 7); ball.deleteAttribute('normal'); ball.deleteAttribute('uv'); const g = mergeVertices(ball, 1e-3), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); let t = 1.12; for (const [a, b, c, h] of cuts) { const d = x * a + y * b + z * c; if (d > 0.1) t = Math.min(t, h / d); } const k = r * (t + 0.09 * noise(x * 2.2 + seed, y * 2.2, z * 2.2) + 0.03 * noise(x * 7 + seed, y * 7, z * 7)); p.setXYZ(i, x * k * 1.2, y * k * 0.85, z * k); }
+  g.computeVertexNormals(); return g;
+};
 
 // Wood, plaster and iron that have stood in the snow for a long time. glow: lights close to it, x y z in its own space and how bright.
 export const worn = (color, { rough = 0.9, snow = 0.8, grain = [1.2, 0.35, 1.2], drift = 0.45, glow = null, metal = 0, side = THREE.FrontSide, more = null } = {}) => {

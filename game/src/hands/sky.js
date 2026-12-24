@@ -14,6 +14,7 @@ export const LAMPS = 14, SKY = {
   uReal: { value: 0 }, uSeam: { value: 0 }, uOpen: { value: 0 }, uFeel: { value: 0 }, uTrail: { value: 1 },       // the skin: 0 passes for a night sky, light leaking in at the seams, how open, how warm the valley is
   uMoonAt: { value: V() }, uMoonK: { value: 1 }, uLid: { value: 0 }, uScope: { value: 0 },
   uBank: { value: 0 }, uThin: { value: 0.00022 }, uFar: { value: 0.00004 }, uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 0)) }, uBeamAt: { value: new THREE.Vector4(0, -999, 0, 0) }, uBeamTo: { value: new THREE.Vector4(1, 0, 0, 0.035) },
+  uAur: { value: new THREE.Vector4(0, 0, 0, 0) }, // the northern lights: where they come up (x, z), how far they have spread, how bright
 };
 
 // Daylight has to get past the fingers. Every lit material asks this picture of their shadow.
@@ -61,7 +62,7 @@ export const makeSky = (view, scene) => {
     Object.assign(s.uniforms, SKY, { uPad, tN: U.tN, uTime: U.uTime });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 info; attribute float seam; varying vec4 vI; varying float vSeam; varying vec3 vW, vWn;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvI = info; vSeam = seam; vW = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uSun; uniform float uTime, uReal, uSeam, uOpen, uFeel, uTrail, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo; float gRidge, gFrost, gCrease, gArc;\n${NOISE}
+      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uSun; uniform float uTime, uReal, uSeam, uOpen, uFeel, uTrail, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uAur; float gRidge, gFrost, gCrease, gArc;\n${NOISE}
       float ring(vec2 p, float k, float w, out float arcs){ // the lines of a fingerprint. At night only a few of them glint, in arcs, like stars turning.
         float f = length(p * vec2(.78, 1.)) + (N1(vec3(p * .030, k * 3.)) - .47) * 13. + (N1(vec3(p * .010, k * 5. + 2.)) - .47) * 26., q = f / w, id = floor(q), e = abs(fract(q) - .5) * 2., aa = fwidth(q) * 1.6, line = smoothstep(.62 + aa, .30 - aa * .3, e);
         float a = atan(p.y, p.x), a0 = h31(vec3(id, k, 1.)) * 6.2832, len = mix(.35, 2.1, h31(vec3(id, k, 2.))), da = abs(mod(a - a0 + 3.14159, 6.2832) - 3.14159); arcs = smoothstep(.34 + aa, .10 - aa * .3, e) * smoothstep(len * .5, len * .40, da) * (.12 + pow(h31(vec3(id, k, 3.)), 3.) * 1.5) * smoothstep(2., 9., f) * smoothstep(98., 55., f); return mix(line, .5, clamp(aa * 1.4 - .35, 0., 1.)); }`)
@@ -81,6 +82,7 @@ export const makeSky = (view, scene) => {
         // Warm light from the lanterns shows there is something up there
         vec3 wn = normalize(vWn), seen = vec3(0.); for (int i = 0; i < ${LAMPS}; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vW; seen += vec3(1., .46, .17) * uLamp[i].w * max(dot(wn, normalize(q)), 0.) / (dot(q, q) * .00002 + 1.4); }
         vec3 skin = vec3(.105,.225,.55) * (.55 + .8 * gRidge) * (1. - .7 * gCrease) + gFrost * .28; night += skin * seen * .010 * uFeel;
+        if (uAur.w > .001) { float on = smoothstep(uAur.z, uAur.z - 170., length(vW.xz - uAur.xy)); if (on > 0.) night += skin * mix(vec3(.10,.95,.46), vec3(.36,.34,1.), smoothstep(.36, .60, N1(vec3(vW.z * .0042, 7. + uTime * .022, vW.x * .0042)))) * uAur.w * on * (.012 + .19 * smoothstep(.44, .68, N1(vec3(vW.x * .0062 + uTime * .012, uTime * .035, vW.z * .0062)))); } // and so do the northern lights
         if (uBeamAt.w > .001) { vec3 e = vW - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), w = .7 + max(a, 0.) * uBeamTo.w * 3.4; night += (skin * vec3(1.5, 1.15, .85) + vec3(.05,.05,.06) * gRidge) * vec3(1., .80, .52) * uBeamAt.w * step(0., a) * (exp(-r * r / (w * w)) * .75 + exp(-r * r / (w * w) * 5.) * .7); }
         // Daylight behind thin skin: it glows where the fingers meet, red first, then gold
         float edge = 1. - abs(dot(normalize(cameraPosition - vW), wn)), leak = smoothstep(.55, 1., edge); float gap = max(vSeam, 0.) * (1. + .5 * (N1(vW * .06) - .47)), thin = exp(-gap * gap * .30) * 2.2 + exp(-gap * .30) * .30 + exp(-gap * .07) * .045; vec3 blood = mix(vec3(1.5,.20,.05), vec3(3.6,1.75,.62), clamp(uSeam - .35, 0., 1.)) * thin * uSeam * (.55 + .9 * smoothstep(.25, .7, N1(vW * .02 + 11.)));

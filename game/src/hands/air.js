@@ -5,7 +5,7 @@ import { LAMPS } from './sky.js';
 // Night haze, lantern glow, the lighthouse beam, and daylight coming in between the fingers. Half size; colour in rgb, how much shows through in alpha.
 export const AIR = /* glsl */`
 precision highp float;
-varying vec2 vUv; uniform sampler2D tDepth, tShade; uniform mat4 uInv, uShadeM; uniform vec3 uCam, uMoon, uSun, uHaze, uFog; uniform float uTime, uSeed, uOut, uSunK, uMoonK, uThin, uFar, uBank; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo; uniform int uSteps;
+varying vec2 vUv; uniform sampler2D tDepth, tShade; uniform mat4 uInv, uShadeM; uniform vec3 uCam, uMoon, uSun, uHaze, uFog; uniform float uTime, uSeed, uOut, uSunK, uMoonK, uThin, uFar, uBank; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uAur; uniform int uSteps;
 ${NOISE}
 float NL(vec3 p, float lod){ return textureLod(tN, p * .125, lod).r; }
 float coarse(float dt, float size){ return log2(max(dt * size * 4., 1.)); }
@@ -19,6 +19,20 @@ vec3 beam(vec3 d, float end, float T, float j){
   float sum = 0., dt = (t1 - t0) / 12.;
   for (int i = 0; i < 12; i++) { float t = t0 + (float(i) + j) * dt, s = E + B * t; vec3 e = o + d * t - b * s; float w = .7 + max(s, 0.) * k, g = exp(-dot(e, e) / (w * w)); sum += smoothstep(-1., 2., s) * g * exp(-max(s, 0.) * .0022) / (w * w * .35 + 9.) * (uThin + .0016 * g + uHaze.x * exp(-max(uCam.y + d.y * t - uHaze.z, 0.) / uHaze.y)); }
   return vec3(1., .72, .36) * uBeamAt.w * 58. * sum * dt * pow(max(T, 1e-3), (t0 + t1) * .5 / end);
+}
+// Northern lights. Each curtain hangs along a line where the noise passes through one value; dividing by how steep the noise is there keeps them all equally thick.
+vec3 aurora(vec3 d, float end, float j){
+  if (abs(d.y) < .012) return vec3(0.); float a = (88. - uCam.y) / d.y, b = (262. - uCam.y) / d.y, t0 = max(min(a, b), 0.), t1 = min(max(a, b), min(end, 1200.)); if (t1 <= t0) return vec3(0.);
+  float dt = (t1 - t0) / 22., wide = 4.5 + .5 * length(d.xz) * dt; vec3 sum = vec3(0.);
+  for (int i = 0; i < 22; i++) {
+    float t = t0 + (float(i) + j) * dt; vec3 p = uCam + d * t; float on = smoothstep(uAur.z, uAur.z - 130., length(p.xz - uAur.xy)) * smoothstep(0., 45., end - t); if (on <= 0.) continue;
+    vec2 q = p.xz + (vec2(NL(vec3(p.xz * .0095, uTime * .021), 0.), NL(vec3(p.zx * .0095, 5. + uTime * .018), 0.)) - .47) * vec2(60., 120.), away = p.xz - uAur.xy, thick = vec2(.0031, .0086); vec4 n = textureLod(tN, vec3(q.x * thick.x, uTime * .011, q.y * thick.y) * .125, 0.);
+    float core = exp(-dot(away, away) / 6000.), f = mix(n.r - .475, (q.y - uAur.y) * .0026, core); vec2 steep = mix((n.ga - .5) * 5. * thick, vec2(0., .0026), core); // one of them always passes over the water it came from
+    float off = abs(f) / max(length(steep), .0010), sheet = exp(-off * off / (wide * wide)) * 5. / wide; if (sheet < .004) continue;
+    float h = (p.y - 94. - 34. * NL(vec3(q * .012, 9.), 0.)) / 118., ray = NL(vec3(q.x * .075, uTime * .13, q.y * .075), 0.), up = smoothstep(0., .07, h) * exp(-max(h, 0.) * (1.7 + 5.5 * smoothstep(.62, .34, ray)));
+    vec3 c = mix(vec3(.10, 1., .42), vec3(.14, .60, 1.), smoothstep(.12, .55, h)); c = mix(c, vec3(.58, .22, 1.), smoothstep(.42, 1., h)) + vec3(.8, .10, .42) * exp(-max(h, 0.) * 22.) * .7; sum += c * sheet * up * on * (.30 + 1.5 * smoothstep(.36, .64, ray));
+  }
+  return sum * dt * uAur.w * .017;
 }
 void main(){
   float z = texture2D(tDepth, vUv).x; vec4 w = uInv * vec4(vUv * 2. - 1., z * 2. - 1., 1.); w /= w.w; vec3 d = w.xyz - uCam; float L = length(d); d /= L; bool open = z >= .999999;
@@ -36,6 +50,7 @@ void main(){
     float a = 1. - exp(-den * dt); acc += T * a * li; T *= 1. - a; if (T < .01) break;
   }
   if (uBeamAt.w > .001) acc += beam(d, end, T, j);
+  if (uAur.w > .001) acc += aurora(d, end, j) * mix(T, 1., .3);
   if (!open && L > 700.) { float a = 1. - exp(-(L - 700.) * uFar); acc += T * a * uFog * uOut * .8 * (1. + 1.2 * pow(max(s, 0.), 9.)); T *= 1. - a; } // whoever is out there is a long way off
   gl_FragColor = vec4(acc, T);
 }`;

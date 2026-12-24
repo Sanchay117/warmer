@@ -30,11 +30,11 @@ export const makeSound = () => {
     const muffle = filt('lowpass', 18000, 0.3, master); // the hut shuts the weather out
     const low = g(0, muffle), high = g(0, muffle), whistle = g(0, muffle), lowF = filt('bandpass', 170, 0.6, low), highF = filt('bandpass', 700, 0.8, high), whF = filt('bandpass', 1500, 9, whistle); loop(lowF, 0.8); loop(highF); loop(whF, 1.1);
     const breath = g(0, muffle), airy = g(0, muffle), brF = filt('lowpass', 210, 0.7, breath), aiF = filt('bandpass', 620, 0.9, airy); loop(brF, 0.6); loop(aiF, 0.9); const sub = ctx.createOscillator(); sub.frequency.value = 46; sub.connect(g(0.35, breath)); sub.start();
-    const fire = g(0, dry), fiF = filt('bandpass', 420, 0.5, fire); loop(fiF, 0.7); const slide = g(0, muffle), slF = filt('bandpass', 900, 0.7, slide); loop(slF, 1.3);
+    const fire = g(0, dry), fiF = filt('bandpass', 420, 0.5, fire); loop(fiF, 0.7); const slide = g(0, muffle), slF = filt('bandpass', 900, 0.7, slide); loop(slF, 1.3); const falls = g(0, muffle), faF = filt('bandpass', 1050, 0.35, falls), faL = filt('lowpass', 260, 0.5, falls); loop(faF, 1.4); loop(faL, 0.9);
     const pad = g(0, dry), padW = g(0.7, wet), padF = filt('lowpass', 520, 0.4, pad); pad.connect(padW); const voices = [0, 1, 2, 3].map(i => [-6, 6].map(d => { const o = ctx.createOscillator(); o.type = i ? 'triangle' : 'sine'; o.detune.value = d + i; o.frequency.value = hz(CH.D[i]); o.connect(g(i ? 0.13 : 0.2, padF)); o.start(); return o; }));
     const choir = g(0, wet), form = [[430, 5, 1], [820, 7, 0.6], [2500, 8, 0.12]].map(([f, q, v]) => filt('bandpass', f, q, g(v, choir))); const sing = [0, 1, 2, 3].flatMap(i => [-9, 0, 9].map(d => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.detune.value = d; o.frequency.value = hz(CH.D[i] + (i ? 12 : 0)); const v = g(0.05); o.connect(v); form.forEach(f => v.connect(f)); o.start(); return [i, o]; }));
     document.addEventListener('visibilitychange', () => document.hidden ? ctx.suspend() : ctx.resume()); // silent in the background
-    S = { g, filt, loop, out, master, wet, dry, muffle, low, high, whistle, lowF, highF, whF, breath, airy, fire, slide, slF, pad, padF, voices, choir, sing, noise, crackle: 0 };
+    S = { g, filt, loop, out, master, wet, dry, muffle, low, high, whistle, lowF, highF, whF, breath, airy, fire, slide, slF, falls, pad, padF, voices, choir, sing, noise, crackle: 0 };
   };
   const to = (p, v, k = 0.12) => p.setTargetAtTime(v, ctx.currentTime, k);
   const burst = ({ f = 1200, q = 1, type = 'bandpass', v = 0.3, a = 0.002, d = 0.08, at = 0, wet = 0.15, rate = 1, sweep }) => {
@@ -68,12 +68,12 @@ export const makeSound = () => {
     // The flame going low
     gutter(v = 0.12) { burst({ f: 500, sweep: 180, q: 0.8, v, a: 0.05, d: 0.5, wet: 0.2 }); },
     // Called every frame with how loud each layer should be
-    mix(dt, { wind = 0.5, gust = 0, muffled = 0, giant = 0, phase = 0, fire = 0, slide = 0, pad = 0, choir = 0, bright = 0, quiet = 0 }) {
+    mix(dt, { wind = 0.5, gust = 0, muffled = 0, giant = 0, phase = 0, fire = 0, slide = 0, pad = 0, choir = 0, bright = 0, quiet = 0, falls = 0 }) {
       if (!ctx) return; const w = clamp(wind) * (1 - quiet), out = 1 - quiet * 0.85; to(S.muffle.frequency, muffled > 0.5 ? 380 : 18000, 0.25);
       to(S.low.gain, (0.12 + 0.5 * w) * w * 1.5, 0.3); to(S.high.gain, (0.02 + 0.32 * w * (0.4 + gust)) * w, 0.25); to(S.whistle.gain, 0.16 * w * gust * gust, 0.3); to(S.lowF.frequency, 130 + 150 * w, 0.4); to(S.highF.frequency, 420 + 800 * (0.35 * w + 0.65 * gust * w), 0.35); to(S.whF.frequency, 1050 + 900 * gust, 0.5);
       const b = Math.sin(phase), up = Math.max(0, b) ** 1.4, down = Math.max(0, -b) ** 1.2; to(S.breath.gain, giant * (0.05 + 0.9 * up * 0.55 + down) * 0.7, 0.2); to(S.airy.gain, giant * (up * 0.12 + down * 0.2), 0.2);
       to(S.fire.gain, fire * 0.5 * out, 0.1); S.crackle -= dt; if (fire > 0.02 && S.crackle < 0) { S.crackle = 0.03 + Math.random() * 0.22; burst({ f: 1400 + Math.random() * 4200, q: 4, v: fire * 0.3 * Math.random() ** 2, d: 0.012 + Math.random() * 0.03, wet: 0.06 }); }
-      to(S.slide.gain, slide * 0.5, 0.08); to(S.slF.frequency, 500 + slide * 1500, 0.1); to(S.pad.gain, pad * 0.5, 0.8); to(S.padF.frequency, 380 + bright * 900, 0.8); to(S.choir.gain, choir * 0.5, 1.2);
+      to(S.falls.gain, falls * 0.5, 0.35); to(S.slide.gain, slide * 0.5, 0.08); to(S.slF.frequency, 500 + slide * 1500, 0.1); to(S.pad.gain, pad * 0.5, 0.8); to(S.padF.frequency, 380 + bright * 900, 0.8); to(S.choir.gain, choir * 0.5, 1.2);
     },
     fade(v, k = 0.6) { if (ctx) to(S.master.gain, v * 0.62, k); },
   };

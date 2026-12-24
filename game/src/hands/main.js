@@ -20,6 +20,7 @@ import { makeDoor } from './door.js';
 import { makeTree, wink } from './tree.js';
 import { loadCrowd, makeCrowd } from './crowd.js';
 import { loadHorse, makeCarousel } from './carousel.js';
+import { makeWaterfall } from './water.js';
 import { makeValleys } from './valleys.js';
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
@@ -28,7 +29,7 @@ const valleys = makeValleys(), asked = valleys.start(); // whose valley is in hi
 
 // ---------- the valley ----------
 const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
-const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree), makeCrowd(scene, land, snowman, SPOT.yetis, sky.line(2.5, 0.742)), makeCarousel(scene, land, horse, SPOT.carousel)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
+const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree), makeCrowd(scene, land, snowman, SPOT.yetis, sky.line(2.5, 0.742)), makeCarousel(scene, land, horse, SPOT.carousel), makeWaterfall(scene, land, SPOT.water)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
 const lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = makeGiant(geo, scene, {}), sparks = makeSparks(scene, 500), snow = makeSnow(scene), prints = makePrints(scene, land, { max: 260, blur: 0.12, lamps: SKY.uLamp }); scene.add(lofi.group); lofi.put(...SPOT.start, 0);
 const cupLight = new THREE.PointLight(0xff8a3c, 0.7, 14, 1.6), lampLight = new THREE.PointLight(0xff9c52, 0, 26, 1.7); scene.add(cupLight, lampLight); scene.traverse(o => { if (o.isMesh) underHands(o.material); });
 view.air.uHaze.value.set(0.0042, 26, 4);
@@ -45,7 +46,7 @@ const light = () => {
   const k = smooth(0, 1, S.day) * (1 - 0.94 * S.block), night = SKY.uMoonK.value * (1 - 0.93 * SKY.uLid.value), fog = SKY.uFog.value, near = Math.max(S.open, S.block); SKY.uOut.value = S.out; SKY.uSunK.value = k; SKY.uReal.value = S.real; SKY.uSeam.value = S.seam; SKY.uOpen.value = SKY.uBank.value = S.open;
   SKY.uThin.value = lerp(0.00022, lerp(0.0009, 0.00002, near), S.day); view.air.uHaze.value.x = lerp(0.0042, 0.0007, S.out * near); view.cut = lerp(lerp(0.8, 1.75, G.scope), 1.9, S.out * S.open); view.back.setRGB(fog.x, fog.y, fog.z).multiplyScalar(S.out); SKY.uSun.value.copy(opening.sun).lerp(SIDE, S.sun).normalize(); grade.uExp.value = lerp(1.25, 0.95, S.out * S.open) * G.expo * (1 - 0.56 * G.scope);
   if (k > 0.001) { U.uMoon.value.copy(SKY.uSun.value); view.moon.color.setRGB(1, 0.80, 0.56); view.moon.intensity = 2.7 * k; } else { U.uMoon.value.copy(SKY.uMoonAt.value).normalize(); view.moon.color.setHex(0x9dbcf2); view.moon.intensity = 0.8 * night; }
-  view.hemi.color.setRGB(lerp(0.10, 0.36, S.out), lerp(0.21, 0.56, S.out), lerp(0.53, 1.0, S.out)); view.hemi.intensity = lerp(0.2 * (0.35 + 0.65 * night), 0.62 * S.open + 0.05, S.out);
+  view.hemi.color.setRGB(lerp(0.10, 0.36, S.out), lerp(0.21, 0.56, S.out), lerp(0.53, 1.0, S.out)); view.hemi.intensity = lerp(0.2 * (0.35 + 0.65 * night), 0.62 * S.open + 0.05, S.out); { const a = SKY.uAur.value.w; view.hemi.color.g += 0.24 * a; view.hemi.color.b -= 0.05 * a; view.hemi.intensity += 0.06 * a; } // the northern lights on the snow
   giant.own.uWarm.value.set(0, -0.45, 0.89, 0.09 * S.open + 0.34 * S.block); giant.own.uFill.value.set(0.30, 0.33, 0.40).multiplyScalar(0.2 + 1.15 * Math.max(S.open, S.block * 0.4)); lofi.own.uFill.value.set(lerp(0.055, 0.16, S.open), lerp(0.082, 0.20, S.open), lerp(0.14, 0.30, S.open));
 };
 
@@ -237,7 +238,7 @@ const step = (dt, i = input.read()) => {
   const from = cam.position.distanceTo(lofi.pos), every = view.fur * (from > 40 ? 8 : from > 14 ? 4 : from > 2.6 ? 2 : 1); lofi.thin(every); giant.g.thin(view.level < 2 ? 3 : view.fur); view.shade(G.glide ? G.glide.w.at : lofi.pos, G.glide ? 62 : high > 40 || inside ? 90 : 34, 900, 0.06); sky.pts.material.uniforms.uPx.value = view.size[1] / 720; grade.uFade.value = G.fade;
 
   const bed = { dark: 0.3, out: 0.4, end: 0.4, fall: 0.35 }[G.state] ?? 0.6 + 0.35 * cold; // wind and breath stay under the music, except when it gets cold
-  if (sound.on) sing(dt); if (sound.on) sound.mix(dt, { wind: clamp(G.wind, 0, 1) * bed, gust: gust * quiet, giant: (0.3 + 0.12 * much) * quiet * bed * 0.85, phase: T * 0.72, fire: best.q * 6 + 0.05, pad: G.state === 'shut' ? 0 : 0.12 + 0.08 * much + 0.2 * S.open + (G.home && !G.free ? 0.2 : 0), choir: opening.choir * (G.state === 'sky' || G.state === 'mirror' ? 0.8 : 0), bright: 0.12 * much + 0.5 * S.open });
+  if (sound.on) sing(dt); if (sound.on) sound.mix(dt, { wind: clamp(G.wind, 0, 1) * bed, gust: gust * quiet, giant: (0.3 + 0.12 * much) * quiet * bed * 0.85, phase: T * 0.72, fire: best.q * 6 + 0.05, pad: G.state === 'shut' ? 0 : 0.12 + 0.08 * much + 0.2 * S.open + (G.home && !G.free ? 0.2 : 0), choir: opening.choir * (G.state === 'sky' || G.state === 'mirror' ? 0.8 : 0), bright: 0.12 * much + 0.5 * S.open, falls: by.water.near * bed });
   $('hold').classList.toggle('on', input.touch && (G.state === 'shut' || G.state === 'mirror' || (G.state === 'fall' && G.fall.go > 0) || (G.state === 'play' && G.free && !G.glide))); // only when holding it does something
 };
 
