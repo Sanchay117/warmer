@@ -180,7 +180,7 @@ const step = (dt, i = input.read()) => {
 
   const bed = { dark: 0.3, out: 0.4, end: 0.4 }[G.state] ?? 0.6 + 0.35 * cold; // wind and breath stay under the music, except when it gets cold
   if (sound.on) sing(dt); if (sound.on) sound.mix(dt, { wind: clamp(G.wind, 0, 1) * bed, gust: gust * quiet, giant: (0.3 + 0.12 * G.n) * quiet * bed * 0.85, phase: T * 0.72, fire: best.q * 6 + 0.05, pad: G.state === 'shut' ? 0 : 0.12 + 0.08 * G.n + 0.2 * S.open + (G.home && !G.free ? 0.2 : 0), choir: opening.choir * (G.state === 'sky' || G.state === 'mirror' ? 0.8 : 0), bright: 0.12 * G.n + 0.5 * S.open });
-  $('hold').classList.toggle('on', input.touch && G.state !== 'end');
+  $('hold').classList.toggle('on', input.touch && (G.state === 'shut' || G.state === 'mirror' || (G.state === 'play' && G.free && !G.glide))); // only when holding it does something
 };
 
 // ---------- run ----------
