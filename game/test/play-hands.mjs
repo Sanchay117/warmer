@@ -1,6 +1,6 @@
 // Plays the whole game in a real Chrome, in real time, with real key presses, and says how smooth it was.
-// Usage: node test/play-hands.mjs [--url=http://127.0.0.1:5199/hands.html] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone]
-// The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing.
+// Usage: node test/play-hands.mjs [--url=http://127.0.0.1:5199/hands.html] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone] [--sound=name]
+// The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing. --sound keeps what it sounded like there too, as a file anyone can play.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -37,6 +37,8 @@ for (let i = 0; !(await ask('!!window.W?.ready').catch(() => false)); i++) { if 
 console.log(`ready after ${since()} s, ${await ask("W.view.size.join(' x ') + ', level ' + W.view.level + ', ' + (() => { const g = W.view.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); })()")}`);
 // Every frame's length, kept by scene. The first frames of a scene are kept apart: that is where stutters hide.
 await ask(`{ const seen = window.seen = {}, now = () => { const g = W.G; return g.state === 'play' ? (g.glide ? 'at the ' + g.glide.w.name : 'walking') : g.state; }; let last = 0; const tick = t => { requestAnimationFrame(tick); if (last) (seen[now()] ??= []).push(t - last); last = t; }; requestAnimationFrame(tick); 0 }`);
+if (opt.shots) await ask("document.getElementById('fps').style.display = 'none'"); // no numbers in the pictures
+if (opt.sound) { await ask(`{ W.sound.start(); const to = W.sound.ctx.createMediaStreamDestination(), parts = []; W.sound.out.connect(to); const tape = window.tape = new MediaRecorder(to.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 256000 }); tape.ondataavailable = e => parts.push(e.data); window.taped = new Promise(ok => { tape.onstop = () => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(new Blob(parts)); }; }); tape.start(1000); 0 }`); console.log(`${since().padStart(6)} s  the recording starts`); }
 
 // What somebody new would do: hold when told to, walk to the nearest dark lantern, look around
 const LOOK = `(() => { const G = W.G, p = W.lofi.pos, near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), out = { state: G.state, t: G.t, n: G.n, glide: G.glide?.w.name ?? '', omen: G.omen?.n ?? 0, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '', keys: [], level: W.view.level };
@@ -51,6 +53,7 @@ for (;;) {
   if (s.glide) for (const t of [2, 6, 11]) if ((Date.now() - at) / 1000 > t && !taken.has(s.glide + t)) { taken.add(s.glide + t); await shoot(s.glide); }
   if ((s.state === 'end' && s.t > 3.5) || (opt.until && s.state === opt.until && s.t > 0.3) || (+opt.until === s.n && s.state === 'play' && !s.glide)) break; if ((Date.now() - at) / 1000 > 150) { stuck = 1; break; } if (problems.some(p => p.startsWith('crash'))) break; await wait(60);
 }
+if (opt.sound) { const heard = await ask('window.tape.stop(); window.taped'); fs.mkdirSync('.shots', { recursive: true }); fs.writeFileSync(`.shots/${opt.sound}.webm`, Buffer.from(heard, 'base64')); }
 await press([]); const seen = await ask('window.seen'), pick = (a, q) => a[Math.min(a.length - 1, Math.floor(a.length * q))];
 console.log(`\n${stuck ? 'STUCK in ' + scene : 'finished'} after ${since()} s\n`); let frames = 0, slow = 0;
 for (const [k, a] of Object.entries(seen)) { const s = [...a].sort((x, y) => x - y), sum = a.reduce((x, y) => x + y, 0); frames += a.length; slow += a.filter(x => x > 40).length; console.log(`${k.padEnd(14)} ${(1000 * a.length / sum).toFixed(0).padStart(4)} fps   middle ${pick(s, 0.5).toFixed(1)} ms, slowest 1 in 100 ${pick(s, 0.99).toFixed(1)} ms, worst ${s[s.length - 1].toFixed(0)} ms, over 40 ms: ${a.filter(x => x > 40).length} of ${a.length}`); }
