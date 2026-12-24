@@ -31,7 +31,7 @@ const valleys = makeValleys(), asked = valleys.start(); // whose valley is in hi
 // ---------- the valley ----------
 const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
 const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree), makeCrowd(scene, land, snowman, SPOT.yetis, sky.line(2.5, 0.742)), makeCarousel(scene, land, horse, SPOT.carousel), makeWaterfall(scene, land, SPOT.water)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
-const lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = makeGiant(geo, scene, {}), sparks = makeSparks(scene, 500), snow = makeSnow(scene), prints = makePrints(scene, land, { max: 260, blur: 0.12, lamps: SKY.uLamp }); scene.add(lofi.group); lofi.put(...SPOT.start, 0);
+const FEET = { value: new THREE.Vector4() }, lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = makeGiant(geo, scene, {}), sparks = makeSparks(scene, 500), snow = makeSnow(scene), prints = makePrints(scene, land, { max: 260, blur: 0.12, lamps: SKY.uLamp, feet: FEET }); scene.add(lofi.group); lofi.put(...SPOT.start, 0);
 const cupLight = new THREE.PointLight(0xff8a3c, 0.7, 14, 1.6), lampLight = new THREE.PointLight(0xff9c52, 0, 26, 1.7); scene.add(cupLight, lampLight); scene.traverse(o => { if (o.isMesh) underHands(o.material); });
 view.air.uHaze.value.set(0.0042, 26, 4);
 
@@ -219,7 +219,7 @@ const step = (dt, i = input.read()) => {
   G.stroll = G.free && !G.glide && lofi.vel.lengthSq() > 9 ? (G.stroll ?? 0) + dt : 0; // how long he has been walking without a break: then he takes longer steps
   if (G.free && !G.glide && (i.x || i.y)) { const c = rig.yaw; pose.want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x).multiplyScalar(lerp(4.5, 5.9, smooth(1.5, 5, G.stroll))); goRound(lofi.pos, pose.want, blocks(), going, dt); }
   if (sound.on === false && (i.taps.length || i.hold)) sound.start(); beats[G.state]?.(dt, i);
-  keepIn(lofi.pos, lofi.vel); lofi.update(dt, pose); lofi.own.uLong.value = lerp(0.072, 0.040, smooth(1.3, 0.45, cam.position.distanceTo(lofi.cup))); // shorter fur right in front of the camera, or its layers show
+  keepIn(lofi.pos, lofi.vel); lofi.update(dt, pose); { const [{ p: a }, { p: b }] = lofi.feet; FEET.value.set(a.x, a.z, b.x, b.z); } lofi.own.uLong.value = lerp(0.072, 0.040, smooth(1.3, 0.45, cam.position.distanceTo(lofi.cup))); // shorter fur right in front of the camera, or its layers show
   { // his head turns to whatever matters
     let yaw = 0, pitch = G.lookUp; if (G.gaze) { const a = angle(yawTo(G.gaze) - lofi.yaw), d = Math.hypot(G.gaze.x - lofi.pos.x, G.gaze.z - lofi.pos.z); if (Math.abs(a) < 1.9) { yaw = clamp(a, -0.95, 0.95); pitch += clamp(Math.atan2(G.gaze.y - lofi.pos.y - 1.75, Math.max(d, 0.5)), -0.55, 0.75); } }
     lofi.lookYaw = ease(lofi.lookYaw, yaw, dt, 3.5); lofi.lookPitch = ease(lofi.lookPitch, pitch, dt, 3.5); const f = lofi.face; f.look.set(-Math.sin(clamp(yaw - lofi.lookYaw, -0.5, 0.5)), clamp(pitch - lofi.lookPitch, -0.3, 0.3) + (G.gaze === lofi.cup ? -0.25 : 0), -1).normalize(); f.update(dt);

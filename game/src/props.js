@@ -31,13 +31,15 @@ const footMap = blur => { // a foot pressed into snow, drawn once. red and green
   const t = new THREE.DataTexture(out, w, h); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 };
 const DEEP = 0.12; // metres
-export const makePrints = (scene, land, { max = 400, blur = 0, ice = [0.46, 0.54, 0.69], rough = 0.85, lamps = null } = {}) => {
+export const makePrints = (scene, land, { max = 400, blur = 0, ice = [0.46, 0.54, 0.69], rough = 0.85, lamps = null, feet = { value: new THREE.Vector4(1e5, 1e5, 1e5, 1e5) } } = {}) => { // feet: where the two of them are, x and z
   const g = new THREE.PlaneGeometry(PW, PL, 2, 3).rotateX(-Math.PI / 2), show = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2); g.setAttribute('aShow', show);
-  const mat = new THREE.MeshStandardMaterial({ roughness: rough, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), own = { tFoot: { value: footMap(blur) }, uIce: { value: V(...ice) }, uMoon: U.uMoon };
+  const mat = new THREE.MeshStandardMaterial({ roughness: rough, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }), own = { tFoot: { value: footMap(blur) }, uIce: { value: V(...ice) }, uMoon: U.uMoon, uFeet: feet };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, own); const both = 'varying vec2 vShow, vQ; varying vec3 vE, vL, vT, vF, vU;';
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aShow; uniform vec3 uMoon; ${both}`).replace('#include <begin_vertex>', `#include <begin_vertex>
-      vShow = aShow; vQ = uv; mat3 fm = mat3(instanceMatrix), vm = mat3(viewMatrix); vE = transpose(fm) * (cameraPosition - (instanceMatrix * vec4(position, 1.)).xyz); vL = transpose(fm) * uMoon; vT = vm * fm[0]; vU = vm * fm[1]; vF = vm * -fm[2];`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aShow; uniform vec3 uMoon; uniform vec4 uFeet; ${both}`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      vShow = aShow; vQ = uv; mat3 fm = mat3(instanceMatrix), vm = mat3(viewMatrix); vE = transpose(fm) * (cameraPosition - (instanceMatrix * vec4(position, 1.)).xyz); vL = transpose(fm) * uMoon; vT = vm * fm[0]; vU = vm * fm[1]; vF = vm * -fm[2];`)
+      // A print is flat and the snow isn't, so the snow came up through it and cut pieces off. It is drawn a little nearer to the eye, along the line of sight, which moves nothing on the screen. But not while a foot stands in it, or it covers the foot.
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{ float l = length(mvPosition.xyz); vec2 at = instanceMatrix[3].xz; mvPosition.xyz *= 1. - min(.4, (.05 + .018 * l) * smoothstep(.1, .28, min(distance(at, uFeet.xy), distance(at, uFeet.zw))) / l); gl_Position = projectionMatrix * mvPosition; }');
     // Follow the line of sight down into the hole, so its near edge hides the inside
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tFoot; uniform vec3 uIce; ${both}`).replace('#include <map_fragment>', `
       vec3 e = normalize(vE); vec2 dir = vec2(-e.x / ${PW}, e.z / ${PL}) / max(e.y, .14) * ${DEEP}, gx = dFdx(vQ), gy = dFdy(vQ), q = vQ; float dp = 0., in0 = textureGrad(tFoot, q, gx, gy).b, over = in0;
