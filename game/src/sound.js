@@ -63,6 +63,8 @@ export const makeSound = () => {
     breathe(v = 0.4, d = 2, out = true) { burst({ f: out ? 900 : 420, sweep: out ? 260 : 1100, q: 0.5, v, a: d * 0.4, d, wet: 0.35, rate: 0.8 }); },
     // Frost coming down in the sun
     glitter(v = 0.05, d = 6) { for (let i = 0; i < 42; i++) { const m = [74, 78, 81, 86, 90, 93, 98][Math.floor(Math.random() * 7)]; tone({ f: hz(m), v: v * (0.3 + 0.7 * Math.random()), d: 0.5 + Math.random() * 0.8, at: d * Math.random() ** 0.8, wet: 0.9, dry: 0.4 }); } },
+    // A whole flock going up at once: many pairs of wings, each at its own pace, getting further away
+    flutter(v = 0.2, d = 2.8) { burst({ f: 420, sweep: 1100, q: 0.5, v: v * 0.9, a: 0.25, d: d * 0.6, wet: 0.4 }); for (let k = 0; k < 9; k++) { const beat = 0.075 + Math.random() * 0.045, at = Math.random() * 0.7, n = Math.floor((d - at) / beat * (0.5 + 0.5 * Math.random())), f = 420 + Math.random() * 900; for (let i = 0; i < n; i++) { const e = i / n; burst({ f: f * (1 + 0.4 * e), q: 0.55, v: v * 0.6 * (1 - e) ** 1.2 * (0.6 + 0.4 * Math.random()), a: 0.014, d: 0.06, at: at + i * beat * (1 + 0.25 * e), wet: 0.3 + 0.4 * e }); } } },
     // The flame going low
     gutter(v = 0.12) { burst({ f: 500, sweep: 180, q: 0.8, v, a: 0.05, d: 0.5, wet: 0.2 }); },
     // Called every frame with how loud each layer should be

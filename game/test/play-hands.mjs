@@ -65,7 +65,7 @@ for (;;) {
   if (s.hint !== hint) { hint = s.hint; if (hint) { console.log(`${since().padStart(6)} s    on screen: ${hint}`); if (opt.shots && s.state !== 'shut') { await wait(700); await shoot('hint'); } } }
   if (!looked && s.state === 'play' && !s.glide && s.t > 1.5) { looked = true; await lookAround(); continue; }
   await press(s.keys); for (const t of PICS[s.state] ?? []) if (s.t >= t && !taken.has(s.state + t)) { taken.add(s.state + t); if (!(s.state === 'play' && s.n)) await shoot(s.state); }
-  if (s.glide) for (const t of [2, 6, 11]) if ((Date.now() - at) / 1000 > t && !taken.has(s.glide + t)) { taken.add(s.glide + t); await shoot(s.glide); }
+  if (s.glide) for (const t of s.glide === 'tree' ? [2, 5, 8.3, 10, 11.5, 13, 15, 17.1, 18.4] : [2, 6, 11]) if ((Date.now() - at) / 1000 > t && !taken.has(s.glide + t)) { taken.add(s.glide + t); await shoot(s.glide); }
   if ((s.state === 'end' && s.t > 3.5) || (opt.until && s.state === opt.until && s.t > 0.3) || (+opt.until === s.n && s.state === 'play' && !s.glide)) break; if ((Date.now() - at) / 1000 > 150) { stuck = 1; break; } if (problems.some(p => p.startsWith('crash'))) break; await wait(60);
 }
 if (opt.sound) { const heard = await ask('window.tape.stop(); window.taped'); fs.mkdirSync('.shots', { recursive: true }); fs.writeFileSync(`.shots/${opt.sound}.webm`, Buffer.from(heard, 'base64')); }

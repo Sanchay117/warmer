@@ -1,11 +1,14 @@
-// A bare tree. Light climbs it, it blossoms, and some of the blossom goes up and stays on the sky.
+// A bare tree, full of birds asleep. Light climbs it, it blossoms, and all of them go up at once.
 import * as THREE from 'three';
 import { V, TAU, worn, makeLantern, HANG, clamp, lerp, smooth } from './stuff.js';
 import { U } from '../glsl.js';
-import { seeded } from './sky.js';
+import { SKY, seeded } from './sky.js';
+import { makeBirds, BURST } from './birds.js';
+import { flow } from './rig.js';
 
-const SIZE = 1.42;
-export const makeTree = (scene, land, [x, z], sky) => {
+const SIZE = 1.42, FLOCK = 190, BLINK = [16.9, 18.9]; // when the moon shuts for a moment, with birds sitting on it
+export const wink = (t, a) => smooth(a, a + 0.22, t) * smooth(a + 0.62, a + 0.36, t);
+export const makeTree = (scene, land, [x, z]) => {
   const y = land.H(x, z) - 0.15, rnd = seeded(77), runs = [], buds = [];
   // Every branch wanders a little, turns up towards the light, and splits
   const branch = (p, d, len, r, path, depth) => {
@@ -28,20 +31,27 @@ export const makeTree = (scene, land, [x, z], sky) => {
   bark.onBeforeCompile = (was => s => { was(s); s.vertexShader = s.vertexShader.replace('varying float vPath;', 'attribute float aPath; varying float vPath;'); })(bark.onBeforeCompile);
   const wood = new THREE.Mesh(geo, bark); wood.position.set(x, y, z); wood.scale.setScalar(SIZE); wood.castShadow = wood.receiveShadow = true; wood.frustumCulled = false; scene.add(wood);
 
-  const NB = buds.length, ends = sky.edges, NL = ends.length, far = Math.max(...buds.map(b => b.path)), data = { position: [], aB: [], aTo: [] }; // aB: when it opens, a number of its own, its colour, whether it leaves
-  const push = (b, to) => { data.position.push(x + b.p.x * SIZE, y + b.p.y * SIZE, z + b.p.z * SIZE); data.aB.push(b.path, rnd(), rnd(), to ? 1 : 0); data.aTo.push(...(to ? to.home.toArray() : [0, 0, 0])); };
-  buds.forEach(b => push(b)); ends.forEach(to => push(buds[Math.floor(rnd() * NB)], to)); const bg = new THREE.BufferGeometry(); for (const n in data) bg.setAttribute(n, new THREE.Float32BufferAttribute(data[n], n === 'aB' ? 4 : 3));
-  const uniforms = { uTime: U.uTime, uClimb: own.uClimb, uFly: { value: -1 }, uH: { value: 720 } };
-  const petals = new THREE.Points(bg, new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 aB; attribute vec3 aTo; uniform float uTime, uClimb, uFly, uH; varying vec3 vC;
+  // Blossom. Some of it is shaken loose when the birds go up, and lies glowing on the snow afterwards.
+  const NB = buds.length, LOOSE = 1100, far = Math.max(...buds.map(b => b.path)), data = { position: [], aB: [], aTo: [] }; // aB: when it opens, a number of its own, its colour, whether it comes loose. aTo: which way it is thrown
+  const push = (b, loose) => { const a = Math.atan2(b.p.x, b.p.z) + (rnd() - 0.5) * 2, k = 0.4 + rnd(); data.position.push(x + b.p.x * SIZE, y + b.p.y * SIZE, z + b.p.z * SIZE); data.aB.push(b.path, rnd(), rnd(), loose ? 1 : 0); data.aTo.push(Math.sin(a) * k, 0, Math.cos(a) * k); };
+  buds.forEach(b => push(b)); for (let i = 0; i < LOOSE; i++) push(buds[Math.floor(rnd() * NB)], true); const bg = new THREE.BufferGeometry(); for (const n in data) bg.setAttribute(n, new THREE.Float32BufferAttribute(data[n], n === 'aB' ? 4 : 3));
+  const uniforms = { uTime: U.uTime, uClimb: own.uClimb, uFly: { value: -1 }, uFloor: { value: y + 0.24 }, uH: { value: 720 } };
+  const petals = new THREE.Points(bg, new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 aB; attribute vec3 aTo; uniform float uTime, uClimb, uFly, uFloor, uH; varying vec3 vC;
     void main(){ vec3 p = position; float on = smoothstep(0., .8, uClimb - aB.x), size = (.13 + .13 * aB.y) * on, tw = .78 + .22 * sin(uTime * (1. + 2. * aB.y) + aB.z * 40.); vC = mix(vec3(1.,.50,.36), vec3(1.,.80,.56), aB.z) * .62 * on * tw;
-      if (aB.w > .5) { float t = clamp((uFly - aB.y * 6.5) / (7.5 + 3.5 * aB.z), 0., 1.), e = t * t * (3. - 2. * t); vec3 mid = position + vec3(0., 26. + 40. * aB.z, 0.); p = mix(mix(position, mid, e), mix(mid, aTo, e), e) + vec3(sin(t * 8. + aB.y * 20.), 0., cos(t * 7. + aB.y * 20.)) * 6. * sin(t * 3.14159) * aB.z; float a = smoothstep(0., .04, t) * smoothstep(1., .93, t); size = (.30 + 1.5 * e) * a; vC = mix(vec3(1.,.62,.34), vec3(1.,.86,.62), aB.z) * 1.5 * a; }
+      if (aB.w > .5) { float t = uFly - aB.y * 1.3, fall = .8 + .7 * aB.z, down = max(position.y - uFloor, 0.) / fall, q = clamp(t, 0., down), a = smoothstep(0., .12, t); p += aTo * (3.4 * (1. - exp(-q * 1.4)) + .22 * q) + vec3(sin(q * 1.1 + aB.z * 30.) - sin(aB.z * 30.), 0., cos(q * .9 + aB.y * 30.) - cos(aB.y * 30.)) * .6; p.y = max(position.y + 1.3 * (1. - exp(-q * 2.2)) * smoothstep(down, down * .4, q) - fall * q, uFloor); size = .17 * a; vC *= a * mix(1.5, .5, smoothstep(down, down + 5., t)); }
       vec4 v = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; float s = size * uH / max(-v.z, .2); gl_PointSize = min(max(s, 2.2 * step(.001, size)), 60.); vC *= min(1., .35 + s / 3.); if (size < .001) gl_Position = vec4(2., 2., 2., 1.); }`,
     fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4(vC * (exp(-r * r * 7.) * 1.1 + .16 * exp(-r * 2.6)) * smoothstep(1., .75, r), 1.); }' })); petals.frustumCulled = false; petals.renderOrder = 4; petals.visible = false; scene.add(petals);
-  const away = Math.atan2(4 - x, 24 - z), P = (a, b, c) => V(x + Math.cos(away) * a + Math.sin(away) * c, y + b, z - Math.sin(away) * a + Math.cos(away) * c), spot = P(1.9, 0, 3.1), lamp = V(spot.x, land.H(spot.x, spot.z) + HANG * 1.25, spot.z), lantern = makeLantern(scene, lamp, { size: 1.25, turn: away + Math.PI });
-  const w = { name: 'tree', lantern, at: lamp, lit: 0, crown: V(x, y + 9.5, z), triangles: idx.length / 3, count: NB, block: [{ x, z, r: 1.5 }],
-    shots: () => [[0, P(2.6, 1.0, 7.6), P(0, 3, 0), 58], [1.2, P(2.6, 1.0, 7.6), P(0, 3.4, 0), 58], [5.4, P(3.6, 1.2, 11), P(0, 9.5, 0), 62], [9.5, P(6.5, 2.4, 24), P(0, 9.2, 0), 56], [11, P(6.8, 2.4, 25), P(0, 10, 0), 57], [17.5, P(7.6, 2.0, 29), P(-3, 30, -20), 74], [21, P(7.8, 2.0, 30), P(-3, 33, -20), 74]],
-    stand: P(3.4, 0, 4.3), gaze: V(x, y + 8, z), least: 8.5,
+
+  // Birds sleep on top of the branches, none too close to the next
+  const nests = []; { const all = runs.filter(r => r.depth > 0).flatMap(({ nodes }) => nodes.slice(1, -1).map((q, i) => ({ q, d: nodes[i + 2].p.clone().sub(nodes[i].p).normalize() }))).filter(e => Math.abs(e.d.y) < 0.82 && e.q.r > 0.018).map(e => ({ ...e, k: rnd() })).sort((a, b) => a.k - b.k); for (const { q } of all) { const p = V(x + q.p.x * SIZE, y + (q.p.y + q.r * 0.9) * SIZE, z + q.p.z * SIZE); if (nests.length < FLOCK && nests.every(n => n.p.distanceTo(p) > 0.66)) nests.push({ p, path: q.path }); } }
+
+  // Everything is seen from the south, so the moon stands behind the tree
+  const moon = SKY.uMoonAt.value, away = Math.atan2(x - moon.x, z - moon.z), P = (a, b, c) => V(x + Math.cos(away) * a + Math.sin(away) * c, y + b, z - Math.sin(away) * a + Math.cos(away) * c), spot = P(1.9, 0, 3.1), lamp = V(spot.x, land.H(spot.x, spot.z) + HANG * 1.25, spot.z), lantern = makeLantern(scene, lamp, { size: 1.25, turn: away + Math.PI }), crown = V(x, y + 9.5, z), up = V(), EYE = P(14, 1.8, 22.6), birds = makeBirds(scene, nests, far, { x, y, z }, P, EYE);
+  const w = { name: 'tree', lantern, at: lamp, lit: 0, crown, birds, triangles: idx.length / 3, count: NB, block: [{ x, z, r: 1.5 }], winks: 0,
+    long: 20.6, shots: () => flow([[0, P(2.6, 1.0, 7.6), P(0, 3, 0), 58], [1.3, P(2.7, 1.0, 7.8), P(0, 3.6, 0), 58], [5.2, P(4.4, 1.2, 11.6), P(0, 8.8, 0), 62], [7.7, P(6.4, 1.5, 15), P(0.6, 9.6, 0), 64], [9.6, P(10.4, 1.7, 19.6), P(4, 13, 2), 72], [11.4, P(13.2, 1.8, 22), P(13.6, 13.4, 0), 70], [13.0, P(13.8, 1.8, 22.5), moon.clone().add(V(0, -20, 0)), 48], [15.4, EYE, moon.clone().add(V(0, 2, 0)), 12], [20.6, EYE, moon.clone().add(V(0, 2, 0)), 9.6]]),
+    stand: P(3.4, 0, 4.3), gaze: V(x, y + 8, z), least: 18.7, // the moon blinks before anyone walks off
+   
     light(sound) { [62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86].forEach((m, i) => sound.note(m, { v: 0.10, warm: 0.5, long: 2.2, at: 0.9 + i * 0.42 + Math.random() * 0.06 })); for (const [m, a] of [[43, 5.6], [55, 5.6], [62, 5.7], [66, 5.8], [71, 5.9], [78, 6.1]]) sound.note(m, { v: 0.17, warm: 1, long: 3.6, at: a }); },
-    update(dt, T, cam) { const t = w.lit; own.uClimb.value = t ? (t - 0.8) * far / 5.4 : -5; own.uWarmth.value = smooth(3, 7, t) * 0.9; uniforms.uFly.value = t ? t - 8.2 : -1; uniforms.uH.value = innerHeight; petals.visible = t > 0; w.risen = smooth(8.2 + 9, 8.2 + 16, t); const L = P(1.9, 1.7, 3.1); glow.value[0].set((L.x - x) / SIZE, 1.3, (L.z - z) / SIZE, lantern.power * 2.6); } };
+    update(dt, T, cam, sparks, sound, lofi) { const t = w.lit; own.uClimb.value = t ? (t - 0.8) * far / 5.4 : -5; own.uWarmth.value = smooth(3, 7, t) * 0.9; uniforms.uFly.value = t ? t - BURST : -1; uniforms.uH.value = innerHeight; petals.visible = t > 0; const L = P(1.9, 1.7, 3.1); glow.value[0].set((L.x - x) / SIZE, 1.3, (L.z - z) / SIZE, lantern.power * 2.6); w.gaze.set(x, y + 8, z).lerp(up.copy(moon).sub(lofi.pos).setLength(30).add(lofi.pos), smooth(8.6, 11, t)); if (t > 16 && t < 21) { SKY.uLid.value = Math.max(wink(t, BLINK[0]), wink(t, BLINK[1])); BLINK.forEach((at, i) => { if (t > at + 0.05 && w.winks <= i) { w.winks = i + 1; sound.tone({ f: 62 + 4 * i, slideTo: 41, v: 0.3 - 0.05 * i, a: 0.02, d: 0.6, wet: 0.7 }); } }); } birds.update(dt, t, cam, sound, lofi.pos); } };
   return w;
 };

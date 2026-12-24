@@ -17,29 +17,29 @@ import { makeLake } from './lake.js';
 import { makeLighthouse } from './lighthouse.js';
 import { makeShip } from './ship.js';
 import { makeDoor } from './door.js';
-import { makeTree } from './tree.js';
+import { makeTree, wink } from './tree.js';
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
 const view = makeView($('c'), { air: AIR, join: JOIN, uniforms: SKY, far: 9000 }), { scene, cam, grade } = view, sound = makeSound(), input = makeInput($('c'), $('hold'));
 
 // ---------- the valley ----------
 const geo = await loadLofi(), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
-const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree, sky)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
+const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
 const lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = makeGiant(geo, scene, {}), sparks = makeSparks(scene, 500), snow = makeSnow(scene), prints = makePrints(scene, land, { max: 260, blur: 0.12, lamps: SKY.uLamp }); scene.add(lofi.group); lofi.put(...SPOT.start, 0);
 const cupLight = new THREE.PointLight(0xff8a3c, 0.7, 14, 1.6), lampLight = new THREE.PointLight(0xff9c52, 0, 26, 1.7); scene.add(cupLight, lampLight); scene.traverse(o => { if (o.isMesh) underHands(o.material); });
 view.air.uHaze.value.set(0.0042, 26, 4);
 
-const G = { state: '', t: 0, time: 0, n: 0, free: false, tend: 0, glide: null, omen: null, opened: 0, shut: 0, wind: 0.5, fade: 1, stars: 1, after: false, lookUp: 0, step: 0, note: 0, calm: 0, expo: 1, dim: 1 };
+const G = { state: '', t: 0, time: 0, n: 0, free: false, tend: 0, glide: null, omen: null, opened: 0, shut: 0, wind: 0.5, fade: 1, stars: 1, after: false, lookUp: 0, step: 0, note: 0, calm: 0, expo: 1, dim: 1, scope: 0 }; // scope: how far it has zoomed in on something
 const blocks = () => { const list = []; for (const w of wonders) { if (!(w.name === 'ship' && w.lit > 6.4)) list.push(...w.block); list.push({ x: w.at.x, z: w.at.z, r: 0.2 }); } return list; };
 const rig = makeRig(cam, lofi, land, blocks);
 
 // ---------- light ----------
 // S says how the light stands: out, day: what comes from outside. part, lift, fan, open: his fingers. seam, real: how they glow. block: his face in the way.
 const S = { block: 0, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0, real: 0, open: 0, out: 0 }, SIDE = V(-0.66, 0.50, -0.50).normalize();
-const opening = makeOpening({ S, SKY, sky, giant, lofi, land, cam, sound, rig, sparks }), dive = makeDive(view, scene, lofi, land, [sky.mesh, sky.pts, giant.root, snow.m, sparks.m, prints.mesh]);
+const opening = makeOpening({ S, SKY, sky, giant, lofi, land, cam, sound, rig, sparks }), dive = makeDive(view, scene, lofi, land, [sky.mesh, sky.pts, giant.root, snow.m, sparks.m, prints.mesh, by.tree.birds.m]);
 const light = () => {
   const k = smooth(0, 1, S.day) * (1 - 0.94 * S.block), night = SKY.uMoonK.value * (1 - 0.93 * SKY.uLid.value), fog = SKY.uFog.value, near = Math.max(S.open, S.block); SKY.uOut.value = S.out; SKY.uSunK.value = k; SKY.uReal.value = S.real; SKY.uSeam.value = S.seam; SKY.uOpen.value = SKY.uBank.value = S.open;
-  SKY.uThin.value = lerp(0.00022, lerp(0.0009, 0.00002, near), S.day); view.air.uHaze.value.x = lerp(0.0042, 0.0007, S.out * near); view.cut = lerp(0.8, 1.9, S.out * S.open); view.back.setRGB(fog.x, fog.y, fog.z).multiplyScalar(S.out); SKY.uSun.value.copy(opening.sun).lerp(SIDE, S.sun).normalize(); grade.uExp.value = lerp(1.25, 0.95, S.out * S.open) * G.expo;
+  SKY.uThin.value = lerp(0.00022, lerp(0.0009, 0.00002, near), S.day); view.air.uHaze.value.x = lerp(0.0042, 0.0007, S.out * near); view.cut = lerp(lerp(0.8, 1.75, G.scope), 1.9, S.out * S.open); view.back.setRGB(fog.x, fog.y, fog.z).multiplyScalar(S.out); SKY.uSun.value.copy(opening.sun).lerp(SIDE, S.sun).normalize(); grade.uExp.value = lerp(1.25, 0.95, S.out * S.open) * G.expo * (1 - 0.56 * G.scope);
   if (k > 0.001) { U.uMoon.value.copy(SKY.uSun.value); view.moon.color.setRGB(1, 0.80, 0.56); view.moon.intensity = 2.7 * k; } else { U.uMoon.value.copy(SKY.uMoonAt.value).normalize(); view.moon.color.setHex(0x9dbcf2); view.moon.intensity = 0.8 * night; }
   view.hemi.color.setRGB(lerp(0.10, 0.36, S.out), lerp(0.21, 0.56, S.out), lerp(0.53, 1.0, S.out)); view.hemi.intensity = lerp(0.2 * (0.35 + 0.65 * night), 0.62 * S.open + 0.05, S.out);
   giant.own.uWarm.value.set(0, -0.45, 0.89, 0.09 * S.open + 0.34 * S.block); giant.own.uFill.value.set(0.30, 0.33, 0.40).multiplyScalar(0.2 + 1.15 * Math.max(S.open, S.block * 0.4)); lofi.own.uFill.value.set(lerp(0.055, 0.16, S.open), lerp(0.082, 0.20, S.open), lerp(0.14, 0.30, S.open));
@@ -73,9 +73,10 @@ const sing = dt => { for (song.t -= dt; song.t <= 0 && song.i < song.to; song.t 
 const light1 = w => { // light a lantern
   w.lit = 1e-3; G.n++; G.tend = 0; marks[G.n - 1].classList.add('lit'); $('marks').classList.add('on'); hint('', false); w.light(sound); sound.flare(); sound.chord(CHORDS[[0, 2, 3, 5, 8][G.n - 1]]);
   for (let i = 0; i < 44; i++) sparks.spawn(w.at.clone().add(V(0, 0.1, 0)), V((Math.random() - 0.5) * 1.6, 0.8 + Math.random() * 2, (Math.random() - 0.5) * 1.6), 0.9 + Math.random() * 0.8, 0.045, [6, 2, 0.4], -0.6);
-  const keys = w.shots(); rig.show(path(keys), 1.7); G.glide = { w, t: 0, end: keys[keys.length - 1][0] + 0.6, least: w.least };
+  // least: how long it holds before a player may walk off, so that nobody misses what the lantern did
+  const s = w.shots(), own = typeof s === 'function'; rig.show(own ? s : path(s), 1.7); G.glide = { w, t: 0, end: (own ? w.long : s[s.length - 1][0]) + 0.6, least: w.least };
 };
-const endGlide = () => { const w = next(); G.glide = null; rig.behind(G.n >= ENOUGH || !w ? opening.aim() : yawTo(w.at)); rig.follow(2.3); G.omen = { n: G.n, t: 0 }; };
+const endGlide = () => { const w = next(), seen = G.glide.w.winks && G.n === 2; G.glide = null; rig.behind(G.n >= ENOUGH || !w ? opening.aim() : yawTo(w.at)); rig.follow(2.3); G.omen = seen ? null : { n: G.n, t: 0 }; }; // seen: the moon has just done it
 
 const enter = {
   shut() { G.free = false; lofi.put(...SPOT.start, 0); G.opened = 0; rig.behind(0); const a = closeUp(); rig.show(() => ({ p: a.p, q: lookAt(a.p, a.l), fov: a.fov }), 0); },
@@ -126,8 +127,8 @@ const omen = (dt, i) => {
   const o = G.omen, t = o.t += dt, once = (k, at, fn) => { if (t > at && !o[k]) { o[k] = true; fn(); } };
   if (o.n === 1) { once('a', 1.2, () => { sound.rumble(0.4, 4); rig.shake = 0.045; }); if (t > 1.5 && t < 4 && Math.random() < dt * 50) { const p = lofi.pos; sparks.spawn(V(p.x + (Math.random() - 0.5) * 18, p.y + 8 + Math.random() * 4, p.z + (Math.random() - 0.5) * 18), V(0, -1.4, 0), 2.6, 0.12 + Math.random() * 0.18, [0.15, 0.19, 0.27], -2); } G.lookUp = 0.5 * smooth(1.6, 2.4, t) * smooth(5, 4, t); if (t > 5.2) G.omen = null; }
   else if (o.n === 2) { // the moon blinks
-    once('a', 1.4, () => { const m = SKY.uMoonAt.value, a = yawTo(m), p = beside(-0.9, 0.95, -4.8, a), up = V(m.x, m.y, m.z).sub(p).normalize(), l = p.clone().addScaledVector(up, 10); l.y -= 2.3; p.y = Math.max(p.y, land.H(p.x, p.z) + 0.45); o.face = a; G.free = false; rig.show(() => ({ p, q: lookAt(p, l), fov: 58 }), 1.5); hint('', false); });
-    if (o.a) { pose.face = o.face; pose.want.set(0, 0, 0); } G.lookUp = 0.55 * smooth(1.4, 2.2, t) * smooth(8.4, 7.6, t); G.calm = smooth(1.6, 2.4, t) * smooth(8, 6.5, t); const wink = a => smooth(a, a + 0.22, t) * smooth(a + 0.62, a + 0.36, t); SKY.uLid.value = Math.max(wink(3.9), wink(5.3), wink(5.85)); once('b', 3.95, () => { sound.tone({ f: 62, slideTo: 41, v: 0.3, a: 0.02, d: 0.6, wet: 0.7 }); }); once('c', 5.35, () => { sound.tone({ f: 66, slideTo: 43, v: 0.24, a: 0.02, d: 0.5, wet: 0.7 }); }); if (t > 7.8 || (t > 6.4 && (i.x || i.y))) { SKY.uLid.value = 0; G.lookUp = 0; G.free = true; const w = next(); if (w) rig.behind(yawTo(w.at)); rig.follow(1.8); G.omen = null; } }
+    once('a', 1.4, () => { const m = SKY.uMoonAt.value, a = yawTo(m), p = beside(-0.9, 0.95, -4.8, a), up = V(m.x, m.y, m.z).sub(p).normalize(), l = p.clone().addScaledVector(up, 10); p.y = Math.max(p.y, land.H(p.x, p.z) + 0.45); o.face = a; G.free = false; rig.show(t => { const e = smooth(0.4, 3.6, t); return { p, q: lookAt(p, V(l.x, l.y - lerp(2.3, 1.75, e), l.z)), fov: lerp(58, 33, e) }; }, 1.5); hint('', false); });
+    if (o.a) { pose.face = o.face; pose.want.set(0, 0, 0); } G.lookUp = 0.55 * smooth(1.4, 2.2, t) * smooth(8.4, 7.6, t); G.calm = smooth(1.6, 2.4, t) * smooth(8, 6.5, t); SKY.uLid.value = Math.max(wink(t, 3.9), wink(t, 5.3), wink(t, 5.85)); once('b', 3.95, () => { sound.tone({ f: 62, slideTo: 41, v: 0.3, a: 0.02, d: 0.6, wet: 0.7 }); }); once('c', 5.35, () => { sound.tone({ f: 66, slideTo: 43, v: 0.24, a: 0.02, d: 0.5, wet: 0.7 }); }); if (t > 7.8 || (t > 6.4 && (i.x || i.y))) { SKY.uLid.value = 0; G.lookUp = 0; G.free = true; const w = next(); if (w) rig.behind(yawTo(w.at)); rig.follow(1.8); G.omen = null; } }
   else if (o.n === 3) { once('a', 1.2, () => { sound.rumble(0.6, 5); rig.shake = 0.07; }); S.seam = 0.42 * smooth(1.6, 3.4, t) * smooth(8.5, 5.5, t); G.lookUp = 0.5 * smooth(1.6, 2.4, t) * smooth(6, 5, t); if (t > 8.6) { S.seam = 0; G.omen = null; } }
   else { S.seam = 0; once('a', 0.8, () => { sound.breathe(0.35, 2.6); }); if (t > 2.4) G.omen = null; }
 };
@@ -142,6 +143,7 @@ lofi.onStep = s => { const onIce = lake.lit > 3 && Math.hypot(s.x - SPOT.whale[0
   if (G.state === 'mirror' && s.speed > 0.5) { sound.tone({ f: 46, slideTo: 32, v: 0.3, a: 0.02, d: 0.5, at: 0.35, wet: 0.5 }); rig.shake = Math.max(rig.shake, 0.03); } else if (s.speed > 2 && ++G.step % 2 === 0 && G.n) { const k = G.note++ % TUNE.length; if (k % 8 === 0) sound.chord(CHORDS[k / 8]); sound.note(TUNE[k], { v: 0.05 + 0.014 * G.n, warm: 0.2 + 0.15 * G.n, long: 1.3 }); } };
 
 // ---------- every frame ----------
+const topAt = new THREE.Matrix4(), one = V(), crown = (p, q) => { lofi.group.updateWorldMatrix(false, false); topAt.multiplyMatrices(lofi.group.matrixWorld, lofi.headAt.matrix).decompose(p, q, one); p.add(V(0, 0.285, 0.05).applyQuaternion(q)); }; // the top of his head
 const step = (dt, i = input.read()) => {
   U.uTime.value += dt; G.time += dt; G.t += dt; const T = U.uTime.value; pose.want.set(0, 0, 0); pose.face = null; pose.shut = pose.lift = pose.bow = 0; G.gaze = null;
   if (G.focus && !i.hold) { if (!input.touch) document.querySelector(G.focus)?.focus({ preventScroll: true }); G.focus = null; }
@@ -160,11 +162,12 @@ const step = (dt, i = input.read()) => {
   // Ice and grass keep no footprints
   for (const [w, r, t0, t1] of [[lake, 18, 0.6, 3.2], [by.door, 15, 5, 9]]) if (w.lit > t0 && !w.swept) { const k = 1 - smooth(t0, t1, w.lit); for (const p of prints.list) if (Math.hypot(p.x - w.at.x, p.z - w.at.z) < r) prints.set(p, Math.min(p.show, 0.9 * k)); w.swept = k <= 0; }
 
+  { const b = by.tree.birds; b.az = opening.az; b.crowd = G.state === 'sky' ? (G.t > 17.5 ? 2 : G.t > 4.3 ? 1 : 0) : G.state === 'mirror' ? (G.shut < 0.42 ? 2 : 0.5) : 0; if (by.tree.lit > 12 && !G.glide) b.guest = crown; }
   // Lanterns, and the light in his hands
   const L = SKY.uLamp.value, flick = 1 + 0.06 * Math.sin(T * 9) * Math.sin(T * 5.1), pulse = G.n >= ENOUGH && G.state === 'play' && !G.after ? 0.5 + 0.5 * Math.sin(T * 3.2) : 0, glow = (0.55 + 0.08 * G.n + 0.45 * pulse) * flick * (1 - 0.35 * cold * Math.random()) * G.dim; let best = null;
   wonders.forEach((w, k) => { if (w.lit > 0) w.lit += dt; const low = 1 - cold * (0.55 + 0.35 * Math.sin(T * 13 + k * 3)); w.lantern.set(w.lit > 0 ? smooth(0, 1.2, w.lit) * low : 0, cam, 0.2, G.state === 'play' ? 1 : 0.4); w.update(dt, T, cam, sparks, sound, lofi); L[k + 1].set(w.at.x, w.at.y, w.at.z, w.lantern.power * 1.6); const q = w.lantern.power / (6 + w.at.distanceToSquared(lofi.pos)); if (!best || q > best.q) best = { q, w }; });
   lampLight.position.copy(best.w.at); lampLight.intensity = best.w.lantern.power * 5.5; const leak = 1 - 0.8 * lofi.shut; cupLight.position.copy(lofi.cup).add(V(0, 0.03, 0)); cupLight.intensity = 0.8 * glow * leak; lofi.own.uWarm.value.set(0, -0.72, -0.69, 0.62 * glow * leak); L[0].set(lofi.cup.x, lofi.cup.y, lofi.cup.z, 0.42 * glow * leak); lofi.own.uLeak.value.set(lofi.cup.x, lofi.cup.y, lofi.cup.z, glow * (0.12 + 1.1 * lofi.shut));
-  { const s = by.ship, l = by.light, t = by.tree; L[6].set(s.under?.x ?? 0, s.under?.y ?? 0, s.under?.z ?? 0, (s.warm ?? 0) * 5); L[7].set(l.top.x, l.top.y, l.top.z, l.beam * 3); L[8].set(t.crown.x, t.crown.y, t.crown.z, 2.6 * smooth(3, 7, t.lit)); SKY.uEdge.value = t.risen ?? 0; }
+  { const s = by.ship, l = by.light, t = by.tree; L[6].set(s.under?.x ?? 0, s.under?.y ?? 0, s.under?.z ?? 0, (s.warm ?? 0) * 5); L[7].set(l.top.x, l.top.y, l.top.z, l.beam * 3); L[8].set(t.crown.x, t.crown.y, t.crown.z, 2.6 * smooth(3, 7, t.lit)); }
   SKY.uFeel.value = ease(SKY.uFeel.value, G.after ? 1.2 : G.n * 0.16, dt, 0.4); GROUND.uFoot.value.copy(lofi.pos); sparks.update(dt, view.size[1]);
 
   const moved = sky.pose(S); sky.frost(dt, moved, G.state === 'sky' ? opening.fallen : G.state === 'mirror' ? 60 : 0); sky.pts.material.uniforms.uK.value = G.state === 'mirror' ? 0 : G.stars; light(); if (SKY.uSunK.value > 0) sky.shade(); if (giant.root.visible) giant.face.update(dt);
@@ -172,6 +175,7 @@ const step = (dt, i = input.read()) => {
   const near = G.state === 'look' || G.state === 'shut' || (G.state === 'wake' && G.t < 3) || (G.state === 'out' && G.t > UPTO); cam.near = near ? (G.dive?.in && G.state === 'look' ? 0.5 : 0.03) : 0.12; view.sky.uNear.value = cam.near; dive.deep = G.state === 'look' && !!G.dive?.in;
   dive.held(glow * lerp(0.9, 0.7, lofi.shut), wonders); sky.mesh.visible = sky.pts.visible = !(G.state === 'look' && G.dive?.in && G.dive.d > 190);
   if (G.state === 'look' && !G.dive.in) dive.draw(smooth(1.4, 3.6, G.t), G.dive.d ?? 2500, 1 / G.expo); else if (dive.disc.visible) dive.stop();
+  SKY.uScope.value = G.scope = G.glide || G.omen ? smooth(3.3, 2.5, Math.log(rig.last)) : ease(G.scope, 0, dt, 3);
   const from = cam.position.distanceTo(lofi.pos), every = view.fur * (from > 40 ? 8 : from > 14 ? 4 : from > 2.6 ? 2 : 1); lofi.thin(every); giant.g.thin(view.level < 2 ? 3 : view.fur); view.shade(G.glide ? G.glide.w.at : lofi.pos, G.glide ? 62 : G.dive?.in && G.state === 'look' ? 90 : 34, 900, 0.06); sky.pts.material.uniforms.uPx.value = view.size[1] / 720; grade.uFade.value = G.fade;
 
   const bed = { dark: 0.3, out: 0.4, end: 0.4 }[G.state] ?? 0.6 + 0.35 * cold; // wind and breath stay under the music, except when it gets cold

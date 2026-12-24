@@ -7,6 +7,10 @@ export const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = (a, b, dt
 export const lookAt = (p, l) => new THREE.Quaternion().setFromRotationMatrix(M.lookAt(p, l, UP));
 // keys: [time, from, to, field of view]
 export const path = keys => t => { let k = 0; while (k < keys.length - 2 && t > keys[k + 1][0]) k++; const [t0, p0, l0, f0] = keys[k], [t1, p1, l1, f1] = keys[k + 1], e = smooth(t0, t1, t); return { p: p0.clone().lerp(p1, e), q: lookAt(p0, l0).slerp(lookAt(p1, l1), e), fov: lerp(f0, f1, e) }; };
+// The same keys, but the camera never stops at them
+export const flow = keys => { const K = keys.map(([t, p, l, f]) => ({ t, p, d: l.clone().sub(p).normalize(), f: Math.log(f) })), n = K.length, tan = (i, get) => { const a = K[Math.max(0, i - 1)], b = K[Math.min(n - 1, i + 1)]; return i === 0 || i === n - 1 ? get(a).clone().multiplyScalar(0) : get(b).clone().sub(get(a)).divideScalar(b.t - a.t); }, num = q => V(q.f, 0, 0), T = K.map((_, i) => [tan(i, q => q.p), tan(i, q => q.d), tan(i, num)]);
+  const at = (i, u, h, j, get) => { const a = u * u, b = a * u; return V().addScaledVector(get(K[i]), 2 * b - 3 * a + 1).addScaledVector(T[i][j], h * (b - 2 * a + u)).addScaledVector(get(K[i + 1]), 3 * a - 2 * b).addScaledVector(T[i + 1][j], h * (b - a)); };
+  return t => { t = clamp(t, K[0].t, K[n - 1].t); let i = 0; while (i < n - 2 && t > K[i + 1].t) i++; const h = K[i + 1].t - K[i].t, u = (t - K[i].t) / h, p = at(i, u, h, 0, q => q.p); return { p, q: lookAt(p, p.clone().add(at(i, u, h, 1, q => q.d))), fov: Math.exp(at(i, u, h, 2, num).x) }; }; };
 // The same for a number: [time, value], with an easy start and stop between each
 export const track = keys => t => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], smooth(keys[i - 1][0], keys[i][0], t)); return keys[keys.length - 1][1]; };
 
