@@ -19,6 +19,7 @@ import { makeShip } from './ship.js';
 import { makeDoor } from './door.js';
 import { makeTree, wink } from './tree.js';
 import { loadCrowd, makeCrowd } from './crowd.js';
+import { loadHorse, makeCarousel } from './carousel.js';
 import { makeValleys } from './valleys.js';
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
@@ -26,8 +27,8 @@ const view = makeView($('c'), { air: AIR, join: JOIN, uniforms: SKY, far: 9000 }
 const valleys = makeValleys(), asked = valleys.start(); // whose valley is in his hands. The answer comes while everything else loads.
 
 // ---------- the valley ----------
-const [geo, snowman] = await Promise.all([loadLofi(), loadCrowd()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
-const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree), makeCrowd(scene, land, snowman, SPOT.yetis, sky.line(2.5, 0.742))], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
+const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
+const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree), makeCrowd(scene, land, snowman, SPOT.yetis, sky.line(2.5, 0.742)), makeCarousel(scene, land, horse, SPOT.carousel)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
 const lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = makeGiant(geo, scene, {}), sparks = makeSparks(scene, 500), snow = makeSnow(scene), prints = makePrints(scene, land, { max: 260, blur: 0.12, lamps: SKY.uLamp }); scene.add(lofi.group); lofi.put(...SPOT.start, 0);
 const cupLight = new THREE.PointLight(0xff8a3c, 0.7, 14, 1.6), lampLight = new THREE.PointLight(0xff9c52, 0, 26, 1.7); scene.add(cupLight, lampLight); scene.traverse(o => { if (o.isMesh) underHands(o.material); });
 view.air.uHaze.value.set(0.0042, 26, 4);
@@ -77,13 +78,14 @@ const placeOf = b => { if (!b.at) { const at = V(b.x, 0, b.z); keepIn(at, null, 
 const cupOf = (at, yaw) => V(at.x - Math.sin(yaw) * 0.5, at.y + 1.25, at.z - Math.cos(yaw) * 0.5);
 // Whoever played last, and the lanterns you have lit yourself. If nobody can say who that was, it is the valley he is standing in.
 const inHands = () => { if (G.state === 'fall') return G.fall.small; if (G.state === 'look') return G.dive.small; const b = valleys.below && placeOf(valleys.below); return { at: b?.at ?? lofi.pos, lit: wonders.map((w, k) => w.lit > 0 || !!b?.lit[k]) }; };
+const LONG_AGO = () => 60 + U.uTime.value; // how long a lantern has burned that somebody else lit. The horses, the ship and the light on the tower go on in there, too.
 // Makes the valley out here look like the one in his hands, for as long as it takes to draw it, and gives back the way to undo that
 const dress = small => camera => {
-  const was = wonders.map(w => [w.lit, w.called, w.cracked]), g = lofi.group, p = g.position.clone(), q = g.quaternion.clone(); wonders.forEach((w, k) => { w.lit = small.lit[k] ? w.lit || 60 : 0; w.called = w.cracked = true; }); G.glow /= G.dim; lamps(0, camera, cupOf(small.at, small.yaw)); G.glow *= G.dim; g.position.copy(small.at); g.quaternion.setFromAxisAngle(V(0, 1, 0), small.yaw);
+  const was = wonders.map(w => [w.lit, w.called, w.cracked]), g = lofi.group, p = g.position.clone(), q = g.quaternion.clone(); wonders.forEach((w, k) => { w.lit = small.lit[k] ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; }); G.glow /= G.dim; lamps(0, camera, cupOf(small.at, small.yaw)); G.glow *= G.dim; g.position.copy(small.at); g.quaternion.setFromAxisAngle(V(0, 1, 0), small.yaw);
   return () => { wonders.forEach((w, k) => { [w.lit, w.called, w.cracked] = was[k]; }); lamps(0, cam); g.position.copy(p); g.quaternion.copy(q); };
 };
 // In the other player's valley, the lanterns you left dark and they had lit are burning. Back in your own they are dark again, so they are still yours to light.
-const lend = on => { for (const k of G.lent) { const w = wonders[k]; w.lit = on ? 60 : 0; w.called = w.cracked = on; w.swept = false; if (!on) w.reset?.(); } if (!on) G.lent = []; };
+const lend = on => { for (const k of G.lent) { const w = wonders[k]; w.lit = on ? LONG_AGO() : 0; w.called = w.cracked = on; w.swept = false; if (!on) w.reset?.(); } if (!on) G.lent = []; };
 // The camera comes round in front of him, from wherever it is, and from then on goes where `then` says
 const comeRound = (yaw, seconds, then) => { const o = lofi.pos, c = cam.position, a0 = Math.atan2(c.x - o.x, c.z - o.z), r0 = Math.hypot(c.x - o.x, c.z - o.z), h0 = c.y - o.y, f0 = rig.last ?? 62, side = angle(yaw + Math.PI - a0); return () => { const s = then(), t = G.t; if (t > seconds) return s; const e = smooth(0, seconds, t), a = a0 + side * e, r = lerp(r0, Math.hypot(s.p.x - o.x, s.p.z - o.z), e), p = V(o.x + Math.sin(a) * r, o.y + lerp(h0, s.p.y - o.y, e), o.z + Math.cos(a) * r); return { p, q: lookAt(p, V(o.x, o.y + 1.55, o.z).lerp(lofi.cup, smooth(0.2, 0.9, e))), fov: lerp(f0, s.fov, e) }; }; };
 // The last picture: him, from a little way off
@@ -92,7 +94,7 @@ const restAt = () => { const p = beside(0.5, 0.95, 7.6); p.y = Math.max(p.y, lan
 // Falling. p counts valleys: 0 is your own, 1 the one in your hands, 2 the one in theirs. What comes after the point says how far down in it the camera is.
 const PACE = 1 / 8, IN = 0.80, JOIN_AT = dive.sAt(dive.seen); // valleys a second, where it starts and stops, where one takes over from the last
 const settle = r => { // which one is around the camera now
-  const F = G.fall, b = r ? placeOf(valleys.list[r - 1]) : null; F.real = r; wonders.forEach((w, k) => { if (!b) [w.lit, w.called, w.cracked] = F.own[k]; else { w.lit = b.lit[k] ? w.lit || 60 : 0; w.called = w.cracked = true; } }); const { at, yaw } = b ?? F.here; lofi.put(at.x, at.z, yaw); prints.mesh.visible = by.tree.birds.m.visible = !r;
+  const F = G.fall, b = r ? placeOf(valleys.list[r - 1]) : null; F.real = r; wonders.forEach((w, k) => { if (!b) [w.lit, w.called, w.cracked] = F.own[k]; else { w.lit = b.lit[k] ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; } }); const { at, yaw } = b ?? F.here; lofi.put(at.x, at.z, yaw); prints.mesh.visible = by.tree.birds.m.visible = !r;
   if (F.go > 0) { const k = (r - 1) * 16 % 176; tune(k, k + 16, 0.5, { v: 0.11, warm: 0.6, long: 2 }); sound.whoosh(0.10, 3); } // each valley carries on the tune where the last one stopped
 };
 const falling = () => { const F = G.fall, n = Math.floor(F.p), s = F.p - n, b = valleys.list[n - 1]; return s >= JOIN_AT ? dive.fall(s, lofi.cup, lofi.yaw) : dive.small(dive.fall(s, cupOf(b.at, b.yaw), b.yaw)); };
@@ -195,7 +197,7 @@ lofi.onStep = s => { const onIce = lake.lit > 3 && Math.hypot(s.x - SPOT.whale[0
 const lamps = (dt, camera, cup = lofi.cup) => {
   const T = U.uTime.value, L = SKY.uLamp.value, cold = G.gutter ?? 0, s = by.ship, l = by.light, t = by.tree; let best = null;
   wonders.forEach((w, k) => { if (w.lit > 0) w.lit += dt; const low = 1 - cold * (0.55 + 0.35 * Math.sin(T * 13 + k * 3)); w.lantern.set(w.lit > 0 ? smooth(0, 1.2, w.lit) * low * (w.soft ?? 1) : 0, camera, 0.2, G.state === 'play' ? 1 : 0.4); w.update(dt, T, camera, sparks, sound, lofi); L[k + 1].set(w.at.x, w.at.y, w.at.z, w.lantern.power * 1.6); const q = w.lantern.power / (6 + w.at.distanceToSquared(lofi.pos)); if (!best || q > best.q) best = { q, w }; });
-  L[0].set(cup.x, cup.y, cup.z, 0.42 * G.glow * (1 - 0.8 * lofi.shut)); L[9].set(s.under?.x ?? 0, s.under?.y ?? 0, s.under?.z ?? 0, (s.warm ?? 0) * 5); L[10].set(l.top.x, l.top.y, l.top.z, l.beam * 3); L[11].set(t.crown.x, t.crown.y, t.crown.z, 2.6 * smooth(3, 7, t.lit)); return best;
+  L[0].set(cup.x, cup.y, cup.z, 0.42 * G.glow * (1 - 0.8 * lofi.shut)); L[9].set(s.under?.x ?? 0, s.under?.y ?? 0, s.under?.z ?? 0, (s.warm ?? 0) * 5); L[10].set(l.top.x, l.top.y, l.top.z, l.beam * 3); L[11].set(t.crown.x, t.crown.y, t.crown.z, 2.6 * smooth(3, 7, t.lit)); const c = by.carousel; L[12].set(c.top.x, c.top.y, c.top.z, 3.6 * c.warm); L[13].set(c.herd.x, c.herd.y + 2.6, c.herd.z, 1.7 * c.running); return best;
 };
 
 // ---------- every frame ----------
@@ -219,6 +221,7 @@ const step = (dt, i = input.read()) => {
   for (const [w, r, t0, t1] of [[lake, 18, 0.6, 3.2], [by.door, 15, 5, 9]]) if (w.lit > t0 && !w.swept) { const k = 1 - smooth(t0, t1, w.lit); for (const p of prints.list) if (Math.hypot(p.x - w.at.x, p.z - w.at.z) < r) prints.set(p, Math.min(p.show, 0.9 * k)); w.swept = k <= 0; }
 
   { const c = by.yetis; c.raise = G.state === 'sky' ? smooth(12, 16, G.t) : G.state === 'mirror' ? 1 - smooth(0.3, 0.6, G.shut) : 0; if (c.raise > 0) c.toward = giant.eye(); } // they hold their lights up to him
+  by.carousel.friendly = G.state === 'play'; // the horses run where he is
   { const b = by.tree.birds; b.az = opening.az; b.crowd = G.state === 'sky' ? (G.t > 17.5 ? 2 : G.t > 4.3 ? 1 : 0) : G.state === 'mirror' ? (G.shut < 0.42 ? 2 : 0.5) : 0; if (by.tree.lit > 12 && !G.glide) b.guest = crown; }
   // Lanterns, and the light in his hands
   const flick = 1 + 0.06 * Math.sin(T * 9) * Math.sin(T * 5.1), pulse = G.n >= ENOUGH && G.state === 'play' && !G.after ? 0.5 + 0.5 * Math.sin(T * 3.2) : 0, much = Math.min(G.n, 5), glow = G.glow = (0.55 + 0.08 * much + 0.45 * pulse) * flick * (1 - 0.35 * cold * Math.random()) * G.dim, best = lamps(dt, cam);

@@ -1,10 +1,11 @@
 // The air inside the hands, and what is outside them
 import { NOISE } from '../glsl.js';
+import { LAMPS } from './sky.js';
 
 // Night haze, lantern glow, the lighthouse beam, and daylight coming in between the fingers. Half size; colour in rgb, how much shows through in alpha.
 export const AIR = /* glsl */`
 precision highp float;
-varying vec2 vUv; uniform sampler2D tDepth, tShade; uniform mat4 uInv, uShadeM; uniform vec3 uCam, uMoon, uSun, uHaze, uFog; uniform float uTime, uSeed, uOut, uSunK, uMoonK, uThin, uFar, uBank; uniform vec4 uLamp[12], uBeamAt, uBeamTo; uniform int uSteps;
+varying vec2 vUv; uniform sampler2D tDepth, tShade; uniform mat4 uInv, uShadeM; uniform vec3 uCam, uMoon, uSun, uHaze, uFog; uniform float uTime, uSeed, uOut, uSunK, uMoonK, uThin, uFar, uBank; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo; uniform int uSteps;
 ${NOISE}
 float NL(vec3 p, float lod){ return textureLod(tN, p * .125, lod).r; }
 float coarse(float dt, float size){ return log2(max(dt * size * 4., 1.)); }
@@ -31,7 +32,7 @@ void main(){
     float n = NL(p * .028 + vec3(uTime * .012, 0., -uTime * .02), coarse(dt, .028)), den = (uHaze.x * exp(-max(p.y - uHaze.z, 0.) / uHaze.y) + uThin * exp(-max(p.y - 420., 0.) * .012)) * (.35 + 1.35 * n);
     if (uBank > .001) { float r = length(p.xz), b = smoothstep(560., 900., r) * smoothstep(1500., 1250., r); if (b > 0.) { float q = NL(vec3(p.xz * .0034, uTime * .006), 0.) * .62 + NL(p * vec3(.011, .017, .011) + vec3(uTime * .01, 0., 0.), coarse(dt, .011)) * .38; den += uBank * b * smoothstep(120., -60., p.y - 40. - 620. * (q - .32)) * .011; } }
     vec3 li = night + day; if (uSunK > .001) { vec4 q = uShadeM * vec4(p, 1.); li += vec3(1., .80, .52) * uSunK * phS * texture2D(tShade, q.xy).r; }
-    for (int k = 0; k < 12; k++) { if (uLamp[k].w < .001) continue; vec3 e = p - uLamp[k].xyz; li += vec3(1., .42, .12) * uLamp[k].w / (dot(e, e) + 2.5); }
+    for (int k = 0; k < ${LAMPS}; k++) { if (uLamp[k].w < .001) continue; vec3 e = p - uLamp[k].xyz; li += vec3(1., .42, .12) * uLamp[k].w / (dot(e, e) + 2.5); }
     float a = 1. - exp(-den * dt); acc += T * a * li; T *= 1. - a; if (T < .01) break;
   }
   if (uBeamAt.w > .001) acc += beam(d, end, T, j);

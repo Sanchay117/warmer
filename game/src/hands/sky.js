@@ -8,12 +8,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M4 = () => new TH
 export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
 const N = 6, NB = 10, NS = 140, NA = 52, RX = 450, RY = 430, RZ = 470, JOINT = [0.36, 0.67], PAD = [0.17, 0.515, 0.868];
 
-// What everything shares about the light that comes from outside, and the light in here
-export const SKY = {
+// What everything shares about the light that comes from outside, and the light in here. LAMPS: how many warm lights the snow, the air and the sky know about.
+export const LAMPS = 14, SKY = {
   uOut: { value: 0 }, uSun: { value: V(-0.16, 0.74, -0.65).normalize() }, uSunK: { value: 0 }, tShade: { value: null }, uShadeM: { value: M4() }, uFog: { value: V(0.66, 0.50, 0.42) }, // outside: how bright, where from, what the fingers keep out
   uReal: { value: 0 }, uSeam: { value: 0 }, uOpen: { value: 0 }, uFeel: { value: 0 }, uTrail: { value: 1 },       // the skin: 0 passes for a night sky, light leaking in at the seams, how open, how warm the valley is
   uMoonAt: { value: V() }, uMoonK: { value: 1 }, uLid: { value: 0 }, uScope: { value: 0 },
-  uBank: { value: 0 }, uThin: { value: 0.00022 }, uFar: { value: 0.00004 }, uLamp: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0)) }, uBeamAt: { value: new THREE.Vector4(0, -999, 0, 0) }, uBeamTo: { value: new THREE.Vector4(1, 0, 0, 0.035) },
+  uBank: { value: 0 }, uThin: { value: 0.00022 }, uFar: { value: 0.00004 }, uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 0)) }, uBeamAt: { value: new THREE.Vector4(0, -999, 0, 0) }, uBeamTo: { value: new THREE.Vector4(1, 0, 0, 0.035) },
 };
 
 // Daylight has to get past the fingers. Every lit material asks this picture of their shadow.
@@ -61,7 +61,7 @@ export const makeSky = (view, scene) => {
     Object.assign(s.uniforms, SKY, { uPad, tN: U.tN, uTime: U.uTime });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 info; attribute float seam; varying vec4 vI; varying float vSeam; varying vec3 vW, vWn;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvI = info; vSeam = seam; vW = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uSun; uniform float uTime, uReal, uSeam, uOpen, uFeel, uTrail, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[12], uBeamAt, uBeamTo; float gRidge, gFrost, gCrease, gArc;\n${NOISE}
+      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uSun; uniform float uTime, uReal, uSeam, uOpen, uFeel, uTrail, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo; float gRidge, gFrost, gCrease, gArc;\n${NOISE}
       float ring(vec2 p, float k, float w, out float arcs){ // the lines of a fingerprint. At night only a few of them glint, in arcs, like stars turning.
         float f = length(p * vec2(.78, 1.)) + (N1(vec3(p * .030, k * 3.)) - .47) * 13. + (N1(vec3(p * .010, k * 5. + 2.)) - .47) * 26., q = f / w, id = floor(q), e = abs(fract(q) - .5) * 2., aa = fwidth(q) * 1.6, line = smoothstep(.62 + aa, .30 - aa * .3, e);
         float a = atan(p.y, p.x), a0 = h31(vec3(id, k, 1.)) * 6.2832, len = mix(.35, 2.1, h31(vec3(id, k, 2.))), da = abs(mod(a - a0 + 3.14159, 6.2832) - 3.14159); arcs = smoothstep(.34 + aa, .10 - aa * .3, e) * smoothstep(len * .5, len * .40, da) * (.12 + pow(h31(vec3(id, k, 3.)), 3.) * 1.5) * smoothstep(2., 9., f) * smoothstep(98., 55., f); return mix(line, .5, clamp(aa * 1.4 - .35, 0., 1.)); }`)
@@ -79,7 +79,7 @@ export const makeSky = (view, scene) => {
         for (int c = 0; c < 2; c++) { float g = c == 0 ? 5.2 : 9.; vec2 q = vI.xy / g + k * 31., i = floor(q); float r = h31(vec3(i, 3. + float(c))); vec2 o = vec2(h31(vec3(i, 5.)), h31(vec3(i, 7.))) * .7 + .15; float px = max(fwidth(q.x), fwidth(q.y)); night += mix(vec3(.75,.86,1.), vec3(1.,.88,.74), step(.72, h31(vec3(i, 9.)))) * step(c == 0 ? .955 : .94, r) * smoothstep(px * 1.5 + .02, 0., length(fract(q) - o)) * (c == 0 ? .16 : .42) * (.6 + .4 * sin(uTime * (1. + 3. * o.x) + r * 90.)) * uTrail * smoothstep(-.02, .22, d.y) * inner; }
         night += (vec3(1.55,1.72,2.) * (.80 + .32 * N1(vec3(vW * .16)))) * smoothstep(14.2, 13.6, off) * smoothstep(0., .5, md) * mix(1., .012, lid) * uMoonK;
         // Warm light from the lanterns shows there is something up there
-        vec3 wn = normalize(vWn), seen = vec3(0.); for (int i = 0; i < 12; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vW; seen += vec3(1., .46, .17) * uLamp[i].w * max(dot(wn, normalize(q)), 0.) / (dot(q, q) * .00002 + 1.4); }
+        vec3 wn = normalize(vWn), seen = vec3(0.); for (int i = 0; i < ${LAMPS}; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vW; seen += vec3(1., .46, .17) * uLamp[i].w * max(dot(wn, normalize(q)), 0.) / (dot(q, q) * .00002 + 1.4); }
         vec3 skin = vec3(.105,.225,.55) * (.55 + .8 * gRidge) * (1. - .7 * gCrease) + gFrost * .28; night += skin * seen * .010 * uFeel;
         if (uBeamAt.w > .001) { vec3 e = vW - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), w = .7 + max(a, 0.) * uBeamTo.w * 3.4; night += (skin * vec3(1.5, 1.15, .85) + vec3(.05,.05,.06) * gRidge) * vec3(1., .80, .52) * uBeamAt.w * step(0., a) * (exp(-r * r / (w * w)) * .75 + exp(-r * r / (w * w) * 5.) * .7); }
         // Daylight behind thin skin: it glows where the fingers meet, red first, then gold

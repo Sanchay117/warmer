@@ -83,3 +83,25 @@ export const snowman = (x, y, z) => {
   const c = Math.cos(0.45), s = Math.sin(0.45), ex = (m - 0.35) * c + (z - 0.01) * s, ez = -(m - 0.35) * s + (z - 0.01) * c; let ear = ell(ex, y, ez, 0, 1.735, 0, 0.135, 0.125, 0.058); ear = smax(ear, -ell(ex, y, ez, 0.02, 1.735, -0.06, 0.082, 0.078, 0.045), 0.02); h = smin(h, ear, 0.025);
   return smin(smin(snowBody(x, y, z), arm, 0.045), h, 0.05) + 0.030 * noise(x * 3.1 + 2, y * 3.1, z * 3.1) + 0.013 * noise(x * 8.5, y * 8.5 + 4, z * 8.5);
 };
+
+// ---------- a wooden horse ----------
+// It stands straight and faces -z. Its legs, neck and tail are bent later, each about one of these points (y, z).
+export const HORSE = { shoulder: [1.06, -0.35], knee: [0.60, -0.36], hip: [1.12, 0.42], hock: [0.58, 0.53], neck: [1.30, -0.42], tail: [1.40, 0.62] };
+export const horseBarrel = (x, y, z) => { let d = ell(x, y, z, 0, 1.17, 0.02, 0.225, 0.25, 0.54); d = smin(d, ell(x, y, z, 0, 1.19, -0.37, 0.205, 0.265, 0.24), 0.08); d = smin(d, ell(x, y, z, 0, 1.23, 0.41, 0.225, 0.255, 0.26), 0.08); return smin(d, cap(x, y, z, [0, 1.37, -0.28], [0, 1.36, 0.05], 0.075, 0.07), 0.08); };
+const MANE = Array.from({ length: 9 }, (_, i) => { const t = i / 8, y = lerp(2.0, 1.45, t), z = lerp(-0.74, -0.30, Math.pow(t, 1.25)), s = i & 1 ? 1 : -1; return [[s * 0.012, y, z - 0.02], [s * 0.055, y - 0.03 + 0.02 * s, z + 0.12], [s * 0.075, y - 0.13, z + 0.205 + 0.03 * s]]; });
+export const horseHair = (x, y, z) => { // the mane blows back in locks, and the tail hangs in a long curl
+  let d = cap(x, y, z, [0, 2.02, -0.80], [0, 1.93, -0.965], 0.040, 0.012); for (const [a, b, c] of MANE) { d = smin(d, cap(x, y, z, a, b, 0.052, 0.045), 0.022); d = smin(d, cap(x, y, z, b, c, 0.045, 0.010), 0.02); }
+  let t = cap(x, y, z, [0, 1.40, 0.60], [0, 1.37, 0.80], 0.045, 0.075); t = smin(t, cap(x, y, z, [0, 1.37, 0.80], [0, 1.02, 0.95], 0.075, 0.098), 0.05); t = smin(t, cap(x, y, z, [0, 1.02, 0.95], [0, 0.62, 0.93], 0.098, 0.066), 0.05); t = smin(t, cap(x, y, z, [0, 0.62, 0.93], [0, 0.40, 1.03], 0.066, 0.012), 0.04);
+  return Math.min(d, t + 0.011 * Math.sin(Math.atan2(x, z - 0.93) * 6 + y * 9));
+};
+export const horseLegs = (x, y, z) => {
+  const m = Math.abs(x), foot = (X, Z) => smax(cap(m, y, z, [X, 0.13, Z], [X, 0.02, Z - 0.03], 0.046, 0.074), -y, 0.01); let f = cap(m, y, z, [0.13, 1.08, -0.35], [0.13, 0.62, -0.36], 0.125, 0.058); f = smin(f, cap(m, y, z, [0.13, 0.62, -0.375], [0.13, 0.57, -0.375], 0.064, 0.058), 0.02); f = smin(f, cap(m, y, z, [0.13, 0.58, -0.36], [0.13, 0.17, -0.35], 0.048, 0.040), 0.03); f = smin(f, cap(m, y, z, [0.13, 0.18, -0.35], [0.13, 0.14, -0.355], 0.052, 0.046), 0.02); f = smin(f, foot(0.13, -0.37), 0.015);
+  let h = cap(m, y, z, [0.135, 1.14, 0.42], [0.14, 0.82, 0.40], 0.170, 0.098); h = smin(h, cap(m, y, z, [0.14, 0.82, 0.40], [0.14, 0.60, 0.52], 0.098, 0.056), 0.05); h = smin(h, cap(m, y, z, [0.14, 0.60, 0.535], [0.14, 0.18, 0.50], 0.052, 0.041), 0.025); h = smin(h, cap(m, y, z, [0.14, 0.19, 0.50], [0.14, 0.14, 0.495], 0.052, 0.046), 0.02); h = smin(h, foot(0.14, 0.48), 0.015); return Math.min(f, h);
+};
+export const horseHead = (x, y, z) => { // the neck arched, the nose tucked in
+  const X = x * 1.22, m = Math.abs(x); let d = cap(X, y, z, [0, 1.26, -0.44], [0, 1.66, -0.68], 0.205, 0.140); d = smin(d, cap(X, y, z, [0, 1.66, -0.68], [0, 1.90, -0.80], 0.140, 0.108), 0.06); let h = cap(X, y, z, [0, 1.905, -0.87], [0, 1.68, -1.13], 0.112, 0.064); h = smin(h, ell(x, y, z, 0, 1.82, -0.88, 0.072, 0.105, 0.10), 0.04); h = smin(h, ell(x, y, z, 0, 1.665, -1.155, 0.062, 0.058, 0.055), 0.03);
+  h = smax(h, -(Math.hypot(m - 0.045, y - 1.675, z + 1.205) - 0.014), 0.012); h = smin(h, ell(m, y, z, 0.066, 1.935, -0.915, 0.026, 0.026, 0.034), 0.02); const e = cap(m, y, z, [0.052, 1.98, -0.80], [0.066, 2.125, -0.835], 0.036, 0.006); return smin(smin(d, h, 0.05), smax(e, -(Math.hypot(m - 0.062, y - 2.05, z + 0.86) - 0.022), 0.01), 0.012);
+};
+const saddle = (x, y, z) => smin(smin(ell(x, y, z, 0, 1.405, 0.03, 0.150, 0.055, 0.21), ell(x, y, z, 0, 1.455, -0.155, 0.062, 0.070, 0.040), 0.05), ell(x, y, z, 0, 1.47, 0.215, 0.125, 0.075, 0.042), 0.05);
+export const horseWood = (x, y, z) => smin(smin(smin(horseBarrel(x, y, z), horseLegs(x, y, z), 0.05), horseHead(x, y, z), 0.09), saddle(x, y, z), 0.012);
+export const horse = (x, y, z) => smin(horseWood(x, y, z), horseHair(x, y, z), 0.010);

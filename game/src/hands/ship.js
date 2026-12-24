@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { V, TAU, put, lump, box, rod, worn, solid, makeLantern, makeHalo, HANG, clamp, lerp, smooth, noise } from './stuff.js';
 import { U, NOISE } from '../glsl.js';
 import { SKY } from './sky.js';
-import { snowfield } from './ground.js';
+import { makeBank } from './ground.js';
 
 const L = 30, B = 4.1;
 const rail = u => 5.0 + 2.5 * Math.pow(Math.max(0, 1 - u / 0.42), 2) + 3.2 * Math.pow(Math.max(0, (u - 0.5) / 0.5), 2), keel = u => -2.4 + 4.8 * Math.pow(Math.max(0, 1 - u / 0.22), 2.2) + 1.8 * Math.pow(Math.max(0, (u - 0.86) / 0.14), 2);
@@ -56,10 +56,8 @@ export const makeShip = (scene, land, [x, z]) => {
   const lg = new THREE.BufferGeometry().setFromPoints(pts); lg.setAttribute('aAt', new THREE.Float32BufferAttribute(pts.map((_, i) => i / pts.length), 1)); const string = { uOn: { value: 0 }, uTime: U.uTime, uH: { value: 720 } };
   const bulbs = new THREE.Points(lg, new THREE.ShaderMaterial({ uniforms: string, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aAt; uniform float uOn, uTime, uH; varying float vK; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; vK = smoothstep(0., .04, uOn * 1.05 - aAt) * (.8 + .2 * sin(uTime * 3. + aAt * 70.)); gl_PointSize = max(1.1 * uH / -v.z, 2.5) * step(.001, vK); vK *= mix(.5, 1., smoothstep(250., 60., -v.z)); }', fragmentShader: 'varying float vK; void main(){ float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4((vec3(1., .86, .6) * exp(-r * r * 60.) * 7. + vec3(1., .5, .18) * exp(-r * 5.) * .55) * vK * smoothstep(1., .7, r), 1.); }' })); bulbs.frustumCulled = false; bulbs.renderOrder = 4; g.add(bulbs);
 
-  { // the snow it lies in. The bank stays when the ship has gone.
-    const nr = 16, ns = 110, pos = [], idx = []; for (let i = 0; i <= nr; i++) for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, r = i / nr, ex = lerp(2.4, 14, r), ez = lerp(13.4, 25, r), px = Math.sin(a) * ex, pz = Math.cos(a) * ez, w = P(px, 0, pz), crest = 1.9 * Math.exp(-(((r - 0.3) / 0.17) ** 2)) * (1 + 0.5 * noise(w.x * 0.2, 3, w.z * 0.2)) + 0.5 * Math.exp(-(((r - 0.6) / 0.2) ** 2)); pos.push(w.x, land.H(w.x, w.z) + crest + 0.05 - 0.45 * smooth(0.72, 1, r), w.z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + ns + 1, o + 1, o + 1, o + ns + 1, o + ns + 2); } }
-    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setIndex(idx); b.computeVertexNormals(); const m = new THREE.Mesh(b, snowfield({ steep: 0.2 })); m.receiveShadow = m.castShadow = true; scene.add(m);
-  }
+  // the snow it lies in. The bank stays when the ship has gone.
+  makeBank(scene, land, (r, a) => { const w = P(Math.sin(a) * lerp(2.4, 14, r), 0, Math.cos(a) * lerp(13.4, 25, r)); return [w.x, w.z, 1.9 * Math.exp(-(((r - 0.3) / 0.17) ** 2)) * (1 + 0.5 * noise(w.x * 0.2, 3, w.z * 0.2)) + 0.5 * Math.exp(-(((r - 0.6) / 0.17) ** 2))]; }, { ns: 110, steep: 0.2, cast: true });
   const spot = P(13.6, 0, -3.5), lamp = V(spot.x, land.H(spot.x, spot.z) + HANG * 1.25, spot.z), lantern = makeLantern(scene, lamp, { size: 1.25, turn: yaw0 + Math.PI / 2 }), sternHalo = makeHalo(scene);
   // Up out of the snow, and then round and round the valley
   const R = 101, HIGH = 46, W0 = 0.088, turned = t => { const u = Math.max(0, t - 6.5); return W0 * (u - 5 * (1 - Math.exp(-u / 5))); }, where = (t, out = V()) => { const a = phi0 + turned(t), r = lerp(Math.hypot(x, z), R, smooth(9, 24, t)), up = HIGH * Math.pow(smooth(5.6, 25, t), 1.15); return out.set(Math.cos(a) * r, y + up + 0.8 * Math.sin(t * 0.7) * smooth(8, 12, t), Math.sin(a) * r); };
