@@ -88,9 +88,9 @@ export const makeCrowd = (scene, land, geo, [x, z], sky) => {
 
   const P = (a, b, c) => V(lx + a, lamp.y - HANG * 1.25 + b, lz + c), look = [0, 0], gaze = V(), lantern = makeLantern(scene, lamp, { size: 1.25, turn: -0.5 });
   const w = { name: 'yetis', lantern, at: lamp, lit: 0, mesh, list, sky, DONE, TURN, UP, raise: 0, soft: 1, // raise: 0 to 1, how high they hold their lights up to somebody. soft: the lantern itself burns lower once they have its flame
-    block: list.map(f => ({ x: f.at.x, z: f.at.z, r: 0.44 * f.size })), stand: P(-1.0, 0, 1.45), least: UP + 5.4, long: UP + 7.2,
+    block: list.map(f => ({ x: f.at.x, z: f.at.z, r: 0.44 * f.size })), stand: P(-1.0, 0, 1.45), least: UP + 5.2, long: UP + 6.0,
     get gaze() { const t = w.lit; if (t > UP) return gaze.copy(lofiHead).add(t1.copy(sky).sub(lofiHead).setLength(20)); if (t > TURN - 0.2) return P(-0.3, 1.5, -4); return gaze; },
-    shots: () => flow([[0, P(1.25, 1.55, 3.9), P(0.1, 1.2, -1), 56], [1.7, P(1.2, 1.55, 3.7), P(0.3, 1.15, -1.4), 54], [DONE - 1.2, P(0.75, 2.7, 6.9), P(0, 0.8, -2), 62], [TURN - 0.5, P(0.55, 2.05, 6.0), P(0.1, 1.2, -2), 56], [UP, P(0.5, 1.9, 5.3), P(0.1, 1.3, -2), 47], [UP + 1.9, P(11.5, 7.5, 4), P(0, 0.8, -0.8), 55], [UP + 4.2, P(12, 14.5, -10), P(0, 0.6, 0), 50], [UP + 7.2, P(4.2, 16.5, -16.5), P(0, 0.4, 0.4), 41]]),
+    shots: () => flow([[0, P(1.25, 1.55, 3.9), P(0.1, 1.2, -1), 56], [1.7, P(1.2, 1.55, 3.7), P(0.3, 1.15, -1.4), 54], [DONE - 1.2, P(0.75, 2.7, 6.9), P(0, 0.8, -2), 62], [TURN - 0.5, P(0.55, 2.05, 6.0), P(0.1, 1.2, -2), 56], [UP, P(0.5, 1.9, 5.3), P(0.1, 1.3, -2), 47], [UP + 1.9, P(11.5, 7.5, 4), P(0, 0.8, -0.8), 55], [UP + 4.2, P(12, 14.5, -10), P(0, 0.6, 0), 50], [UP + 6.0, P(5.6, 16.1, -15.6), P(0, 0.45, 0.35), 42.5]]),
     light(sound) {
       const tune = TUNE.filter(m => m); order.forEach((i, j) => { const m = tune[j % tune.length]; sound.note(m, { v: 0.17 - 0.07 * smooth(4, 20, j), warm: 0.35 + 0.5 * smooth(0, 20, j), long: 1.7, at: list[i].lit + 0.02 }); });
       for (let i = 0; i < 9; i++) sound.tone({ f: 170 + 40 * (i % 3) + Math.random() * 30, slideTo: 90, v: 0.10, a: 0.01, d: 0.16, type: 'triangle', at: TURN + i * 0.022, wet: 0.35 }); // all those heads at once
