@@ -13,7 +13,7 @@ import { loadLofi, makeLofi, makeGiant, K } from './lofi.js';
 import { makeRig, path, track, lookAt, angle, ease } from './rig.js';
 import { makeDive } from './dive.js';
 import { makeOpening } from './opening.js';
-import { openSpot, lastPlace } from './place.js';
+import { openSpot, lastPlace, keepOut, goRound, between, sees, inFront } from './place.js';
 import { makeLake } from './lake.js';
 import { makeLighthouse } from './lighthouse.js';
 import { makeShip } from './ship.js';
@@ -64,6 +64,8 @@ const go = s => { G.state = s; G.t = 0; $('marks').classList.toggle('on', G.n > 
 const beside = (r, u, f, yaw = lofi.yaw) => V(lofi.pos.x + Math.cos(yaw) * r - Math.sin(yaw) * f, lofi.pos.y + u, lofi.pos.z - Math.sin(yaw) * r - Math.cos(yaw) * f);
 const next = () => wonders.filter(w => !w.lit).sort((a, b) => a.at.distanceToSquared(lofi.pos) - b.at.distanceToSquared(lofi.pos))[0];
 const yawTo = p => Math.atan2(lofi.pos.x - p.x, lofi.pos.z - p.z);
+// The one the camera turns to when a wonder is over: the nearest without anything big on the way, and with room for the camera behind him
+const ahead = () => { const all = blocks(), p = lofi.pos, cost = w => { const dx = w.at.x - p.x, dz = w.at.z - p.z, d = Math.hypot(dx, dz), k = -5.5 / d; return d + (between(p, w.at, all) ? 60 : 0) + (between(p, { x: p.x + dx * k, z: p.z + dz * k }, all) ? 30 : 0); }; return wonders.filter(w => !w.lit).sort((a, b) => cost(a) - cost(b))[0]; };
 const curve = (pts, looks, seconds, f0, f1, ease1 = smooth) => { const c = new THREE.CatmullRomCurve3(pts), l = new THREE.CatmullRomCurve3(looks); return t => { const e = ease1(0, seconds, t), p = c.getPoint(e); p.y = Math.max(p.y, land.H(p.x, p.z) + 0.4); return { p, q: lookAt(p, l.getPoint(e)), fov: lerp(f0, f1, e) }; }; };
 const closeUp = () => { const small = cam.aspect < 1; return { p: beside(0.15, 1.44, small ? 1.4 : 1.08), l: beside(0, 1.165, 0.47), fov: 38 }; };
 // On a phone held sideways the words of the last screen are on the left (index.html), so he is moved this far to the right of the middle
@@ -110,7 +112,7 @@ const light1 = w => { // light a lantern
   // least: how long it holds before a player may walk off, so that nobody misses what the lantern did
   const s = w.shots(), own = typeof s === 'function'; rig.show(own ? s : path(s), 1.7); G.glide = { w, t: 0, end: (own ? w.long : s[s.length - 1][0]) + 0.6, least: w.least };
 };
-const endGlide = () => { const w = next(), seen = G.glide.w.winks && G.n === 2; G.glide = null; rig.behind(G.n >= ENOUGH || !w ? opening.aim() : yawTo(w.at)); rig.follow(2.3); G.omen = seen ? null : { n: G.n, t: 0 }; }; // seen: the moon has just done it
+const endGlide = () => { const w = ahead(), seen = G.glide.w.winks && G.n === 2; G.glide = null; rig.behind(!w || (G.n >= ENOUGH && !G.after) ? opening.aim() : yawTo(w.at)); rig.follow(2.3); G.omen = seen ? null : { n: G.n, t: 0 }; }; // seen: the moon has just done it
 
 const enter = {
   shut() { G.free = false; lofi.put(...SPOT.start, 0); G.opened = 0; rig.behind(0); const a = closeUp(); rig.show(() => ({ p: a.p, q: lookAt(a.p, a.l), fov: a.fov }), 0); },
@@ -177,17 +179,17 @@ const beats = {
 const omen = (dt, i) => {
   const o = G.omen, t = o.t += dt, once = (k, at, fn) => { if (t > at && !o[k]) { o[k] = true; fn(); } };
   if (o.n === 1) { once('a', 1.2, () => { sound.rumble(0.4, 4); rig.shake = 0.045; }); if (t > 1.5 && t < 4 && Math.random() < dt * 50) { const p = lofi.pos; sparks.spawn(V(p.x + (Math.random() - 0.5) * 18, p.y + 8 + Math.random() * 4, p.z + (Math.random() - 0.5) * 18), V(0, -1.4, 0), 2.6, 0.12 + Math.random() * 0.18, [0.15, 0.19, 0.27], -2); } G.lookUp = 0.5 * smooth(1.6, 2.4, t) * smooth(5, 4, t); if (t > 5.2) G.omen = null; }
-  else if (o.n === 2) { // the moon blinks
-    once('a', 1.4, () => { const m = SKY.uMoonAt.value, a = yawTo(m), p = beside(-0.9, 0.95, -4.8, a), up = V(m.x, m.y, m.z).sub(p).normalize(), l = p.clone().addScaledVector(up, 10); p.y = Math.max(p.y, land.H(p.x, p.z) + 0.45); o.face = a; G.free = false; rig.show(t => { const e = smooth(0.4, 3.6, t); return { p, q: lookAt(p, V(l.x, l.y - lerp(2.3, 1.75, e), l.z)), fov: lerp(58, 33, e) }; }, 1.5); hint('', false); });
-    if (o.a) { pose.face = o.face; pose.want.set(0, 0, 0); } G.lookUp = 0.55 * smooth(1.4, 2.2, t) * smooth(8.4, 7.6, t); G.calm = smooth(1.6, 2.4, t) * smooth(8, 6.5, t); SKY.uLid.value = Math.max(wink(t, 3.9), wink(t, 5.3), wink(t, 5.85)); once('b', 3.95, () => { sound.tone({ f: 62, slideTo: 41, v: 0.3, a: 0.02, d: 0.6, wet: 0.7 }); }); once('c', 5.35, () => { sound.tone({ f: 66, slideTo: 43, v: 0.24, a: 0.02, d: 0.5, wet: 0.7 }); }); if (t > 7.8 || (t > 6.4 && (i.x || i.y))) { SKY.uLid.value = 0; G.lookUp = 0; G.free = true; const w = next(); if (w) rig.behind(yawTo(w.at)); rig.follow(1.8); G.omen = null; } }
+  else if (o.n === 2) { // the moon blinks, as soon as nothing is in front of it
+    const m = SKY.uMoonAt.value, from = side => beside(side, 0.95, -4.8, yawTo(m)); if (!o.a && t > 1.4) { const all = blocks(), posts = wonders.map(w => w.at), gone = by.ship.lit > 0 ? ['ship'] : [], crowd = side => inFront(from(side), lofi.pos, all); o.side = [-0.9, 0.9, -1.6, 1.6, -2.3, 2.3].filter(side => sees(from(side), m, { posts, H: land.H, gone })).sort((a, b) => crowd(a) - crowd(b))[0]; if (o.side == null) { o.t = 1.4; return; } }
+    once('a', 1.4, () => { const a = yawTo(m), p = from(o.side), up = V(m.x, m.y, m.z).sub(p).normalize(), l = p.clone().addScaledVector(up, 10); p.y = Math.max(p.y, land.H(p.x, p.z) + 0.45); o.face = a; G.free = false; rig.show(t => { const e = smooth(0.4, 3.6, t); return { p, q: lookAt(p, V(l.x, l.y - lerp(2.3, 1.75, e), l.z)), fov: lerp(58, 33, e) }; }, 1.5); hint('', false); });
+    if (o.a) { pose.face = o.face; pose.want.set(0, 0, 0); } G.lookUp = 0.55 * smooth(1.4, 2.2, t) * smooth(8.4, 7.6, t); G.calm = smooth(1.6, 2.4, t) * smooth(8, 6.5, t); SKY.uLid.value = Math.max(wink(t, 3.9), wink(t, 5.3), wink(t, 5.85)); once('b', 3.95, () => { sound.tone({ f: 62, slideTo: 41, v: 0.3, a: 0.02, d: 0.6, wet: 0.7 }); }); once('c', 5.35, () => { sound.tone({ f: 66, slideTo: 43, v: 0.24, a: 0.02, d: 0.5, wet: 0.7 }); }); if (t > 7.8 || (t > 6.4 && (i.x || i.y))) { SKY.uLid.value = 0; G.lookUp = 0; G.free = true; const w = ahead(); if (w) rig.behind(yawTo(w.at)); rig.follow(1.8); G.omen = null; } }
   else if (o.n === 3) { once('a', 1.2, () => { sound.rumble(0.6, 5); rig.shake = 0.07; }); S.seam = 0.42 * smooth(1.6, 3.4, t) * smooth(8.5, 5.5, t); G.lookUp = 0.5 * smooth(1.6, 2.4, t) * smooth(6, 5, t); if (t > 8.6) { S.seam = 0; G.omen = null; } }
   else { S.seam = 0; once('a', 0.8, () => { sound.breathe(0.35, 2.6); }); if (t > 2.4) G.omen = null; }
 };
 
 // ---------- where he may walk ----------
-const keepIn = (p, v, always) => {
-  for (const b of blocks(always)) { const dx = p.x - b.x, dz = p.z - b.z, r = b.r + 0.34, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { p.x = b.x + dx / d * r; p.z = b.z + dz / d * r; } }
-  const r = Math.hypot(p.x, p.z); if (r > ROAM) { const k = Math.min(r - ROAM, 0.2) / r; p.x -= p.x * k; p.z -= p.z * k; }
+const going = { side: 0, free: 0 }, keepIn = (p, v, always) => {
+  keepOut(p, blocks(always)); const r = Math.hypot(p.x, p.z); if (r > ROAM) { const k = Math.min(r - ROAM, 0.2) / r; p.x -= p.x * k; p.z -= p.z * k; }
 };
 lofi.onStep = s => { const onIce = lake.lit > 3 && Math.hypot(s.x - SPOT.whale[0], s.z - SPOT.whale[1]) < 17, green = GROUND.uGrow.value > 0.3 && Math.hypot(s.x - SPOT.door[0], s.z - SPOT.door[1]) < 15; sound.step(onIce ? 'ice' : 'snow', 0.5 + 0.4 * Math.min(1, s.speed / 3)); G.walked = (G.walked ?? 0) + 1;
   if (!onIce && !green) { prints.add(s.x, s.z, s.yaw, s.side, 0.9); for (let k = 0; k < 3; k++) sparks.spawn(V(s.x, land.H(s.x, s.z) + 0.06, s.z), V((Math.random() - 0.5) * 0.9, 0.4 + Math.random() * 0.6, (Math.random() - 0.5) * 0.9), 0.5, 0.1, [0.05, 0.06, 0.085], -1.8); }
@@ -206,7 +208,7 @@ const topAt = new THREE.Matrix4(), one = V(), crown = (p, q) => { lofi.group.upd
 const step = (dt, i = input.read()) => {
   U.uTime.value += dt; G.time += dt; G.t += dt; const T = U.uTime.value; pose.want.set(0, 0, 0); pose.face = null; pose.shut = pose.lift = pose.bow = 0; G.gaze = null;
   if (G.focus && !i.hold) { if (!input.touch) document.querySelector(G.focus)?.focus({ preventScroll: true }); G.focus = null; }
-  if (G.free && !G.glide && (i.x || i.y)) { const c = rig.yaw; pose.want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x).multiplyScalar(4.5); }
+  if (G.free && !G.glide && (i.x || i.y)) { const c = rig.yaw; pose.want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x).multiplyScalar(4.5); goRound(lofi.pos, pose.want, blocks(), going, dt); }
   if (sound.on === false && (i.taps.length || i.hold)) sound.start(); beats[G.state]?.(dt, i);
   keepIn(lofi.pos, lofi.vel); lofi.update(dt, pose); lofi.own.uLong.value = lerp(0.072, 0.040, smooth(1.3, 0.45, cam.position.distanceTo(lofi.cup))); // shorter fur right in front of the camera, or its layers show
   { // his head turns to whatever matters

@@ -1,15 +1,44 @@
-// Where he stands for the two pictures that matter most: the sky opening, and the last one. What is good to walk up to is bad to have in
-// front of your nose just then. So many places close by are tried, and the one with the least in the way wins.
+// Where he can walk, and where he stands for the two pictures that matter most
 import { TAU, clamp } from './stuff.js';
 import { angle } from './rig.js';
 import { SPOT, ROAM } from './ground.js';
 
+// ---------- walking ----------
+// blocks: the round things he can't walk through. corner: a small one that makes a corner with something big.
+const BODY = 0.34, big = b => b.r > 4 || b.corner;
+export const keepOut = (p, blocks) => { for (const b of blocks) { const dx = p.x - b.x, dz = p.z - b.z, r = b.r + BODY, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { p.x = b.x + dx / d * r; p.z = b.z + dz / d * r; } } };
+// How far it is from p to something big, in the direction x, z
+const room = (p, x, z, blocks) => { let far = Infinity; for (const b of blocks) if (big(b)) { const dx = b.x - p.x, dz = b.z - p.z, t = dx * x + dz * z, r = b.r + BODY + 0.06, q = r * r - dx * dx - dz * dz + t * t; if (t > 0 && q > 0) far = Math.min(far, Math.max(0, t - Math.sqrt(q))); } return far; };
+// Is something big in the way from a to b?
+export const between = (a, b, blocks) => { const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); return room(a, dx / d, dz / d, blocks) < d; };
+// He goes round big things by himself, or somebody who only presses forward ends up in a corner and stays there. want is changed when something is
+// close ahead. mem.side: which way round he has chosen. He keeps to it until the way has been free for a while.
+export const goRound = (p, want, blocks, mem, dt) => {
+  const v = Math.hypot(want.x, want.z); if (v < 0.1) return; const turned = k => { const c = Math.cos(k * 0.14), s = Math.sin(k * 0.14); return [(want.x * c - want.z * s) / v, (want.x * s + want.z * c) / v]; }, open = k => room(p, ...turned(k), blocks) > 1.6;
+  if (open(0)) { mem.free += dt; if (mem.free > 0.5) mem.side = 0; return; } mem.free = 0;
+  for (let k = 1; k < 20; k++) for (const side of mem.side ? [mem.side] : [1, -1]) if (open(k * side)) { const [x, z] = turned(k * side); mem.side = side; want.x = x * v; want.z = z * v; return; }
+};
+
+// ---------- pictures ----------
+// The two that matter most are the sky opening, and the last one. What is good to walk up to is bad to have in front of your nose just then.
+// So many places close by are tried, and the one with the least in the way wins.
 // How far each thing reaches to the side, and how high, in metres. The lake isn't here: it lies flat. The water sinks when the sky opens.
 const SIZE = { light: [5, 35], ship: [15, 30], door: [2, 5], tree: [13, 21], yetis: [10, 3], carousel: [8, 10], water: [7, 26] }, DEG = Math.PI / 180;
 // The same place, then rings around it
 const around = (from, far, step) => { const list = [{ x: from.x, z: from.z, r: 0 }]; for (let r = step; r <= far; r += step) for (let a = 0; a < 14; a++) { const t = (a + r / step % 2 / 2) / 14 * TAU; list.push({ x: from.x + Math.sin(t) * r, z: from.z + Math.cos(t) * r, r }); } return list.filter(p => Math.hypot(p.x, p.z) < ROAM - 6); };
 // How a thing looks from c, in degrees: which way it is off the direction `way`, how far it reaches to each side, how high it stands
 const seen = (c, name, way) => { const [x, z] = SPOT[name], [r, h] = SIZE[name], dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz); return { off: angle(Math.atan2(-dx, -dz) - way) / DEG, wide: Math.asin(Math.min(1, r / d)) / DEG, high: Math.atan(h / d) / DEG }; };
+
+// Can the moon be seen from c, or is something tall in front of it? The ship only counts up to its deck: the moon looks good behind masts.
+// posts: where the lanterns hang. H: how high the ground is.
+const DECK = 12;
+export const sees = (c, moon, { posts, H, gone = [] }) => {
+  const dx = moon.x - c.x, dz = moon.z - c.z, d = Math.hypot(dx, dz), up = (moon.y - c.y) / d, past = (x, z, r, h) => { const t = ((x - c.x) * dx + (z - c.z) * dz) / d, off = Math.abs((x - c.x) * dz - (z - c.z) * dx) / d; return t < -r || off > r + 0.3 || c.y + Math.max(0, t - r) * up > H(x, z) + h; };
+  return Object.entries(SIZE).every(([k, [r, h]]) => gone.includes(k) || h < 4 || past(...SPOT[k], r, k === 'ship' ? DECK : h)) && posts.every(p => past(p.x, p.z, 0.4, 2.9));
+};
+
+// How many things stand between the camera at c and him at p
+export const inFront = (c, p, blocks) => { const dx = p.x - c.x, dz = p.z - c.z, dd = dx * dx + dz * dz; return blocks.filter(b => { const t = clamp(((b.x - c.x) * dx + (b.z - c.z) * dz) / dd, 0, 0.9); return Math.hypot(b.x - c.x - dx * t, b.z - c.z - dz * t) < b.r + 0.5; }).length; };
 
 // The sky opens. way(p): the direction in which it does, seen from p. gone: things that have flown away.
 export const openSpot = (from, { way, blocks, gone = [] }) => {
