@@ -24,13 +24,13 @@ export const openSpot = (from, { way, blocks, gone = [] }) => {
 };
 
 // The last picture: he stands with nothing between him and the camera, and behind him is as much as possible of what he woke.
-// lit: names of the things that burn. back, side: where the camera is, seen from him. fov: up and down.
-export const lastPlace = (from, { blocks, lit, gone = [], aspect, back = 7.6, side = 0.5, fov = 50 }) => {
-  const half = Math.atan(Math.tan(fov / 2 * DEG) * aspect); let best = null;
+// lit: names of the things that burn. back, side: where the camera is, seen from him. fov: up and down. part: how much of the picture beside him has no words on it.
+export const lastPlace = (from, { blocks, lit, gone = [], aspect, part = 1, back = 7.6, side = 0.5, fov = 50 }) => {
+  const wide = Math.tan(fov / 2 * DEG) * aspect, edge = Math.atan(wide * part) / DEG; let best = null;
   for (const p of around(from, 45, 5)) { if (blocks.some(b => Math.hypot(b.x - p.x, b.z - p.z) < b.r + 1.2)) continue; for (let k = 0; k < 24; k++) {
     const yaw = k / 24 * TAU, fx = -Math.sin(yaw), fz = -Math.cos(yaw), c = { x: p.x + fx * back - fz * side, z: p.z + fz * back + fx * side };
-    if (blocks.some(b => { const dx = b.x - c.x, dz = b.z - c.z, t = -(dx * fx + dz * fz), s = Math.abs(dx * fz - dz * fx) - b.r; return t > -2 && t < back + 1.5 && s < Math.max(1, t * Math.tan(half)); })) continue;
-    let good = -p.r * 0.012; const edge = half / DEG;
+    if (blocks.some(b => { const dx = b.x - c.x, dz = b.z - c.z, t = -(dx * fx + dz * fz), s = Math.abs(dx * fz - dz * fx) - b.r; return t > -1.2 - b.r && t < back + 1.5 && s < Math.max(1, t * wide * (2 - part)); })) continue; // the camera must not stand inside anything either
+    let good = -p.r * 0.012;
     for (const name in SIZE) if (!gone.includes(name)) { const s = seen(c, name, yaw + Math.PI), off = Math.abs(s.off), on = lit.includes(name); if (off - s.wide > edge) continue; if ((s.high > 16 || (on && name === 'water')) && off - s.wide < Math.min(24, edge)) good -= 0.8; else if (on) good += clamp((off / edge - 0.12) / 0.2, 0, 1) * clamp((edge - off) / s.wide, 0, 1) * clamp(s.high / 7, 0, 1); } // too tall is bad: that is where the words are
     if (!best || good > best.good) best = { ...p, yaw, good };
   } }

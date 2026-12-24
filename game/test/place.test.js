@@ -18,8 +18,8 @@ test('the sky opens with nothing big in front of him', () => {
 });
 
 test('in the last picture nothing stands between him and the camera', () => {
-  for (let i = 0; i < 60; i++) for (const aspect of [16 / 9, 9 / 19.5]) {
-    const from = anywhere(), p = lastPlace(from, { blocks, lit: names.filter(() => seed() < 0.5), aspect }); assert.ok(p, 'there is always somewhere');
+  for (let i = 0; i < 200; i++) for (const [aspect, part] of [[16 / 9, 1], [9 / 19.5, 1], [844 / 390, 0.56]]) { // a laptop, a phone, a phone held sideways
+    const from = anywhere(), p = lastPlace(from, { blocks, lit: names.filter(() => seed() < 0.5), aspect, part }); assert.ok(p, 'there is always somewhere');
     const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }; for (let t = 0; t <= 7.6; t += 0.4) for (const b of blocks) assert.ok(Math.hypot(p.x + f.x * t - b.x, p.z + f.z * t - b.z) > b.r + 0.4, 'something is in the way');
   }
 });

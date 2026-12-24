@@ -35,7 +35,7 @@ const lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = mak
 const cupLight = new THREE.PointLight(0xff8a3c, 0.7, 14, 1.6), lampLight = new THREE.PointLight(0xff9c52, 0, 26, 1.7); scene.add(cupLight, lampLight); scene.traverse(o => { if (o.isMesh) underHands(o.material); });
 view.air.uHaze.value.set(0.0042, 26, 4);
 
-const G = { state: '', t: 0, time: 0, n: 0, free: false, tend: 0, glide: null, omen: null, opened: 0, shut: 0, wind: 0.5, fade: 1, stars: 1, after: false, lookUp: 0, step: 0, note: 0, calm: 0, expo: 1, dim: 1, scope: 0, glow: 0, order: [], lent: [], here: null, rest: null, dive: null, fall: null }; // scope: how far it has zoomed in on something
+const G = { state: '', t: 0, time: 0, n: 0, free: false, tend: 0, glide: null, omen: null, opened: 0, shut: 0, wind: 0.5, fade: 1, stars: 1, after: false, lookUp: 0, step: 0, note: 0, calm: 0, expo: 1, dim: 1, scope: 0, glow: 0, order: [], lent: [], here: null, rest: null, aside: 0, dive: null, fall: null }; // scope: how far it has zoomed in on something
 const blocks = always => { const list = []; for (const w of wonders) { if (always || !(w.name === 'ship' && w.lit > 6.4)) list.push(...w.block); list.push({ x: w.at.x, z: w.at.z, r: 0.2 }); } return list; };
 const rig = makeRig(cam, lofi, land, blocks);
 
@@ -66,9 +66,11 @@ const next = () => wonders.filter(w => !w.lit).sort((a, b) => a.at.distanceToSqu
 const yawTo = p => Math.atan2(lofi.pos.x - p.x, lofi.pos.z - p.z);
 const curve = (pts, looks, seconds, f0, f1, ease1 = smooth) => { const c = new THREE.CatmullRomCurve3(pts), l = new THREE.CatmullRomCurve3(looks); return t => { const e = ease1(0, seconds, t), p = c.getPoint(e); p.y = Math.max(p.y, land.H(p.x, p.z) + 0.4); return { p, q: lookAt(p, l.getPoint(e)), fov: lerp(f0, f1, e) }; }; };
 const closeUp = () => { const small = cam.aspect < 1; return { p: beside(0.15, 1.44, small ? 1.4 : 1.08), l: beside(0, 1.165, 0.47), fov: 38 }; };
+// On a phone held sideways the words of the last screen are on the left (index.html), so he is moved this far to the right of the middle
+const LOW = matchMedia('(max-height: 479px) and (min-aspect-ratio: 7/5)'), ASIDE = 0.44;
 // Where he stands when the sky opens, and in the last picture (place.js). The ship is no longer where it was once it sails.
 const skySpot = (from, b) => { const p = openSpot(from, { way: opening.way, blocks: blocks(), gone: by.ship.lit > 0 || b?.lit[wonders.indexOf(by.ship)] ? ['ship'] : [] }); return V(p.x, land.H(p.x, p.z), p.z); };
-const lastSpot = from => { const lit = wonders.filter(w => w.lit > 0).map(w => w.name), p = lastPlace(from, { blocks: blocks(), lit, gone: lit.includes('ship') ? ['ship'] : [], aspect: cam.aspect }) ?? { x: from.x, z: from.z, yaw: from.yaw ?? lofi.yaw }; return { at: V(p.x, land.H(p.x, p.z), p.z), yaw: p.yaw }; };
+const lastSpot = from => { const lit = wonders.filter(w => w.lit > 0).map(w => w.name), p = lastPlace(from, { blocks: blocks(), lit, gone: lit.includes('ship') ? ['ship'] : [], aspect: cam.aspect, part: LOW.matches ? 1 - ASIDE : 1 }) ?? { x: from.x, z: from.z, yaw: from.yaw ?? lofi.yaw }; return { at: V(p.x, land.H(p.x, p.z), p.z), yaw: p.yaw }; };
 
 // ---------- the valley in his hands ----------
 // Everybody's valley is this same place. What differs is which lanterns burn, and where he stands.
@@ -229,6 +231,7 @@ const step = (dt, i = input.read()) => {
 
   const moved = sky.pose(S); sky.frost(dt, moved, G.state === 'sky' ? opening.fallen : G.state === 'mirror' ? 60 : 0); sky.pts.material.uniforms.uK.value = G.state === 'mirror' ? 0 : G.stars; light(); if (SKY.uSunK.value > 0) sky.shade(); if (giant.root.visible) giant.face.update(dt);
   rig.update(dt, i, G.free && !G.glide && pose.want.lengthSq() > 0.1); if (G.state === 'mirror' && !G.held && rig.idle > 1.2) rig.yaw += angle(opening.az - rig.yaw) * (1 - Math.exp(-dt * 0.7));
+  G.aside = ease(G.aside, LOW.matches && (G.state === 'end' || (G.state === 'out' && G.t > UPTO + 4)) ? 1 : 0, dt, 1.2); cam.filmOffset = -35 * ASIDE * G.aside * Math.tan(cam.fov / 360 * Math.PI) * cam.aspect; // slides the picture sideways without turning it (to three.js the film is 35 wide)
   const F = G.state === 'fall' ? G.fall : null, inside = G.state === 'look' && G.dive.in, high = inside ? G.dive.d : F ? F.d : 0, near = G.state === 'look' || G.state === 'shut' || (G.state === 'wake' && G.t < 3) || (G.state === 'out' && G.t > UPTO); cam.near = F ? clamp(F.d * 0.04, 0.03, 0.5) : near ? (inside ? 0.5 : 0.03) : 0.12; view.sky.uNear.value = cam.near; dive.deep = inside;
   dive.held(glow * lerp(0.9, 0.7, lofi.shut), dt, inHands()); sky.mesh.visible = sky.pts.visible = high < 190;
   if (G.state === 'look' && !inside) dive.draw(smooth(1.4, 3.6, G.t), G.dive.d, 1 / G.expo, dress(G.dive.small)); else if (F?.small && F.d < 3) dive.draw(smooth(3, 1, F.d), F.d * K, 1 / G.expo, dress(F.small)); else if (dive.disc.visible) dive.stop();
