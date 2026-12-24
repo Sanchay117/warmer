@@ -1,6 +1,6 @@
 // Plays the whole game in a real Chrome, in real time, with real key presses, and says how smooth it was.
-// Usage: node test/play-hands.mjs [--url=http://127.0.0.1:5199/hands.html] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone] [--sound=name]
-// The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing. --sound keeps what it sounded like there too, as a file anyone can play.
+// Usage: node test/play-hands.mjs [--url=http://127.0.0.1:5199/hands.html] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone] [--sound=name] [--to=ship]
+// The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing. --sound keeps what it sounded like there too, as a file anyone can play. --to picks the lantern it walks to first: whale, light, ship, door or tree.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,7 +43,7 @@ if (opt.sound) { await ask(`{ W.sound.start(); const to = W.sound.ctx.createMedi
 // What somebody new would do: hold when told to, walk to the nearest dark lantern, look around
 const LOOK = `(() => { const G = W.G, p = W.lofi.pos, near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), out = { state: G.state, t: G.t, n: G.n, glide: G.glide?.w.name ?? '', omen: G.omen?.n ?? 0, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '', keys: [], level: W.view.level };
   if (G.state === 'shut') out.keys = G.t > 1.6 ? ['hold'] : []; else if (G.state === 'mirror') out.keys = G.t > 11 ? ['hold'] : G.t > 3 ? [Math.sin(G.t * 1.4) > 0 ? 'd' : 'a'] : [];
-  else if (G.state === 'play' && !G.glide && G.omen?.n !== 2) { const w = W.wonders.filter(q => !q.lit).sort((a, b) => near(a.at, p) - near(b.at, p))[0]; if (G.n >= ${goal} || !w || near(w.at, p) < 2.6) out.keys = ['hold']; else { const c = W.rig.yaw, dx = w.at.x - p.x, dz = w.at.z - p.z, l = near(w.at, p), x = (dx * Math.cos(c) - dz * Math.sin(c)) / l, y = (-dx * Math.sin(c) - dz * Math.cos(c)) / l; if (y > 0.38) out.keys.push('w'); if (y < -0.38) out.keys.push('s'); if (x > 0.38) out.keys.push('d'); if (x < -0.38) out.keys.push('a'); } }
+  else if (G.state === 'play' && !G.glide && G.omen?.n !== 2) { const to = W.by['${opt.to ?? ''}'], w = to && !to.lit ? to : W.wonders.filter(q => !q.lit).sort((a, b) => near(a.at, p) - near(b.at, p))[0]; if (G.n >= ${goal} || !w || near(w.at, p) < 2.6) out.keys = ['hold']; else { const c = W.rig.yaw, dx = w.at.x - p.x, dz = w.at.z - p.z, l = near(w.at, p), x = (dx * Math.cos(c) - dz * Math.sin(c)) / l, y = (-dx * Math.sin(c) - dz * Math.cos(c)) / l; if (y > 0.38) out.keys.push('w'); if (y < -0.38) out.keys.push('s'); if (x > 0.38) out.keys.push('d'); if (x < -0.38) out.keys.push('a'); } }
   return out; })()`;
 let scene = '', hint = '', stuck = 0, at = 0; const PICS = { shut: [1.4], wake: [1.2, 5.5, 8.2], play: [2.5, 6], look: [2.6, 5, 9, 12], sky: [4, 8, 12, 16, 20, 25, 30], mirror: [2, 6, 11, 14, 17], dark: [4], out: [2, 4.8, 6.2, 8, 13], end: [2.5] }, taken = new Set();
 for (;;) {
