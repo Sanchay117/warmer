@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth, noise } from './shape.js';
 import { U, NOISE, snowRock } from './glsl.js';
 import { makeFlame } from './props.js';
+import { SUM, GATE, SUMMER } from './hands/summer.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 
@@ -15,16 +16,18 @@ precision highp float;
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
 varying vec3 vW; uniform vec3 uAt, uLamp, uMoon, uFoot; uniform vec4 uHand, uAur; uniform vec2 uLook; uniform float uHeat, uMelt, uTime, uOpen, uTurn, uMoonK, uDay;
-${NOISE}
+${NOISE}${GATE}${SUMMER}
 #define STEPS 56
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float ell(vec3 p, vec3 r){ float a = length(p / r), b = length(p / (r * r)); return a * (a - 1.) / max(b, 1e-4); }
 float girth(float s){ return 3.35 * smoothstep(-.09, .33, s) * (1. - .93 * smoothstep(.36, 1.03, s)) + .30; }
 
 // Into the whale's own space: x from snout to tail, y towards its back, z towards the side that faces up
-const float LONG = 30.;
+const float LONG = 30.; float gSwim = 0.; // 1 in summer: then it is awake, and swims round and round
 vec3 own(vec3 p){
-  p -= uAt + vec3(0., -5.4, 0.); p.xz = rot(uTurn) * p.xz; p.x -= 7.2; float s = clamp((p.x + LONG * .5) / LONG, 0., 1.4);
+  p -= uAt + vec3(0., -5.4, 0.);
+  if (gSwim > .5) { p.y += .4 - .8 * sin(uTime * .21); p.xz = rot(uTime * .075) * p.xz; p.z += .017 * p.x * p.x - 5.2; float s = clamp((p.x + LONG * .5) / LONG, 0., 1.4); p.y += 1.5 * s * s * sin(uTime * 1.25 - s * 2.4); p.yz = rot(-.45) * p.yz; return p; }
+  p.xz = rot(uTurn) * p.xz; p.x -= 7.2; float s = clamp((p.x + LONG * .5) / LONG, 0., 1.4);
   p.z -= 3.6 * sin(s * 2.7 - .75) + 1.2; p.y += 3.4 * s * s; p.yz = rot(-1.12) * p.yz; return p;
 }
 float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
@@ -78,8 +81,22 @@ float veins(vec2 p, float w, float k){
 float bubbles(vec2 p, float k){ vec2 i = floor(p), f = fract(p); float r = h31(vec3(i, k)), herd = smoothstep(.50, .66, N1(vec3(p * .16, k * .2))); if (r > .55 * herd) return 0.; vec2 o = .5 + .5 * (vec2(h31(vec3(i, k + 1.)), h31(vec3(i, k + 2.))) - .5); float R = .05 + .20 * pow(fract(r * 137.), 2.), d = length(f - o); return smoothstep(R, R * .8, d) * (.35 + .65 * smoothstep(R * .3, R, d)); }
 vec3 sky(vec3 d){ float h = max(d.y, 0.), m = max(dot(d, uMoon), 0.), e = max(dot(normalize(d.xz + 1e-5), vec2(.05, -1.)), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55)) + vec3(.10,.15,.24) * (pow(m, 6.) * .32 + pow(m, 40.) * .5) * uMoonK; return mix(night, mix(vec3(.80,.62,.50), vec3(.20,.36,.70), smoothstep(0., .7, h)), uDay); }
 
+// Open water. b: 1 beyond the door, where the sun is; 0 on this side, where the light is what the hands let in
+vec3 lake(vec3 I, float far, float edge, float b, float sh){
+  vec3 g = NG(vec3(vW.x * .5 + uTime * .16, vW.z * .5, uTime * .11)) * .6 + NG(vec3(vW.x * 1.7, vW.z * 1.7 + uTime * .3, uTime * .25 + 5.)) * .4; float soft = .085 / (1. + far * .03); vec3 N = normalize(vec3(g.x * soft, 1., g.z * soft));
+  vec3 sun = mix(vec3(2.7,2.1,1.5) * uDay, SUNLIGHT, b) * mix(.25, 1., sh), dir = mix(uMoon, uSunny, b), air = mix(vec3(.30,.46,.80) * uDay, SKYLIGHT, b), K = vec3(.26,.070,.052), rd = refract(I, N, 1. / 1.33), col;
+  gSwim = 1.; float bed = .6 + 9. * smoothstep(21., 9., edge), end = bed / max(-rd.y, .15), t = .02, d = 1.; vec3 q; bool hit = false;
+  for (int i = 0; i < STEPS; i++) { q = own(vW + rd * t); d = whale(q); if (d < .012 + t * .0012) { hit = true; break; } t += max(d * .78, .02); if (t > end) break; }
+  t = min(t, end); vec3 p = vW + rd * t; float down = max(uAt.y - p.y, 0.), web = pow(max(0., 1. - abs(N1(vec3(p.x * .8 + uTime * .13, p.z * .8, uTime * .16)) - .47) * 8.), 2.) * exp(-down * .22); // the net of light the waves throw on whatever lies below
+  if (hit) { vec3 n = bump(q); float eye, lid; vec3 alb = skin(q, eye, lid) * 1.9; float nl = max(dot(n, normalize(own(p + dir * .05) - q)), 0.); col = alb * (sun * nl * (.30 + .5 * web) * exp(-down * K * .8) + air * .34 * exp(-down * K)); }
+  else { vec3 sand = mix(vec3(.16,.20,.10), vec3(.46,.40,.25), N1(vec3(p.xz * .45, 3.)) * .7 + .3 * smoothstep(3.5, 0., bed)); col = sand * (sun * (.22 + .55 * web) + air * .3) * exp(-down * K); }
+  vec3 T = exp(-t * K); col = col * T + vec3(.014,.092,.115) * (dot(sun, vec3(.13)) + dot(air, vec3(.12))) * (1. - T);
+  float F = .02 + .98 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); R.y = abs(R.y); float ridge = .10 + .11 * N1(vec3(normalize(R.xz) * 1.3, 2.)) + .012 * vn(vec3(normalize(R.xz) * 60., 1.)); vec3 up1 = b > .5 ? mix(mix(vec3(.10,.17,.085), vec3(.34,.42,.22), smoothstep(.0, .10, R.y)), summerSky(R), smoothstep(ridge - .008, ridge + .008, R.y)) : sky(R); col = mix(col, up1, F); return col + sun * (pow(max(dot(R, dir), 0.), 1400.) * 6. + pow(max(dot(R, dir), 0.), 90.) * .10);
+}
+
 void main(){
   vec3 I = normalize(vW - cameraPosition); float far = distance(vW, cameraPosition), toLamp = distance(vW.xz, uLamp.xz);
+  { float b = beyond(vW); if (thawed(vW, b) > .5) { gl_FragColor = vec4(lake(I, far, distance(vW.xz, uAt.xz), b, getShadowMask()), 1.); return; } }
   vec2 P = vW.xz; float nn = N1(vec3(P * .30, 1.)), n2 = N1(vec3(P * 1.3, 2.)), edge = distance(P, uAt.xz);
   vec3 g = NG(vec3(P * .55, 3.)); vec3 N = normalize(vec3(g.x * .022, 1., g.z * .022));
   // The light he carries, by the same rule as on the snow round the ice (snowfield), or it would stop dead at the shore. And what stands in the moonlight.
@@ -123,7 +140,7 @@ export const makeWhale = (scene, land, [x, z], turn = -0.16, { shore = snowRock(
   land.H = (X, Z) => Math.hypot(X - x, Z - z) < R1 + 3 ? height(X, Z) : ground(X, Z); const N = land.N;
   land.N = (X, Z, e = 0.35, out = V()) => Math.hypot(X - x, Z - z) < R1 + 3 ? out.set(height(X - e, Z) - height(X + e, Z), 2 * e, height(X, Z - e) - height(X, Z + e)).normalize() : N(X, Z, e, out);
   const at = V(x, top, z), lamp = V(x - 3.2, top + hang, z + 0.4);
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...U, uAt: { value: at }, uLamp: { value: lamp }, uHand: { value: new THREE.Vector4() }, uAur: { value: new THREE.Vector4() }, uFoot: { value: V(x, -99, z) },uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 }, uDay: { value: 0 } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...U, ...SUM, uAt: { value: at }, uLamp: { value: lamp }, uHand: { value: new THREE.Vector4() }, uAur: { value: new THREE.Vector4() }, uFoot: { value: V(x, -99, z) },uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 }, uDay: { value: 0 } };
   const ice = new THREE.Mesh(new THREE.CircleGeometry(R0 + 2.5, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms, lights: true, vertexShader: 'varying vec3 vW;\n#include <common>\n#include <shadowmap_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <project_vertex>\n#include <worldpos_vertex>\n#include <shadowmap_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz; }', fragmentShader: ICE })); ice.position.copy(at).setY(top + 0.01); ice.receiveShadow = true; scene.add(ice);
   { // the shore: a low bank of snow round the ice. It goes on down under the ice at an even slope, or the line where they meet would be a saw.
     const nr = 26, ns = 160, pos = [], idx = []; for (let i = 0; i <= nr; i++) for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, r = lerp(R0 - 3, R1 + 3, i / nr), X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, inside = R0 - r - 2.2 * noise(X * 0.12, 7, Z * 0.12); pos.push(X, inside > 0 ? top + 0.03 - 0.12 * inside : height(X, Z) + 0.03, Z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + 1, o + ns + 1, o + 1, o + ns + 2, o + ns + 1); } }

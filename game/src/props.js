@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PLACE, MARK, way, nearest, clamp, lerp, smooth, noise } from './shape.js';
 import { U, NOISE, FLAME, snowRock } from './glsl.js';
 import { coat } from './lofi.js';
+import { SUM, GATE } from './hands/summer.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -142,7 +143,7 @@ export const makeRelics = (scene, land) => {
 
 // A soft bloom round a light that is far away, so it can be seen from the other end of the valley
 export const makeHalo = scene => {
-  const uniforms = { uK: { value: 0 }, uSize: { value: 1 } }, m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vQ; uniform float uSize; void main(){ vQ = position.xy; vec4 v = viewMatrix * vec4(modelMatrix[3].xyz, 1.); v.xy += position.xy * uSize; gl_Position = projectionMatrix * v; }', fragmentShader: 'varying vec2 vQ; uniform float uK; void main(){ float r = length(vQ); gl_FragColor = vec4(mix(vec3(1., .36, .08), vec3(1., .62, .26), exp(-r * r * 14.)) * (exp(-r * r * 60.) * 2.2 + exp(-r * 5.5) * .5) * smoothstep(1., .5, r) * uK, 1.); }' }));
+  const uniforms = { uK: { value: 0 }, uSize: { value: 1 }, ...SUM }, m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `varying vec2 vQ; varying float vK; uniform float uSize, uK; ${GATE} void main(){ vQ = position.xy; vK = uK * (1. - beyond(modelMatrix[3].xyz)); vec4 v = viewMatrix * vec4(modelMatrix[3].xyz, 1.); v.xy += position.xy * uSize; gl_Position = projectionMatrix * v; }`, fragmentShader: 'varying vec2 vQ; varying float vK; void main(){ float r = length(vQ); gl_FragColor = vec4(mix(vec3(1., .36, .08), vec3(1., .62, .26), exp(-r * r * 14.)) * (exp(-r * r * 60.) * 2.2 + exp(-r * 5.5) * .5) * smoothstep(1., .5, r) * vK, 1.); }' }));
   m.frustumCulled = false; m.renderOrder = 4; scene.add(m); return { m, set(at, k, size) { m.visible = k > 0.005; m.position.copy(at); uniforms.uK.value = k; uniforms.uSize.value = size; } };
 };
 
@@ -277,12 +278,12 @@ export const makeSled = scene => {
 // Streaks blowing past the camera; they part and fade where someone is keeping the wind off
 export const makeSnow = scene => {
   const n = 2600, g = new THREE.InstancedBufferGeometry(), seed = new Float32Array(n * 4), r = seeded(3); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -0.5, 0, 1, -0.5, 0, 1, 0.5, 0, 0, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (let i = 0; i < seed.length; i++) seed[i] = r(); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = n;
-  const uniforms = { ...U, uAt: { value: V() }, uWind: { value: 9 }, uTravel: { value: 0 }, uAmt: { value: 1 }, uLee: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 1, 1)) }, uLight: { value: new THREE.Vector4(0, -999, 0, 0) } };
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 aSeed; uniform vec3 uAt; uniform float uTime, uWind, uTravel, uAmt; uniform vec4 uLee[8], uLight; varying float vA; varying vec3 vC; varying vec2 vQ;
+  const uniforms = { ...U, uAt: { value: V() }, uWind: { value: 9 }, uTravel: { value: 0 }, uAmt: { value: 1 }, uLee: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 1, 1)) }, uLight: { value: new THREE.Vector4(0, -999, 0, 0) }, ...SUM };
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 aSeed; uniform vec3 uAt; uniform float uTime, uWind, uTravel, uAmt; uniform vec4 uLee[8], uLight; varying float vA; varying vec3 vC; varying vec2 vQ; ${GATE}
     void main(){ vec3 B = vec3(34., 15., 38.); float sp = .7 + .6 * aSeed.w; vec3 p = aSeed.xyz * B; p.z -= uTravel * sp; p.y -= uTime * (.5 + aSeed.w * .5); p.x += sin(uTime * (.6 + aSeed.w) + aSeed.x * 40.) * .5; p = mod(p - uAt + B * .5, B) - B * .5 + uAt;
       float calm = 0.; for (int i = 0; i < 8; i++) { float a = uLee[i].y - p.z, c = p.x - uLee[i].x; float k = smoothstep(-1., .6, a) * smoothstep(uLee[i].w, uLee[i].w * .4, a) * smoothstep(uLee[i].z * 1.3, uLee[i].z * .6, abs(c)); calm = max(calm, k); p.x += sign(c) * smoothstep(-2., 0., a) * smoothstep(uLee[i].w, 0., a) * smoothstep(uLee[i].z * 1.5, 0., abs(c)) * .7; }
-      vec3 vel = vec3(.04, -.07, -1.) * (.02 + uWind * .032 * sp); vec4 v0 = viewMatrix * vec4(p, 1.), v1 = viewMatrix * vec4(p + vel, 1.); vec4 v = mix(v0, v1, position.x); vec2 dir = normalize(v1.xy - v0.xy + 1e-5); float w = .007 + .010 * aSeed.x; v.xy += vec2(-dir.y, dir.x) * position.y * w * (1. + step(.94, aSeed.y) * 1.5) + dir * (position.x - .5) * w;
-      float d = -v.z; vA = uAmt * (1. - calm * .92) * smoothstep(.5, 2., d) * smoothstep(24., 9., d) * .5; vec3 q = p - uLight.xyz; vC = vec3(.40,.50,.70) * .55 + vec3(1., .45, .14) * uLight.w * 2.2 / (dot(q, q) + .7); vQ = position.xy; gl_Position = projectionMatrix * v; }`,
+      vec3 vel = vec3(.04, -.07, -1.) * (.02 + uWind * .032 * sp); vec4 v0 = viewMatrix * vec4(p, 1.), v1 = viewMatrix * vec4(p + vel, 1.); vec4 v = mix(v0, v1, position.x); vec2 dir = normalize(v1.xy - v0.xy + 1e-5); float w = .007 + .010 * aSeed.x, seed = thawed(p, beyond(p)), few = step(.93, aSeed.z); if (seed > .5) { w = .024 * few; v = v0; } v.xy += /* no snow in summer, but now and then a seed floats by */ vec2(-dir.y, dir.x) * position.y * w * (1. + step(.94, aSeed.y) * 1.5) + dir * (position.x - .5) * w;
+      float d = -v.z; vA = uAmt * (1. - calm * .92) * smoothstep(.5, 2., d) * smoothstep(24., 9., d) * .5; vec3 q = p - uLight.xyz; vC = vec3(.40,.50,.70) * .55 + vec3(1., .45, .14) * uLight.w * 2.2 / (dot(q, q) + .7); if (seed > .5) { vC = vec3(1.,.97,.84) * .9; vA = few * smoothstep(.5, 2., d) * smoothstep(24., 9., d); } vQ = position.xy; gl_Position = projectionMatrix * v; }`,
     fragmentShader: `varying float vA; varying vec3 vC; varying vec2 vQ; void main(){ gl_FragColor = vec4(vC * vA * smoothstep(.5, .1, abs(vQ.y)) * smoothstep(0., .25, vQ.x) * smoothstep(1., .75, vQ.x), 1.); }` }));
   m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return { m, uniforms };
 };

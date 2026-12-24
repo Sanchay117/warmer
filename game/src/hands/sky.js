@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth, noise, fbm } from './shape.js';
 import { U, NOISE } from '../glsl.js';
+import { SUM, GATE, SUMMER, LEAVE } from './summer.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4(), Q = () => new THREE.Quaternion(), RAD = Math.PI / 180, AXZ = V(0, 0, 1);
 export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
@@ -17,17 +18,19 @@ export const LAMPS = 14, SKY = {
   uAur: { value: new THREE.Vector4(0, 0, 0, 0) }, // the northern lights: where they come up (x, z), how far they have spread, how bright
 };
 
-// Daylight has to get past the fingers. Every lit material asks this picture of their shadow.
+// Daylight has to get past the fingers. Every lit material asks this picture of their shadow. And beyond the door the sun shines (summer.js): gB says whether a point is over there, gW whether the snow has gone.
 export const underHands = mat => {
-  if (mat.userData.under || !(mat.isMeshStandardMaterial || mat.isMeshLambertMaterial)) return mat; mat.userData.under = true; const was = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  if (mat.userData.under || !(mat.isMeshStandardMaterial || mat.isMeshLambertMaterial)) return mat; mat.userData.under = true; const was = mat.onBeforeCompile, key = mat.customProgramCacheKey(), when = mat.userData.only;
   mat.onBeforeCompile = (s, r) => {
-    was.call(mat, s, r); Object.assign(s.uniforms, { tShade: SKY.tShade, uShadeM: SKY.uShadeM, uSunK: SKY.uSunK });
+    was.call(mat, s, r); Object.assign(s.uniforms, { tShade: SKY.tShade, uShadeM: SKY.uShadeM, uSunK: SKY.uSunK }, SUM);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSun;').replace('#include <fog_vertex>', '#include <fog_vertex>\n{ vec4 sp = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nsp = instanceMatrix * sp;\n#endif\nvSun = (modelMatrix * sp).xyz; }');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSun; uniform sampler2D tShade; uniform mat4 uShadeM; uniform float uSunK;\nfloat past(vec3 p){ if (uSunK < .001) return 1.; vec2 q = (uShadeM * vec4(p, 1.)).xy; return .2 * (texture2D(tShade, q).r + texture2D(tShade, q + vec2(.0012, .0005)).r + texture2D(tShade, q + vec2(-.0005, .0012)).r + texture2D(tShade, q + vec2(-.0012, -.0005)).r + texture2D(tShade, q + vec2(.0005, -.0012)).r); }')
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= past(vSun);'));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSun; uniform sampler2D tShade; uniform mat4 uShadeM; uniform float uSunK; float gB, gW;\n' + GATE + '\nfloat past(vec3 p){ if (uSunK < .001) return 1.; vec2 q = (uShadeM * vec4(p, 1.)).xy; return .2 * (texture2D(tShade, q).r + texture2D(tShade, q + vec2(.0012, .0005)).r + texture2D(tShade, q + vec2(-.0005, .0012)).r + texture2D(tShade, q + vec2(-.0012, -.0005)).r + texture2D(tShade, q + vec2(.0005, -.0012)).r); }')
+      .replace('#include <clipping_planes_fragment>', `gB = beyond(vSun); gW = thawed(vSun, gB); ${LEAVE[when] ?? ''}`).replace('#include <lights_fragment_begin>', daylight('past(vSun)'));
   };
-  mat.customProgramCacheKey = () => key + '|under'; return mat;
+  mat.customProgramCacheKey = () => key + '|under' + (when ?? ''); return mat;
 };
+// The light on this side, and on the other. shade: how much of the daylight gets past the fingers here
+export const daylight = shade => THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color = mix(directLight.color * ${shade}, SUNLIGHT, gB);`) + '\n#if defined( RE_IndirectDiffuse )\nif (gB > .001) irradiance = mix(irradiance, SKYLIGHT * (.70 + .30 * inverseTransformDirection(normal, viewMatrix).y) + vec3(.10,.16,.03) * max(-inverseTransformDirection(normal, viewMatrix).y, 0.), gB);\n#endif';
 
 // ---------- fingers ----------
 const tilt = k => (k - 2.5) * 30 * RAD;
@@ -59,10 +62,10 @@ export const makeSky = (view, scene) => {
 
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide }); mat.userData.under = true;
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, SKY, { uPad, tN: U.tN, uTime: U.uTime });
+    Object.assign(s.uniforms, SKY, SUM, { uPad, tN: U.tN, uTime: U.uTime });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 info; attribute float seam; varying vec4 vI; varying float vSeam; varying vec3 vW, vWn;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvI = info; vSeam = seam; vW = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uSun; uniform float uTime, uReal, uSeam, uOpen, uFeel, uTrail, uRidge, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uAur; float gLine, gRidge, gFrost, gCrease, gArc;\n${NOISE}
+      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uSun; uniform float uTime, uReal, uSeam, uOpen, uFeel, uTrail, uRidge, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uAur; float gLine, gRidge, gFrost, gCrease, gArc;\n${NOISE}${GATE}${SUMMER}
       float ring(vec2 p, float k, float w, out float arcs){ // the lines of a fingerprint. At night only a few of them glint, in arcs, like stars turning.
         float f = length(p * vec2(.78, 1.)) + (N1(vec3(p * .030, k * 3.)) - .47) * 13. + (N1(vec3(p * .010, k * 5. + 2.)) - .47) * 26., q = f / w, id = floor(q), e = abs(fract(q) - .5) * 2., aa = fwidth(q) * 1.6, line = smoothstep(.62 + aa, .30 - aa * .3, e);
         float a = atan(p.y, p.x), a0 = h31(vec3(id, k, 1.)) * 6.2832, len = mix(.35, 2.1, h31(vec3(id, k, 2.))), da = abs(mod(a - a0 + 3.14159, 6.2832) - 3.14159); arcs = smoothstep(.34 + aa, .10 - aa * .3, e) * smoothstep(len * .5, len * .40, da) * (.12 + pow(h31(vec3(id, k, 3.)), 3.) * 1.5) * smoothstep(2., 9., f) * smoothstep(98., 55., f); return mix(line, .5, clamp(aa * 1.4 - .35, 0., 1.)); }`)
@@ -88,6 +91,7 @@ export const makeSky = (view, scene) => {
         float edge = 1. - abs(dot(normalize(cameraPosition - vW), wn)), leak = smoothstep(.55, 1., edge); float gap = max(vSeam, 0.) * (1. + .5 * (N1(vW * .06) - .47)), thin = exp(-gap * gap * .30) * 2.2 + exp(-gap * .30) * .30 + exp(-gap * .07) * .045; vec3 blood = mix(vec3(1.5,.20,.05), vec3(3.6,1.75,.62), clamp(uSeam - .35, 0., 1.)) * thin * uSeam * (.55 + .9 * smoothstep(.25, .7, N1(vW * .02 + 11.)));
         vec3 lit = reflectedLight.directDiffuse * uOpen + reflectedLight.indirectDiffuse + diffuseColor.rgb * vec3(.80,.80,.86) * uOut * (.035 + .34 * uOpen) * (.6 + .4 * max(-wn.y, 0.)) + vec3(1.,.40,.18) * pow(leak, 3.) * uOut * .5;
         outgoingLight = mix(night * (1. - .8 * uSeam * uReal), lit, uReal) + blood * (1. - uOpen);
+        { float b = beyond(vW); if (b > .001) outgoingLight = mix(outgoingLight, summerSky(d), b); } // nobody's hands are over it there
         #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'fingers';
@@ -115,8 +119,8 @@ export const makeSky = (view, scene) => {
   // ---------- frost for stars ----------
   const NT = 3000, rnd = seeded(11), stars = [], sp = new Float32Array(NT * 3), sc = new Float32Array(NT * 4), sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('aCol', new THREE.BufferAttribute(sc, 4)); const tw = new Float32Array(NT * 2); sg.setAttribute('aTw', new THREE.BufferAttribute(tw, 2));
   while (stars.length < NT) { const k = Math.floor(rnd() * N), s = 0.06 + rnd() * 0.88, a = (rnd() * 2 - 1) * 1.25; let i = 0; while (along(i) < s) i++; const f = frames[k][i], r = f.r * (1 + swell(k, along(i), a) / 120) * 1.012, p = f.p.clone().addScaledVector(f.i, Math.cos(a) * r).addScaledVector(f.s, Math.sin(a) * r); if (p.y < 8) continue; const m = Math.pow(rnd(), 7), b = clamp(along(i) * NB - 0.5, 0, NB - 1), b0 = Math.floor(b); stars.push({ k, home: p, at: p.clone(), b0: k * NB + b0, b1: k * NB + Math.min(NB - 1, b0 + 1), w: b - b0, m, hue: rnd(), go: rnd() * 5 + (1 - along(i)) * 2.4, v: V((rnd() - 0.5) * 9, 0, (rnd() - 0.5) * 9), fall: 0, spin: rnd() * 9 }); }
-  const pts = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uPx: { value: 1 }, uK: { value: 1 }, uDay: SKY.uOut }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec4 aCol; attribute vec2 aTw; uniform float uTime, uPx, uDay; varying vec3 vC; varying float vS; void main(){ vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; float tw = .72 + .28 * sin(uTime * (1.3 + aTw.x * 3.) + aTw.x * 60.), flash = pow(.5 + .5 * sin(uTime * (4. + aTw.x * 9.) + aTw.x * 90.), 9.); float s = aCol.a * uPx; vS = s; vC = aCol.rgb * mix(tw, .10 + 2.6 * flash, aTw.y); gl_PointSize = clamp(max(s * 2.6, 3.), 3., 90.) + aTw.y * 700. * uPx / max(-v.z, 14.); }`,
+  const pts = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uPx: { value: 1 }, uK: { value: 1 }, uDay: SKY.uOut, ...SUM }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `${GATE} attribute vec4 aCol; attribute vec2 aTw; uniform float uTime, uPx, uDay; varying vec3 vC; varying float vS; void main(){ vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; float tw = .72 + .28 * sin(uTime * (1.3 + aTw.x * 3.) + aTw.x * 60.), flash = pow(.5 + .5 * sin(uTime * (4. + aTw.x * 9.) + aTw.x * 90.), 9.); float s = aCol.a * uPx; vS = s; vC = aCol.rgb * mix(tw, .10 + 2.6 * flash, aTw.y) * (1. - beyond(position)); gl_PointSize = clamp(max(s * 2.6, 3.), 3., 90.) + aTw.y * 700. * uPx / max(-v.z, 14.); }`,
     fragmentShader: `varying vec3 vC; varying float vS; uniform float uK; void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = length(q), c = exp(-r * r * 9.) + .16 * exp(-r * 3.2) * step(3.4, vS) + .22 * step(5.2, vS) * (exp(-abs(q.x) * 26.) + exp(-abs(q.y) * 26.)) * smoothstep(1., .1, r); gl_FragColor = vec4(vC * c * smoothstep(1., .8, r) * uK, 1.); }` })); pts.frustumCulled = false; pts.renderOrder = 3; scene.add(pts);
   stars.forEach((q, i) => { tw[i * 2] = q.spin / 9; q.home.toArray(sp, i * 3); const b = 0.42 + 2.2 * q.m, c = q.hue < 0.7 ? [0.76, 0.87, 1] : [1, 0.87, 0.72]; sc.set([c[0] * b, c[1] * b, c[2] * b, 1.2 + 3.1 * q.m], i * 4); });
   const A = M4(), t0 = V(), t1 = V(); let falling = 0;
@@ -128,7 +132,7 @@ export const makeSky = (view, scene) => {
   const refreeze = () => { stars.forEach((q, i) => { q.fall = 0; tw[i * 2 + 1] = 0; q.at.copy(q.home); q.home.toArray(sp, i * 3); }); sg.attributes.position.needsUpdate = sg.attributes.aTw.needsUpdate = true; falling = 0; };
 
   // The moon sits in the crease between the fourth and fifth finger
-  { const f3 = frame(3, 0.735), f4 = frame(4, 0.735); SKY.uMoonAt.value.addVectors(f3.p, f4.p).multiplyScalar(0.5).multiplyScalar(0.93); }
+  { const f3 = frame(3, 0.735), f4 = frame(4, 0.735); SKY.uMoonAt.value.addVectors(f3.p, f4.p).multiplyScalar(0.5).multiplyScalar(0.93); SUM.uSunny.value.copy(SKY.uMoonAt.value).normalize(); }
   pose({});
   return { mesh, pts, pose, shade, frost, refreeze, line, bones, stars, now, get falling() { return falling; }, tip: k => line(k, 0.97).applyMatrix4(bones[k * NB + NB - 1].matrixWorld) };
 };

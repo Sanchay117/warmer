@@ -49,7 +49,11 @@ export const furry = (shell, own, hand = null) => {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (vK > .5 && uShell < .001) { vec3 q = vP * uFine, sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float ht = ((N1(q * 26.) - .47) * .0040 + (N1(q * 95. + 3.) - .47) * .0016) * uBig${hand ? ' + (N1(vP * 240. + 5.) - .47) * .0011 - min(gCrease, 1.3) * .0013 + gPrint * .00011' : ''}, dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(ht) * r1 + dFdy(ht) * r2)); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = roughnessFactorHint;')
-      .replace('#include <opaque_fragment>', `vec3 wn = normalize(vWn); outgoingLight += diffuseColor.rgb * uFill * (.55 + .45 * wn.y) * uSelf + diffuseColor.rgb * vec3(1., .50, .20) * uWarm.w * (.10 + .90 * max(dot(wn, uWarm.xyz), 0.)) * mix(.55, 1., uShell + step(.5, vK));
+      .replace('#include <opaque_fragment>', `vec3 wn = normalize(vWn);
+#ifdef GATED
+        outgoingLight *= 1. - .40 * gB; // white fur in full sunlight would be nothing but white
+#endif
+        outgoingLight += diffuseColor.rgb * uFill * (.55 + .45 * wn.y) * uSelf + diffuseColor.rgb * vec3(1., .50, .20) * uWarm.w * (.10 + .90 * max(dot(wn, uWarm.xyz), 0.)) * mix(.55, 1., uShell + step(.5, vK));
         if (uLeak.w > .001) { float ld = distance(vWp, uLeak.xyz); vec3 onFur = diffuseColor.rgb * uLeak.w * vec3(1., .40, .13) * exp(-ld * ld * 26.) * .8; outgoingLight += mix(vK > .5 ? uLeak.w * vec3(1., .26, .06) * (exp(-ld * ld * 520.) * 4.2 + exp(-ld * ld * 130.) * .30) : onFur, onFur, gFur); } // his fingers glow where the light is close behind them\n#include <opaque_fragment>`);
     s.fragmentShader = s.fragmentShader.replace('void main() {', 'float roughnessFactorHint = .9;\nvoid main() {');
   };

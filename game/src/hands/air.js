@@ -1,12 +1,14 @@
 // The air inside the hands, and what is outside them
 import { NOISE } from '../glsl.js';
 import { LAMPS } from './sky.js';
+import { GATE, SUMMER } from './summer.js';
 
 // Night haze, lantern glow, the lighthouse beam, and daylight coming in between the fingers. Half size; colour in rgb, how much shows through in alpha.
 export const AIR = /* glsl */`
 precision highp float;
 varying vec2 vUv; uniform sampler2D tDepth, tShade; uniform mat4 uInv, uShadeM; uniform vec3 uCam, uMoon, uSun, uHaze, uFog; uniform float uTime, uSeed, uOut, uSunK, uMoonK, uThin, uFar, uBank; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uAur; uniform int uSteps;
-${NOISE}
+#define EYE uCam
+${NOISE}${GATE}
 float NL(vec3 p, float lod){ return textureLod(tN, p * .125, lod).r; }
 float coarse(float dt, float size){ return log2(max(dt * size * 4., 1.)); }
 // The lighthouse beam is too thin for the steps below to catch, so find where this line of sight goes through it and look closely there
@@ -36,6 +38,7 @@ vec3 aurora(vec3 d, float end, float j){
 }
 void main(){
   float z = texture2D(tDepth, vUv).x; vec4 w = uInv * vec4(vUv * 2. - 1., z * 2. - 1., 1.); w /= w.w; vec3 d = w.xyz - uCam; float L = length(d); d /= L; bool open = z >= .999999;
+  if (beyond(uCam + d * (open ? 1200. : L)) > .5) { float t = exp(-max((open ? 0. : L) - 14., 0.) * .0010); gl_FragColor = vec4((vec3(.27,.35,.42) + vec3(.36,.24,.09) * pow(max(dot(d, uSunny), 0.), 5.)) * (1. - t), t); return; } // summer haze
   float ob = dot(uCam, d), oc = dot(uCam, uCam) - 640. * 640., oq = ob * ob - oc, t0 = oc > 0. && oq > 0. ? max(-ob - sqrt(oq), 0.) : 0.; // from far above, start where the valley's air begins
   float end = min(open ? 1500. + t0 : L, 1500. + t0), T = 1., prev = t0; vec3 acc = vec3(0.);
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed * 5.588238, vec2(.06711056, .00583715))));
@@ -59,7 +62,8 @@ void main(){
 // Puts the air over the picture without bleeding across edges. Where there is nothing at all, you see out.
 export const JOIN = /* glsl */`
 precision highp float; varying vec2 vUv; uniform sampler2D tCol, tDepth, tAir; uniform vec2 uLow; uniform mat4 uInv; uniform vec3 uCam, uSun, uFog; uniform float uNear, uFar, uOut, uTime;
-${NOISE}
+#define EYE uCam
+${NOISE}${GATE}${SUMMER}
 float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
 vec3 sky(vec3 d){
   float h = max(d.y, 0.), s = max(dot(d, uSun), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55));
@@ -75,6 +79,6 @@ void main(){
     air += texture2D(tAir, q) * k; sum += k;
   }
   air /= max(sum, 1e-5); vec3 c = texture2D(tCol, vUv).rgb;
-  if (z >= .999999) { vec4 w = uInv * vec4(vUv * 2. - 1., 1., 1.); c = sky(normalize(w.xyz / w.w - uCam)); }
+  if (z >= .999999) { vec4 w = uInv * vec4(vUv * 2. - 1., 1., 1.); vec3 d = normalize(w.xyz / w.w - uCam); float b = beyond(uCam + d * 1200.); c = sky(d); if (b > .001) c = mix(c, summerSky(d), b); }
   gl_FragColor = vec4(max(c * air.a + air.rgb, 0.), 1.);
 }`;

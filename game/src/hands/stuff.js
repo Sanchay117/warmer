@@ -4,6 +4,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { U, NOISE } from '../glsl.js';
 import { makeFlame, makeHalo } from '../props.js';
 import { clamp, lerp, smooth, noise } from './shape.js';
+import { only } from './summer.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 // Move a shape into place, then join many into one
@@ -27,7 +28,7 @@ export const worn = (color, { rough = 0.9, snow = 0.8, grain = [1.2, 0.35, 1.2],
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vWN; ${more?.vary ?? ''}`).replace('#include <fog_vertex>', `#include <fog_vertex>\nvP = position; vWN = normalize(mat3(modelMatrix) * objectNormal); ${more?.vertex ?? ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vWN; uniform float uSnowK, uDrift, uTime; uniform vec3 uGrain; ${n ? `uniform vec4 uGl[${n}];` : ''} ${more?.head ?? ''} float gSnow;\n${NOISE}`)
       .replace('#include <color_fragment>', `float n1 = N1(vP * uGrain), n2 = N1(vP * 1.3 + 5.), n3 = vn(vP * uGrain * 11.); diffuseColor.rgb *= (.50 + .85 * n1) * (.80 + .40 * n3); vec3 wn = normalize(vWN)${side === THREE.DoubleSide ? ' * (gl_FrontFacing ? 1. : -1.)' : ''}; ${more?.color ?? ''}
-        gSnow = max(smoothstep(.40, .68, wn.y + (n2 - .47) * .7) * uSnowK, uDrift * smoothstep(-.30, .02, wn.y) * smoothstep(.42, .78, dot(wn, normalize(vec3(.35, .30, .9))) * .55 + (n2 - .47) * 1.3 + (n1 - .47) * .5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80,.86,.95), gSnow);`)
+        gSnow = max(smoothstep(.40, .68, wn.y + (n2 - .47) * .7) * uSnowK, uDrift * smoothstep(-.30, .02, wn.y) * smoothstep(.42, .78, dot(wn, normalize(vec3(.35, .30, .9))) * .55 + (n2 - .47) * 1.3 + (n1 - .47) * .5)); gSnow *= 1. - gW; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80,.86,.95), gSnow);`) // gW: 1 where it is summer (sky.js)
       .replace('#include <opaque_fragment>', `${n ? `vec3 near = vec3(0.); for (int i = 0; i < ${n}; i++) if (uGl[i].w > .001) { vec3 q = uGl[i].xyz - vP; near += vec3(1., .50, .19) * uGl[i].w / (.35 + dot(q, q) * .9); } outgoingLight += diffuseColor.rgb * near;` : ''} ${more?.light ?? ''}\n#include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `worn${n}${side}${more?.key ?? ''}`; return mat;
@@ -35,8 +36,8 @@ export const worn = (color, { rough = 0.9, snow = 0.8, grain = [1.2, 0.35, 1.2],
 export const solid = (parent, geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m; };
 
 // ---------- the lanterns ----------
-// A bent iron post with a lamp hanging from it. at: the lamp. turn: which side the post stands on.
-const iron = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6, metalness: 0.5 }), white = new THREE.MeshStandardMaterial({ color: 0xdde6f5, roughness: 1 });
+// A bent iron post with a lamp hanging from it. at: the lamp. turn: which side the post stands on. In summer nobody needs one, so beyond the door there are none.
+const iron = only(new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6, metalness: 0.5 }), 'here'), white = only(new THREE.MeshStandardMaterial({ color: 0xdde6f5, roughness: 1 }), 'snow');
 export const HANG = 1.62; // how high the lamp hangs, at size 1
 export const makeLantern = (scene, at, { size = 1, turn = 0 } = {}) => {
   const glass = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), g = new THREE.Group(); g.position.copy(at); g.rotation.y = turn; g.scale.setScalar(size); scene.add(g);

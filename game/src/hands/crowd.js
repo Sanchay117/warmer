@@ -9,6 +9,7 @@ import { TUNE } from '../sound.js';
 import { GROUND } from './ground.js';
 import { seeded } from './sky.js';
 import { flow, angle } from './rig.js';
+import { SUM, GATE, only } from './summer.js';
 
 export const loadCrowd = () => loadYeti('snowman');
 
@@ -27,7 +28,7 @@ const parts = snow => {
 // aWho: seed, colour, has a scarf, 1 hat or 2 bucket. aDo: how far his head is turned, how far up, how bright his light is, how high he holds it. aSee: 0 when he stands in the way of the camera.
 const POSE = { head: `attribute vec3 aTag; attribute vec4 aWho, aDo; attribute float aSee; mat3 yMat(float a){ float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); } mat3 xMat(float a){ float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }`,
   normal: 'mat3 hd = yMat(aDo.x * aTag.z) * xMat(aDo.y * aTag.z), ar = xMat(aDo.w * aTag.y); objectNormal = hd * ar * objectNormal;',
-  place: `const vec3 NK = vec3(0., ${NECK}, 0.), SH = vec3(0., ${SHOULDER}, 0.); transformed = ar * (transformed - SH) + SH; transformed = hd * (transformed - NK) + NK; if ((aTag.x > 1.5 && aTag.x < 2.5 && aWho.z < .5) || (aTag.x > 2.5 && aTag.x < 3.5 && aWho.w != 1.) || (aTag.x > 3.5 && aWho.w != 2.)) transformed = vec3(0., .6, 0.);` };
+  place: `const vec3 NK = vec3(0., ${NECK}, 0.), SH = vec3(0., ${SHOULDER}, 0.); transformed = ar * (transformed - SH) + SH; transformed = hd * (transformed - NK) + NK; if (aTag.z + aTag.y == 0. && aTag.x > 1.5) transformed = position; if ((aTag.x > 1.5 && aTag.x < 2.5 && aWho.z < .5) || (aTag.x > 2.5 && aTag.x < 3.5 && aWho.w != 1.) || (aTag.x > 3.5 && aWho.w != 2.)) transformed = vec3(0., .6, 0.);` };
 const skin = own => {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
   mat.onBeforeCompile = s => {
@@ -65,7 +66,7 @@ export const makeCrowd = (scene, land, geo, [x, z], sky) => {
     const small = b < -2 && q < 0.26, px = lx + a, pz = lz + b, at = V(px, land.H(px, pz) - 0.06, pz), size = small ? 0.60 + s * 0.1 : 0.86 + s * 0.2, up = sky.clone().sub(at), yaw = Math.atan2(-up.x, -up.z) + (s - 0.5) * 0.5;
     list.push({ at, size, yaw, seed: h, tilt: V((q - 0.5) * 0.10, 0, (k - 0.5) * 0.12), scarf: h < 0.62, top: k < 0.34 ? 1 : k < 0.45 ? 2 : 0, col: Math.floor(((h * 13.7) % 1) * 5), lit: 1e9, from: -1, turn: 0, up: 0, see: 1, upYaw: 0, upPitch: 0, m: new THREE.Matrix4(), cup: V(), lag: rnd() });
   }
-  const n = list.length, own = { uAll: { value: 0 } }, mesh = new THREE.InstancedMesh(parts(geo), skin(own), n); mesh.customDepthMaterial = shadow(); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+  const n = list.length, own = { uAll: { value: 0 } }, mesh = new THREE.InstancedMesh(parts(geo), only(skin(own), 'here'), n); mesh.customDepthMaterial = shadow(); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
   const who = new Float32Array(n * 4), act = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), see = new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1); mesh.geometry.setAttribute('aWho', new THREE.InstancedBufferAttribute(who, 4)); mesh.geometry.setAttribute('aDo', act); mesh.geometry.setAttribute('aSee', see);
   const eye = V(), t0 = V(), t1 = V(), lofiHead = V(), bowl = (f, raise, out) => { const b = V(...BOWL), c = Math.cos(raise), s = Math.sin(raise), y = b.y - SHOULDER, q = b.z; return out.set(0, y * c - q * s + SHOULDER, y * s + q * c).applyMatrix4(f.m); };
   // Which way a head has to turn to look at a point. yaw, pitch: from where the body faces.
@@ -79,9 +80,19 @@ export const makeCrowd = (scene, land, geo, [x, z], sky) => {
     order.forEach((i, j) => { const f = list[i]; f.lit = j < N0.length ? N0[j] : j === n - 1 ? 8.6 : 4.6 + 2.9 * ((j - N0.length + 1) / (n - 1 - N0.length)) ** 0.85; if (!j) return; const had = order.slice(0, j).filter(q => list[q].lit < f.lit - 0.32); f.from = (had.length ? had : [order[0]]).sort((a, b) => list[a].cup.distanceToSquared(f.cup) - list[b].cup.distanceToSquared(f.cup))[0]; }); }
   const DONE = 8.6, TURN = DONE + 1.3, UP = TURN + 2.2;
 
+  // Beyond the door it has been too warm for them. What they wore lies in the grass, each where its owner stood.
+  { const all = mesh.geometry.attributes, wool = only(skin(own), 'beyond'), of = [];
+    for (const [part, up, has] of [[2, NECK, f => f.scarf], [3, 1.83, f => f.top === 1], [4, 2.04, f => f.top === 2]]) {
+      const pos = [], nor = [], tag = []; for (let i = 0; i < all.position.count; i++) if (all.aTag.getX(i) === part) { pos.push(all.position.getX(i), all.position.getY(i) - up, all.position.getZ(i)); nor.push(all.normal.getX(i), all.normal.getY(i), all.normal.getZ(i)); tag.push(part, 0, 0); }
+      const g = new THREE.BufferGeometry(), who1 = list.filter(has), m = who1.length, o = new THREE.InstancedMesh(g, wool, m), n1 = V(), q = new THREE.Quaternion(), lean = new THREE.Quaternion(), a4 = (name, fn, k = 4) => g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(who1.flatMap(fn)), k)); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aTag', new THREE.Float32BufferAttribute(tag, 3));
+      a4('aWho', f => [f.seed, f.col, f.scarf ? 1 : 0, f.top]); a4('aDo', () => [0, 0, 0, 0]); a4('aSee', () => [1.01], 1);
+      who1.forEach((f, i) => { const a = f.seed * 40, r = part === 2 ? 0.1 : 0.45, x1 = f.at.x + Math.sin(a) * r, z1 = f.at.z + Math.cos(a) * r; land.N(x1, z1, 0.4, n1); q.setFromUnitVectors(V(0, 1, 0), n1).multiply(lean.setFromEuler(new THREE.Euler((part === 2 ? 0.16 : 0.25) * Math.sin(a * 3), a, part === 4 ? 1.38 : 0.3 * Math.cos(a * 5), 'YXZ'))); o.setMatrixAt(i, new THREE.Matrix4().compose(V(x1, land.H(x1, z1) + [0.12, 0.05, 0.25][part - 2] * f.size, z1), q, V(f.size, f.size * (part === 2 ? 0.55 : 1), f.size))); });
+      o.receiveShadow = true; o.frustumCulled = false; scene.add(o); of.push(o); }
+    mesh.userData.left = of; }
+
   // The small lights in their hands
-  const lg = new THREE.BufferGeometry(), lp = new THREE.BufferAttribute(new Float32Array(n * 3), 3), lk = new THREE.BufferAttribute(new Float32Array(n), 1), dots = { uH: { value: 720 }, uTime: U.uTime }; lg.setAttribute('position', lp); lg.setAttribute('aK', lk);
-  const lights = new THREE.Points(lg, new THREE.ShaderMaterial({ uniforms: dots, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aK; uniform float uH; varying float vK; void main(){ vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; vK = aK * mix(.35, 1., smoothstep(420., 60., -v.z)); gl_PointSize = max(.95 * uH / -v.z, 2.5) * step(.001, aK); }', fragmentShader: 'varying float vK; void main(){ float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4((vec3(1., .84, .56) * exp(-r * r * 90.) * 6. + vec3(1., .5, .18) * exp(-r * 6.) * .38) * vK * smoothstep(1., .7, r), 1.); }' })); lights.frustumCulled = false; lights.renderOrder = 4; scene.add(lights);
+  const lg = new THREE.BufferGeometry(), lp = new THREE.BufferAttribute(new Float32Array(n * 3), 3), lk = new THREE.BufferAttribute(new Float32Array(n), 1), dots = { uH: { value: 720 }, uTime: U.uTime, ...SUM }; lg.setAttribute('position', lp); lg.setAttribute('aK', lk);
+  const lights = new THREE.Points(lg, new THREE.ShaderMaterial({ uniforms: dots, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float aK; uniform float uH; varying float vK; ${GATE} void main(){ vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; vK = aK * (1. - beyond(position)) * mix(.35, 1., smoothstep(420., 60., -v.z)); gl_PointSize = max(.95 * uH / -v.z, 2.5) * step(.001, vK); }`, fragmentShader: 'varying float vK; void main(){ float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4((vec3(1., .84, .56) * exp(-r * r * 90.) * 6. + vec3(1., .5, .18) * exp(-r * 6.) * .38) * vK * smoothstep(1., .7, r), 1.); }' })); lights.frustumCulled = false; lights.renderOrder = 4; scene.add(lights);
   // What they throw on the snow, painted from above
   const PX = 128, WIDE = 27, paint = new Uint8Array(PX * PX), sum = new Float32Array(PX * PX), tex = new THREE.DataTexture(paint, PX, PX, THREE.RedFormat, THREE.UnsignedByteType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true; GROUND.tCrowd.value = tex; let painted = -1;
   const pools = () => { sum.fill(0); for (const f of list) { if (f.k <= 0.001) continue; const cx = (f.cup.x - lx) / WIDE * PX + PX / 2, cz = (f.cup.z - lz) / WIDE * PX + PX / 2, fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw), R = 11; for (let j = Math.max(0, Math.floor(cz - R)); j < Math.min(PX, cz + R); j++) for (let i = Math.max(0, Math.floor(cx - R)); i < Math.min(PX, cx + R); i++) { const u = (i + 0.5 - cx) * WIDE / PX, w = (j + 0.5 - cz) * WIDE / PX, d2 = u * u + w * w, ahead = (u * fx + w * fz) / Math.sqrt(d2 + 0.02); sum[j * PX + i] += f.k * (0.30 + 0.70 * smooth(-0.75, 0.15, ahead + Math.exp(-d2 * 6))) * Math.max(0, 1 / (0.75 + d2 * 1.5) - 0.12); } } for (let i = 0; i < sum.length; i++) paint[i] = Math.min(255, sum[i] * 78); tex.needsUpdate = true; };

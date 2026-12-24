@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { ridged } from '../shape.js';
 import { U, NOISE } from '../glsl.js';
 import { clamp, lerp, smooth, noise, fbm } from './shape.js';
-import { SKY, LAMPS } from './sky.js';
+import { SKY, LAMPS, daylight } from './sky.js';
+import { SUM, GATE, SUMMER, LEAVE } from './summer.js';
 import { SPOT, ROAM, mounds, hollow } from './plan.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -24,39 +25,44 @@ const raw = (x, z) => {
 const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23, yetis: 11, carousel: 13, water: 15, town: 12.5, phone: 3.4 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) + (k === 'phone' ? creases(x, z) : 0) })); // the telephone stands where two lines of the palm cross
 const height = (x, z) => { let y = raw(x, z); if (Math.hypot(x, z) < 200) y += creases(x, z); for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 2.4) y = lerp(f.y, y, smooth(f.r * 0.8, f.r * 2.4, d)); } return y + mounds(x, z); };
 
-// Snow on whatever faces up, rock where it is steep, warm pools round the lanterns
-export const snowfield = ({ steep = 0.5 } = {}) => {
+// Snow on whatever faces up, rock where it is steep, warm pools round the lanterns. In summer, a meadow. only: see summer.js
+export const snowfield = ({ steep = 0.5, only = '' } = {}) => {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }); mat.userData.under = true;
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uSteep: { value: steep }, uFoot: GROUND.uFoot, uGrass: GROUND.uGrass, uGrow: GROUND.uGrow, uDoor: GROUND.uDoor, tCrowd: GROUND.tCrowd, uCrowd: GROUND.uCrowd, uFall: GROUND.uFall, tN: U.tN, uTime: U.uTime, uGust: U.uGust }, SKY);
+    Object.assign(s.uniforms, { uSteep: { value: steep }, uFoot: GROUND.uFoot, uGrass: GROUND.uGrass, uGrow: GROUND.uGrow, uDoor: GROUND.uDoor, tCrowd: GROUND.tCrowd, uCrowd: GROUND.uCrowd, uFall: GROUND.uFall, tN: U.tN, uTime: U.uTime, uGust: U.uGust }, SKY, SUM);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vWN;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW, vWN; uniform sampler2D tShade, tCrowd; uniform mat4 uShadeM; uniform vec3 uFoot; uniform float uSteep, uTime, uGust, uOut, uSunK, uGrow; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uGrass, uDoor, uCrowd, uFall; float gRock, gSpark, gBlow, gGreen; vec3 gN;\n${NOISE}
+      varying vec3 vW, vWN; uniform sampler2D tShade, tCrowd; uniform mat4 uShadeM; uniform vec3 uFoot; uniform float uSteep, uTime, uGust, uOut, uSunK, uGrow; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uGrass, uDoor, uCrowd, uFall; float gRock, gSpark, gBlow, gGreen, gB, gW; vec3 gN;\n${NOISE}${GATE}${SUMMER}
       float past(vec3 p){ if (uSunK < .001) return 1.; vec2 q = (uShadeM * vec4(p, 1.)).xy; return .2 * (texture2D(tShade, q).r + texture2D(tShade, q + vec2(.0012, .0005)).r + texture2D(tShade, q + vec2(-.0005, .0012)).r + texture2D(tShade, q + vec2(-.0012, -.0005)).r + texture2D(tShade, q + vec2(.0005, -.0012)).r); }`)
+      .replace('#include <clipping_planes_fragment>', `gB = beyond(vW); gW = thawed(vW, gB); ${LEAVE[only] ?? ''}`)
       .replace('#include <normal_fragment_maps>', `
         vec3 wn = normalize(vWN); float dist = length(vW - cameraPosition), n1 = N1(vW * .09), n2 = N1(vec3(vW.x * .47 + vW.z * .17, vW.y * .9, vW.z * .47 - vW.x * .17));
         gRock = 1. - smoothstep(uSteep - .1, uSteep + .1, wn.y + (n1 - .47) * .75 + (n2 - .47) * .3); float near = exp(-dist * .02);
         vec3 g = NG(vW * mix(vec3(1.6, 1.6, .9), vec3(1.1, 2.4, 1.1), gRock)), g2 = NG(vW * .22 + 3.1); wn = normalize(wn - g * near * mix(.10, .42, gRock) - g2 * exp(-dist * .0022) * mix(.10, .5, gRock));
         gSpark = (1. - gRock) * step(.9982, h31(floor(vW * 90.))) * exp(-dist * .16);
         gBlow = smoothstep(.5, .78, N1(vec3(vW.x * .42, vW.y * .2, vW.z * .07 + uTime * .55)) + (N1(vec3(vW.x * .1, 3., vW.z * .03 + uTime * .22)) - .47) * .7) * uGust * (1. - gRock) * exp(-dist * .016);
-        vec2 gp = vW.xz - uGrass.xy; float ga = dot(normalize(gp + 1e-4), vec2(sin(uGrass.z), cos(uGrass.z))), gr = length(gp); gGreen = uGrow > .001 ? smoothstep(1.2, -1.2, gr - uGrass.w * uGrow * (.55 + .45 * smoothstep(-.2, .8, ga)) + (n2 - .47) * 5. + (n1 - .47) * 7.) * step(gr, 60.) : 0.;
+        vec2 gp = vW.xz - uGrass.xy; float ga = dot(normalize(gp + 1e-4), vec2(sin(uGrass.z), cos(uGrass.z))), gr = length(gp); gGreen = uGrow > .001 ? smoothstep(1.2, -1.2, gr - uGrass.w * uGrow * (.55 + .45 * smoothstep(-.2, .8, ga)) + (n2 - .47) * 5. + (n1 - .47) * 7.) * step(gr, 60.) : 0.; if (gW > .001) gGreen = mix(gGreen, 1., gW);
         gN = wn; normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`)
       .replace('#include <lights_physical_fragment>', `
         diffuseColor.rgb = mix(vec3(.80,.86,.95), mix(vec3(.055,.068,.095), vec3(.14,.16,.2), n2), gRock);
-        if (gGreen > .001) { vec3 low = mix(vec3(.055,.13,.025), vec3(.17,.30,.06), n2) * (.7 + .6 * N1(vW * 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, low, gGreen); gSpark *= 1. - gGreen; gBlow *= 1. - gGreen; }
+        if (gW > .5) { // hills with woods on them, and snow left on the highest
+          float fl, high = vW.y + (n1 - .47) * 34. + (n2 - .47) * 8., wood = smoothstep(.47, .55, N1(vec3(vW.xz * .0145, 4.)) * .62 + N1(vec3(vW.xz * .05, 6.)) * .38 + .10 * smoothstep(8., 30., vW.y)) * smoothstep(3., 13., vW.y) * smoothstep(74., 48., high); vec3 low = meadow(vW, dist, fl), trees = mix(vec3(.018,.055,.022), vec3(.075,.150,.040), N1(vW * .55) * .8 + n2 * .4 - .1);
+          low = mix(mix(low, vec3(.20,.27,.10), smoothstep(12., 60., high) * .6), trees, wood); float bare = smoothstep(.62, .50, wn.y + (n2 - .47) * .3 + (n1 - .47) * .2); low = mix(low, mix(vec3(.17,.17,.16), vec3(.36,.34,.30), n2), bare * (1. - .5 * wood)); low = mix(low, vec3(.80,.86,.95), smoothstep(66., 82., high) * smoothstep(.42, .62, wn.y));
+          diffuseColor.rgb = mix(vec3(.80,.86,.95), low, gGreen); gSpark *= 1. - gGreen; gBlow *= 1. - gW; gRock = max(bare, .4); }
+        else if (gGreen > .001) { vec3 low = mix(vec3(.055,.13,.025), vec3(.17,.30,.06), n2) * (.7 + .6 * N1(vW * 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, low, gGreen); gSpark *= 1. - gGreen; gBlow *= 1. - gGreen; }
         roughnessFactor = mix(.82, .95, gRock);\n#include <lights_physical_fragment>`)
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= past(vW);').replace('( NUM_POINT_LIGHTS > 0 )', '0'))
+      .replace('#include <lights_fragment_begin>', daylight('past(vW)').replace('( NUM_POINT_LIGHTS > 0 )', '0'))
       .replace('#include <opaque_fragment>', `
         vec3 pool = vec3(0.); for (int i = 0; i < ${LAMPS}; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vW; float r2 = dot(q, q); pool += vec3(1., .45, .15) * uLamp[i].w * (.16 + .84 * max(dot(gN, q / sqrt(r2)), 0.)) / (.9 + r2 * .062) * smoothstep(2600., 200., r2); }
         if (uBeamAt.w > .001) { vec3 e = vW - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), w = .7 + max(a, 0.) * uBeamTo.w * 1.5; pool += vec3(1., .74, .40) * uBeamAt.w * step(0., a) * exp(-r * r / (w * w)) * (.25 + .75 * max(dot(gN, -uBeamTo.xyz), 0.)) * 2.4; }
         if (uDoor.w > .001) { vec2 e = vW.xz - uDoor.xy; float c = cos(uDoor.z), s = sin(uDoor.z), u = e.x * c - e.y * s, v = e.x * s + e.y * c; pool += vec3(1.25,1.06,.70) * uDoor.w * 1.7 * smoothstep(-.1, .4, v) * smoothstep(1.35 + v * 1.2, .55 + v * .5, abs(u)) / (1. + v * v * .012) * (.35 + .65 * max(dot(gN, normalize(vec3(-s, .4, -c))), 0.)); }
         if (uCrowd.w > .001) { vec2 q = (vW.xz - uCrowd.xy) * uCrowd.z + .5; if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) pool += vec3(1., .45, .15) * texture2D(tCrowd, q).r * uCrowd.w * (.35 + .65 * max(gN.y, 0.)); }
         if (uFall.w > .001) { vec3 q = uFall.xyz - vW; float r2 = dot(q, q); if (r2 < 4900.) pool += vec3(.14,.95,.58) * uFall.w * (.2 + .8 * max(dot(gN, q / sqrt(r2)), 0.)) / (1. + r2 * .016) * smoothstep(4900., 900., r2); }
-        outgoingLight += diffuseColor.rgb * pool * .9 + gSpark * (reflectedLight.directDiffuse * 5. + pool * 2.) + gBlow * (vec3(.10,.145,.23) * (1. - uOut * .5) + reflectedLight.directDiffuse * .5) * .55;
+        pool *= 1. - .8 * gB; outgoingLight += diffuseColor.rgb * pool * .9 + gSpark * (reflectedLight.directDiffuse * 5. + pool * 2.) + gBlow * (vec3(.10,.145,.23) * (1. - uOut * .5) + reflectedLight.directDiffuse * .5) * .55;
         vec2 ft = vW.xz - uFoot.xz; outgoingLight *= 1. - .55 * exp(-dot(ft, ft) * 5.);
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'snowfield'; return mat;
+  mat.customProgramCacheKey = () => 'snowfield' + only; return mat;
 };
 // Shared by every patch of snow: where he stands, and the summer that comes out of the door (x, z, which way, how far), the lights among the snow yetis (x, z, one over how wide, how bright), the green light of the waterfall (where, how bright)
 export const GROUND = { uFoot: { value: V(0, -99, 0) }, uGrass: { value: new THREE.Vector4(0, 0, 0, 22) }, uGrow: { value: 0 }, uDoor: { value: new THREE.Vector4(0, 0, 0, 0) }, tCrowd: { value: null }, uCrowd: { value: new THREE.Vector4(0, 0, 1, 0) }, uFall: { value: new THREE.Vector4(0, 0, 0, 0) } };
@@ -76,7 +82,7 @@ export const makeGround = scene => {
   const E = 156, n = E * 2 + 1, h = new Float32Array(n * n); for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) h[i + n * k] = height(i - E, k - E);
   const cell = (i, k) => i < 0 || k < 0 || i > n - 1 || k > n - 1 ? height(i - E, k - E) : h[i + n * k]; // past the edge too, or the light shows a square from high up
   const H = (x, z) => { const a = x + E, b = z + E; if (a < 0 || b < 0 || a > n - 1 || b > n - 1) return height(x, z); const i = Math.floor(a), k = Math.floor(b), u = a - i, v = b - k; return (cell(i, k) * (1 - u) + cell(i + 1, k) * u) * (1 - v) + (cell(i, k + 1) * (1 - u) + cell(i + 1, k + 1) * u) * v; };
-  const land = { H, N: (x, z, e = 0.35, out = V()) => out.set(land.H(x - e, z) - land.H(x + e, z), 2 * e, land.H(x, z - e) - land.H(x, z + e)).normalize(), meshes: [] }, mat = snowfield();
+  const land = { H, N: (x, z, e = 0.35, out = V()) => out.set(land.H(x - e, z) - land.H(x + e, z), 2 * e, land.H(x, z - e) - land.H(x, z + e)).normalize(), meshes: [], summerH: (x, z) => land.H(x, z) - hollow(x, z) }, mat = snowfield();
   const add = g => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); land.meshes.push(m); return m; }, C = 52;
   for (let kz = 0; kz < n - 1; kz += C) for (let kx = 0; kx < n - 1; kx += C) {
     const pos = [], nor = [], idx = []; for (let k = 0; k <= C; k++) for (let i = 0; i <= C; i++) { const a = kx + i, b = kz + k, o = k * (C + 1) + i, v = V(cell(a - 1, b) - cell(a + 1, b), 2, cell(a, b - 1) - cell(a, b + 1)).normalize(); pos.push(a - E, cell(a, b), b - E); nor.push(v.x, v.y, v.z); if (i < C && k < C) idx.push(o, o + C + 1, o + 1, o + 1, o + C + 1, o + C + 2); }
