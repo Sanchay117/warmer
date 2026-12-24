@@ -31,9 +31,9 @@ export const makeValleys = ({ url = '/api/valley', ask = (...a) => fetch(...a), 
       if (v.state) return; v.state = 'busy'; const play = { ticket: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))), lanterns: lit, x: Math.round(x), z: Math.round(z) }; store.set({ ...store.get(), waiting: play });
       try { const a = await keep(play); v.me = a.me; v.below = a.below; v.state = 'kept'; } catch (e) { v.state = e.status === 501 ? 'off' : e.final ? 'refused' : 'later'; } v.heard?.();
     },
-    // The way down, from the one in your hands to the very first
+    // The way down, from the one in your hands to the very first. When there are a great many, he falls past most of them: after the first sixteen or so come the last twelve.
     list: [], get bottom() { return !v.list.length || v.list.at(-1).number <= 1; },
-    async more() { if (v.asking) return; if (!v.list.length && v.below) v.list.push(v.below); if (v.bottom) return; v.asking = true; try { v.list.push(...(await call(`?from=${v.list.at(-1).number - 1}`)).valleys.filter(Boolean)); } catch { /* then it ends sooner */ } v.asking = false; },
+    async more() { if (v.asking) return; if (!v.list.length && v.below) v.list.push(v.below); if (v.bottom) return; v.asking = true; const at = v.list.at(-1).number - 1; try { v.list.push(...(await call(`?from=${v.list.length > 12 && at > 12 ? 12 : at}`)).valleys.filter(Boolean)); } catch { /* then it ends sooner */ } v.asking = false; },
 
     // ---------- words ----------
     // Before the hands open, for somebody who has been here before

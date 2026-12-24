@@ -60,6 +60,11 @@ test('the way down starts with the one you hold and ends with the first', async 
   assert.equal(w.v.about(of(3)), 'Five lanterns, 2 hours ago'); assert.equal(w.v.about(of(3, { lanterns: [0, 1, 2, 3, 4, 5, 6, 7] })), 'All eight lanterns, 2 hours ago');
 });
 
+test('when there are a great many, he falls past most of them, and still ends at the first', async () => {
+  const w = world((m, q) => q.startsWith('?from') ? [200, { ...base, valleys: Array.from({ length: Math.min(16, +q.slice(6)) }, (_, k) => of(+q.slice(6) - k)) }] : [200, { ...base, total: 900, newest: of(900), me: null }]);
+  await w.v.start(); while (!w.v.list.length || !w.v.bottom) await w.v.more(); assert.deepEqual(w.v.list.map(b => b.number), [...Array.from({ length: 17 }, (_, k) => 900 - k), ...Array.from({ length: 12 }, (_, k) => 12 - k)]);
+});
+
 test('how long ago', () => {
   assert.deepEqual([-5, 2e4, 4e4, 9e4, 59 * 6e4, 59.6 * 6e4, 1.4 * H, 23 * H, 25 * H, 80 * H].map(ago), ['a moment ago', 'a moment ago', 'a minute ago', '2 minutes ago', '59 minutes ago', 'an hour ago', 'an hour ago', '23 hours ago', 'a day ago', '3 days ago']); assert.equal(lanterns(1), 'one lantern');
 });

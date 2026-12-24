@@ -6,7 +6,7 @@ export const makeDev = W => {
     run(seconds, input = still, dt = 1 / 30) { for (let t = 0; t < seconds; t += dt) W.step(dt, { ...still, ...(typeof input === 'function' ? input() : input) }); return D; },
     // Somebody who plays it: walks to the nearest dark lantern, lights it, looks closer when he can, and keeps it warm
     bot() {
-      if (G.state === 'shut') return { hold: true }; if (G.state === 'mirror') return G.t > 10.5 ? { hold: true } : { x: Math.sin(G.t * 1.2), y: 0.2 }; if (G.state !== 'play' || G.glide || (G.omen?.n === 2 && G.omen.a)) return {}; // a: the camera is on the moon
+      if (G.state === 'shut') return { hold: true }; if (G.state === 'mirror') return G.t > 8 ? { hold: true } : G.t > 6 ? { x: Math.sin(G.t * 1.2), y: 0.2 } : {}; if (G.state !== 'play' || G.glide || (G.omen?.n === 2 && G.omen.a)) return {}; // a: the camera is on the moon
       if (G.n >= (D.goal ?? 4)) return { hold: true }; const w = W.wonders.filter(q => !q.lit).sort((a, b) => near(a.at, W.lofi.pos) - near(b.at, W.lofi.pos))[0]; if (!w) return { hold: true }; if (near(w.at, W.lofi.pos) < 2.6) return { hold: true };
       const c = W.rig.yaw, dx = w.at.x - W.lofi.pos.x, dz = w.at.z - W.lofi.pos.z, l = Math.hypot(dx, dz); return { x: (dx * Math.cos(c) - dz * Math.sin(c)) / l, y: (-dx * Math.sin(c) - dz * Math.cos(c)) / l };
     },

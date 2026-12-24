@@ -95,13 +95,13 @@ export const makeFace = own => {
     inside.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); inside.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); inside.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => i % 3 === 2 ? -1 : 0), 3)); inside.geometry.setIndex(idx); }
   const shapeLips = (open, smile) => {
     const W = 0.172 - 0.018 * open, line = (u, up) => { const x = u * W, bow = 0.006 * Math.cos(u * 7.5) * (1 - u * u), y = (up ? -0.086 + 0.016 * open * (1 - u * u) + bow : -0.139 - 0.082 * open * (1 - Math.abs(u) ** 2.6) - bow * 0.4) + smile * (u * u - 0.25) * (up ? 1 : 1.12); return V(x, y, muzzle(x, y) - 0.007); };
-    const mid = []; for (const [m, up] of [[upper, true], [lower, false]]) {
-      const p = m.geometry.attributes.position, nn = m.geometry.attributes.normal, c = Array.from({ length: NU + 1 }, (_, i) => line(i / NU * 2 - 1, up)); mid.push(c);
+    for (const [m, up] of [[upper, true], [lower, false]]) {
+      const p = m.geometry.attributes.position, nn = m.geometry.attributes.normal, c = Array.from({ length: NU + 1 }, (_, i) => line(i / NU * 2 - 1, up));
       for (let i = 0; i <= NU; i++) { const u = i / NU * 2 - 1, a = c[Math.max(0, i - 1)], b = c[Math.min(NU, i + 1)], t = b.clone().sub(a).normalize(), out = V(c[i].x * 1.6, 0, c[i].z + 0.12).normalize(), v = t.clone().cross(out).normalize(); out.copy(v).cross(t).normalize(); const end = Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 7)), ry = (up ? 0.0285 : 0.0305) * (0.62 + 0.38 * (1 - u * u)) * end, rz = 0.034 * (0.6 + 0.4 * (1 - u * u)) * end;
         for (let k = 0; k <= NV; k++) { const f = k / NV * TAU, q = c[i].clone().addScaledVector(v, Math.sin(f) * ry).addScaledVector(out, Math.cos(f) * rz), n = v.clone().multiplyScalar(Math.sin(f) / Math.max(ry, 1e-4)).addScaledVector(out, Math.cos(f) / Math.max(rz, 1e-4)).normalize(); q.toArray(p.array, (i * (NV + 1) + k) * 3); n.toArray(nn.array, (i * (NV + 1) + k) * 3); } }
       p.needsUpdate = nn.needsUpdate = true;
     }
-    const p = inside.geometry.attributes.position; const reach = lerp(0.55, 0.95, smooth(0, 0.35, open)); for (let i = 0; i <= NU; i++) for (let k = 0; k <= NM; k++) { const x = lerp(mid[0][i].x, mid[1][i].x, k / NM) * reach, y = lerp(mid[0][i].y, mid[1][i].y, k / NM); p.setXYZ(i * (NM + 1) + k, x, y, muzzle(x, y) - lerp(0.004, 0.014, smooth(0, 0.2, open))); } p.needsUpdate = true; // closed, only the line where the lips meet is dark
+    const p = inside.geometry.attributes.position; const reach = lerp(0.6, 0.95, smooth(0, 0.35, open)); for (let i = 0; i <= NU; i++) { const u = (i / NU * 2 - 1) * reach, a = line(u, true), b = line(u, false); for (let k = 0; k <= NM; k++) { const x = lerp(a.x, b.x, k / NM), y = lerp(a.y, b.y, k / NM); p.setXYZ(i * (NM + 1) + k, x, y, muzzle(x, y) - lerp(0.004, 0.014, smooth(0, 0.2, open))); } } p.needsUpdate = true; // closed, only the line where the lips meet is dark
   };
   const now = { open: -1, smile: 9 }, f = {
     group: g, look: V(0, 0, -1), kind: 0.1, lid: 1, open: 0, smile: 0.012, blink: 0, next: 2, shared, eyes,
@@ -141,12 +141,12 @@ export const CUP = V(0, 1.16, -0.47), LOOK = V(0, 1.58, -0.6); // carried, and h
 export const makeLofi = (geo, land, opts) => {
   const bones = BONES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), mats = bones.map(b => b.matrixWorld), skeleton = new THREE.Skeleton(bones, BONES.map(M4)), me = makeBody(geo, skeleton, opts), { group } = me;
   const palm = [0, 1].map(() => ({ up: V(), to: V() })), y = {
-    ...me, me, skeleton, pos: V(), vel: V(), yaw: 0, carry: 0, shut: 0, lift: 0, bow: 0, lookYaw: 0, lookPitch: 0, cup: V(), cycle: 0, going: false, slope: 0, drop: 0, bank: 0, t: Math.random() * 9, feet: [0, 1].map(() => ({ p: V(), from: V(), yaw: 0, yaw0: 0, up: 0, pitch: 0, air: false, since: 0 })), onStep: null, floor: 0,
+    ...me, me, skeleton, pos: V(), vel: V(), yaw: 0, carry: 0, shut: 0, lift: 0, bow: 0, roll: 0, lookYaw: 0, lookPitch: 0, cup: V(), cycle: 0, going: false, slope: 0, drop: 0, bank: 0, t: Math.random() * 9, feet: [0, 1].map(() => ({ p: V(), from: V(), yaw: 0, yaw0: 0, up: 0, pitch: 0, air: false, since: 0 })), onStep: null, floor: 0,
     put(x, z, yaw = 0) { y.pos.set(x, land.H(x, z), z); y.yaw = yaw; y.floor = y.pos.y; y.vel.set(0, 0, 0); y.going = false; y.drop = 0; y.feet.forEach((f, i) => { y.stand(i, f.p); f.yaw = yaw; f.up = f.pitch = 0; f.air = false; }); },
     stand(i, out) { const s = i ? -1 : 1, x = y.pos.x + Math.cos(y.yaw) * 0.17 * s, z = y.pos.z - Math.sin(y.yaw) * 0.17 * s; return out.set(x, land.H(x, z), z); },
-    // want: speed and direction in the world. shut: hands closed over the light. lift: held up to look at. bow: head bent over it.
-    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, lean = 0, face = null } = {}) {
-      y.t += dt; const slow = (a, b, k) => lerp(a, b, 1 - Math.exp(-dt * k)); y.carry = clamp(y.carry + (carry ? dt / 0.5 : -dt / 0.5), 0, 1); y.shut = slow(y.shut, shut, 5); y.lift = slow(y.lift, lift, 3.2); y.bow = slow(y.bow, bow, 3.2);
+    // want: speed and direction in the world. shut: hands closed over the light. lift: held up to look at. bow: head bent over it. roll: head tilted to one side.
+    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null } = {}) {
+      y.t += dt; const slow = (a, b, k) => lerp(a, b, 1 - Math.exp(-dt * k)); y.carry = clamp(y.carry + (carry ? dt / 0.5 : -dt / 0.5), 0, 1); y.shut = slow(y.shut, shut, 5); y.lift = slow(y.lift, lift, 3.2); y.bow = slow(y.bow, bow, 3.2); y.roll = slow(y.roll, roll, 7);
       y.vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() > y.vel.lengthSq() ? 5 : 9))); if (y.vel.lengthSq() < 1e-4) y.vel.set(0, 0, 0);
       const speed = Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)); y.yaw += off * (1 - Math.exp(-dt * 8));
       // Each foot lands and stays put while he passes over it, then swings on to its next spot
@@ -175,8 +175,8 @@ export const makeLofi = (geo, land, opts) => {
       });
       y.drop = lerp(y.drop, clamp(over, 0, 0.3), 1 - Math.exp(-dt * (over > y.drop ? 35 : 9))); hipY -= y.drop; const sag = 0.92 - hipY;
       const p = {
-        hips: V(sway * 0.03, hipY, 0.02 + lean * 0.25), hipsQ: turn(tilt * 0.35, reach * 0.14, sway * 0.05), chestQ: turn(tilt + breath * 0.008 - 0.1 * y.bow, -reach * 0.18, -sway * 0.05 + y.bank),
-        headQ: turn(clamp(tilt * 0.35 + y.lookPitch - 0.5 * y.bow, -1, 0.9), y.lookYaw - reach * 0.05, sway * 0.02 + y.bank * 0.4), foot, toe, knee: [V(0.12, 0.1, -1), V(-0.12, 0.1, -1)], elbow: [V(0.5, -0.2, 1), V(-0.5, -0.2, 1)],
+        hips: V(sway * 0.03, hipY, 0.02 + lean * 0.25), hipsQ: turn(tilt * 0.35, reach * 0.14, sway * 0.05), chestQ: turn(tilt + breath * 0.008 - 0.1 * y.bow, -reach * 0.18, -sway * 0.05 + y.bank + y.roll * 0.18),
+        headQ: turn(clamp(tilt * 0.35 + y.lookPitch - 0.5 * y.bow, -1, 0.9), y.lookYaw - reach * 0.05, sway * 0.02 + y.bank * 0.4 + y.roll), foot, toe, knee: [V(0.12, 0.1, -1), V(-0.12, 0.1, -1)], elbow: [V(0.5, -0.2, 1), V(-0.5, -0.2, 1)],
         hand: [1, -1].map(side => { const arm = -side * reach; return V(side * (0.5 - go * 0.04), 0.9 - sag + Math.abs(arm) * 0.08 + run * 0.07, tilt * 0.5 - arm * 0.32 - 0.03 - run * 0.05); }),
       };
       // The light he carries sits in both hands, and his arms follow it. Walking barely moves it, the way you carry a full cup.
