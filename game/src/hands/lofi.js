@@ -16,14 +16,15 @@ export const furry = (shell, own) => {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uShell: { value: shell }, ...own }, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind, fluff; varying float vK; varying vec3 vP, vB, vWn, vWp; uniform float uShell, uLong; uniform vec3 uBlow;')
-      .replace('#include <begin_vertex>', `vec3 transformed = position; vK = kind; vP = position; vB = normal; float len = uLong * step(kind, .5) * fluff; transformed += normalize(normal + (vec3(0., -.5, 0.) + uBlow) * uShell) * len * uShell;`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind, fluff; varying vec3 vKs, vP, vB, vWn, vWp; uniform float uShell, uLong; uniform vec3 uBlow;')
+      .replace('#include <begin_vertex>', `vec3 transformed = position; vKs = vec3(step(.5, kind) * step(kind, 1.5), step(1.5, kind) * step(kind, 4.5), step(4.5, kind)); vP = position; vB = normal; float len = uLong * step(kind, .5) * fluff; transformed += normalize(normal + (vec3(0., -.5, 0.) + uBlow) * uShell) * len * uShell;`)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWn = normalize(mat3(modelMatrix) * objectNormal); vWp = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vK; varying vec3 vP, vB, vWn; varying vec3 vWp; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKs, vP, vB, vWn, vWp; float vK = 0.; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}`)
       .replace('#include <color_fragment>', `
-        if (uCut.w > 0. && distance(vWp, uCut.xyz) < uCut.w) discard; float vHair = 0., isFur = 1. - smoothstep(.2, .6, vK), clump = vn(vP * vec3(17., 6., 17.) + 3.);
+        if (uCut.w > 0. && distance(vWp, uCut.xyz) < uCut.w) discard; float bare = vKs.x + vKs.y + vKs.z; vK = 1. - bare > max(vKs.x, max(vKs.y, vKs.z)) ? 0. : vKs.x > max(vKs.y, vKs.z) ? 1. : vKs.y > vKs.z ? 2. : 5.;
+        float vHair = 0., isFur = 1. - smoothstep(.2, .6, bare), clump = vn(vP * vec3(17., 6., 17.) + 3.);
         if (uShell > 0.) { if (isFur < .5) discard; vec3 q = vP * uFine;
-          float hair = (N1(vec3(q.x * 215., q.y * 38., q.z * 215.)) - .47) * 1.35 + (N1(vec3(q.x * 62., q.y * 14., q.z * 62.) + 4.) - .47) * .95 + (clump - .5) * .30; vHair = hair; float slant = smoothstep(.5, 1., 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)))), grit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; if (hair + .5 + grit * .22 * slant < uShell * (.84 + .55 * slant) + .08) discard; } // thinner at the outline, or the layers show as steps
+          float hair = (N1(vec3(q.x * 215., q.y * 38., q.z * 215.)) - .47) * 1.35 + (N1(vec3(q.x * 62., q.y * 14., q.z * 62.) + 4.) - .47) * .95 + (clump - .5) * .30; vHair = hair; float slant = smoothstep(.5, 1., 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)))), grit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uShell * 145.3, vec2(.06711056, .00583715)))) - .5; if (hair + .5 + grit * .22 * slant < uShell * (.84 + .55 * slant) + .08) discard; } // thinner at the outline, or the layers show as steps
         vec3 col = mix(vec3(.55,.61,.75), vec3(.97,.975,1.), .06 + .94 * pow(uShell, .8)) * (.90 + .12 * clump + .20 * vHair);
         float mottled = vn(vP * 30.) * .6 + vn(vP * 90.) * .4;
         if (vK > .5) { col = vec3(.125,.265,.60) * (.80 + .40 * mottled); if (uBig > 1.) col = mix(col, vec3(.72,.83,.97), smoothstep(.52, .70, N1(vP * 15. + 2.) * .55 + N1(vP * 60.) * .30 + .17 * normalize(vWn).y) * .7); }
@@ -58,7 +59,7 @@ export const makeFace = own => {
   const eyeMat = new THREE.MeshStandardMaterial({ roughness: 0.22 }); eyeMat.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, { tN: U.tN }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = normalize(position); vWn = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vWn; uniform vec3 uLook, uFill; uniform float uPupil, uShine, uAlbedo, uBowl; uniform vec4 uGlint[12], uWarm;\n${NOISE}`)
-      .replace('#include <color_fragment>', `vec3 lk = normalize(uLook), rt = normalize(cross(lk, vec3(0., 1., 0.))), uq = cross(rt, lk); float a = acos(clamp(dot(vP, lk), -1., 1.)), pup = smoothstep(uPupil + .02, uPupil - .02, a); vec2 at = vec2(dot(vP, rt), dot(vP, uq));
+      .replace('#include <color_fragment>', `vec3 vp = normalize(vP), lk = normalize(uLook), rt = normalize(cross(lk, vec3(0., 1., 0.))), uq = cross(rt, lk); float a = acos(clamp(dot(vp, lk), -1., 1.)), soft = clamp(fwidth(a), .004, .04), pup = smoothstep(uPupil + soft, uPupil - soft, a); vec2 at = vec2(dot(vp, rt), dot(vp, uq));
         diffuseColor.rgb = mix(vec3(.88,.90,.95) * mix(.62, 1., smoothstep(.62, .1, vP.y)), vec3(.004,.006,.014), pup) * uAlbedo;`)
       .replace('#include <opaque_fragment>', `vec3 wn = normalize(vWn); outgoingLight += diffuseColor.rgb * uFill * (.6 + .4 * wn.y) + diffuseColor.rgb * vec3(1., .5, .2) * uWarm.w * (.22 + .78 * max(dot(wn, uWarm.xyz), 0.));
         outgoingLight += uShine * vec3(1., .98, .95) * (smoothstep(.115, .085, length(at - vec2(.20, .22))) + .55 * smoothstep(.05, .035, length(at - vec2(-.20, -.21))));

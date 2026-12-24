@@ -78,12 +78,12 @@ const enter = {
   wake() { // from his hands to his face, then round behind him to what he sees
     const f = [closeUp().p, beside(0.5, 1.5, 1.9), beside(2.6, 1.9, 1.9), beside(4.4, 2.7, -1.8), beside(2.6, 3.2, -6.4), beside(0.9, 2.4, -7.0)], l = [closeUp().l, beside(0, 1.62, 0.1), beside(0, 1.75, 0), beside(-0.6, 2.4, 6), beside(-1.5, 6, 22), beside(-1.5, 7.5, 26)];
     const run = curve(f, l, 10.5, 38, 62, (a, b, t) => { const u = clamp(t / 10.5, 0, 1); return u < 0.28 ? 0.2 * smooth(0, 1, u / 0.28) : 0.2 + 0.8 * smooth(0, 1, (u - 0.28) / 0.72); }); rig.show(run, 0.6); sound.breathe(0.4, 2.4); },
-  play() { G.free = true; rig.behind(rig.yaw); rig.follow(2.4); },
+  play() { G.free = true; rig.rest = 0.02; rig.swing = 1; rig.fov = 62; rig.behind(rig.yaw); rig.follow(2.4); },
   look() { // he lifts it up and looks into it, and the camera comes round in front of him
     G.free = false; hint('', false); const az = opening.aim(), a0 = Math.atan2(cam.position.x - lofi.pos.x, cam.position.z - lofi.pos.z), r0 = Math.hypot(cam.position.x - lofi.pos.x, cam.position.z - lofi.pos.z), h0 = cam.position.y - lofi.pos.y, front = az + Math.PI, turnBy = angle(front - a0), side = Math.abs(turnBy) < 0.2 ? turnBy : turnBy;
     const to = openSpot(az); G.dive = { az, side, to }; rig.show(t => { const e = smooth(0, 3.3, t); if (t > 3.3) { const s = dive.pose(t - 3.3, az, to); G.dive.d = s.d; if (s.d > 262 && !G.dive.in) return dive.small(s); if (!G.dive.in) { G.dive.in = true; lofi.put(to.x, to.z, az); } return s; } const s = dive.small(dive.pose(0, az, to)), a = a0 + side * e, r = lerp(r0, Math.hypot(s.p.x - lofi.pos.x, s.p.z - lofi.pos.z), e), p = V(lofi.pos.x + Math.sin(a) * r, lofi.pos.y + lerp(h0, s.p.y - lofi.pos.y, e), lofi.pos.z + Math.cos(a) * r); return { p, q: lookAt(p, V(lofi.pos.x, lofi.pos.y + 1.55, lofi.pos.z).lerp(lofi.cup, smooth(0.2, 0.9, e))), fov: lerp(62, 52, e) }; }, 0.8); sound.breathe(0.3, 2, false); },
   sky() { G.free = false; opening.run++; opening.aim(); rig.show(path(opening.view(opening.SHOTS)), 1); },
-  mirror() { G.free = true; rig.behind(opening.az); rig.pitch = -0.26; rig.follow(2.6); G.shut = 0; },
+  mirror() { G.free = true; rig.rest = -0.47; rig.swing = 0.2; rig.fov = 66; rig.behind(opening.az); rig.follow(2.6); G.shut = 0; }, // it keeps the whole of the other one's face in the picture
   dark() { G.after = true; G.free = false; sky.refreeze(); giant.root.visible = false; G.stars = 0; },
   out() { G.free = false; const a = closeUp(), b = opening.view([[0, [0.8, 1.6, 5.4], [0, 2, -4], 62]])[0], gap = sky.line(2.5, 0.66); rig.show(t => {
     if (t < UPTO) { const e = Math.pow(clamp(t / UPTO, 0, 1), 2.7), p = b[1].clone().lerp(gap, e * 0.992); return { p, q: lookAt(b[1], b[2]).slerp(lookAt(b[1], gap), smooth(0, 0.35, e)), fov: 62 }; } // up into the crease between the two hands, and out between his own
@@ -108,7 +108,7 @@ const beats = {
   look(dt) { const inside = !!G.dive.in; G.dim = inside ? 1 : lerp(1, 0.09, smooth(1.2, 4.6, G.t)); G.expo = inside ? 1 : lerp(1, 0.5, smooth(1.4, 4.4, G.t)); pose.want.set(0, 0, 0); pose.face = G.dive.az; pose.lift = 1; pose.bow = 0.6; pose.shut = 0; G.gaze = lofi.cup; if (G.t > 3.3 + dive.long) { dive.stop(); go('sky'); } },
   sky(dt) { const t = G.t; pose.want.set(0, 0, 0); pose.face = opening.az; pose.lift = lerp(1, 0, smooth(2.4, 4.4, t)); pose.bow = lerp(0.6, 0, smooth(2.4, 3.6, t)); G.gaze = t < 2.4 ? lofi.cup : null; G.lookUp = lerp(0, 0.62, smooth(2.4, 4, t)) - 0.2 * smooth(18, 25, t); opening.play(t, dt); lofi.face.lid = lerp(1, 1.5, smooth(9, 12, t)); lofi.face.open = 0.5 * smooth(11, 12, t) * (1 - smooth(27, 29, t)); lofi.face.smile = 0.012 + 0.03 * smooth(27, 30, t); if (t > 31.5) go('mirror'); },
   mirror(dt, i) { // whatever he does, the other one does
-    const t = G.t, cold = smooth(9, 12, t); G.calm = 1 - cold; if (i.hold && t > 2) { G.shut = Math.min(1, G.shut + dt / 6.2); pose.want.set(0, 0, 0); pose.face = opening.az; } else G.shut = Math.max(0, G.shut - dt / 5); const p = G.shut; pose.shut = smooth(0, 0.5, p); pose.lift = 0.5 * smooth(0, 0.3, p); pose.bow = 0.35 * smooth(0, 0.3, p); G.gutter = cold * (1 - p); G.lookUp = 0.40 * (1 - smooth(0.7, 1, p)); if (p > 0.02 && !G.held) { G.held = true; opening.view([[0, [1.9, 1.2, 5.4], [1.1, 3.6, 0], 64]]); rig.show(path(opening.view([[0, [1.7, 1.2, 5.4], [1.0, 3.6, 0], 64], [3.4, [0.9, 1.0, 5.0], [0.3, 4.2, -0.2], 66], [8, [0.9, 1.0, 5.0], [0.3, 4.2, -0.2], 66]])), 1.6); } else if (p <= 0.02 && G.held) { G.held = false; rig.behind(opening.az); rig.pitch = -0.26; rig.follow(1.8); }
+    const t = G.t, cold = smooth(9, 12, t); G.calm = 1 - cold; if (i.hold && t > 2) { G.shut = Math.min(1, G.shut + dt / 6.2); pose.want.set(0, 0, 0); pose.face = opening.az; } else G.shut = Math.max(0, G.shut - dt / 5); const p = G.shut; pose.shut = smooth(0, 0.5, p); pose.lift = 0.5 * smooth(0, 0.3, p); pose.bow = 0.35 * smooth(0, 0.3, p); G.gutter = cold * (1 - p); G.lookUp = 0.40 * (1 - smooth(0.7, 1, p)); if (p > 0.02 && !G.held) { G.held = true; opening.view([[0, [1.9, 1.2, 5.4], [1.1, 3.6, 0], 64]]); rig.show(path(opening.view([[0, [1.7, 1.2, 5.4], [1.0, 3.6, 0], 64], [3.4, [0.9, 1.0, 5.0], [0.3, 4.2, -0.2], 66], [8, [0.9, 1.0, 5.0], [0.3, 4.2, -0.2], 66]])), 1.6); } else if (p <= 0.02 && G.held) { G.held = false; rig.behind(opening.az); rig.follow(1.8); }
     hint(HOLD('keep it warm'), t > 10 && p < 0.06); past.push({ at: G.time, speed: lofi.vel.length(), turn: angle(lofi.yaw - opening.az), pitch: rig.pitch }); while (past.length > 1 && G.time - past[1].at > 0.35) past.shift(); const q = past[0], big = { want: q.speed > 0.2 ? V(-Math.sin(giant.g.yaw), 0, -Math.cos(giant.g.yaw)).multiplyScalar(q.speed) : V(), face: clamp(q.turn * 0.42, -0.6, 0.6) }; opening.close(smooth(0, 1, p), dt, big);
     lofi.face.lid = 1.15; lofi.face.open = 0; lofi.face.smile = 0.035; if (p >= 1) go('dark'); },
   dark(dt) { const t = G.t; pose.want.set(0, 0, 0); pose.shut = 1; pose.lift = 0.25; pose.bow = 0.3; G.gutter = 0; G.stars = smooth(0.5, 4, t); G.lookUp = 0.45 * smooth(1, 2.4, t); SKY.uLid.value = 1 - smooth(2.6, 4.4, t); S.seam = lerp(0.34, 0.20, smooth(0, 5, t)); if (t > 6) go('out'); },
@@ -142,7 +142,7 @@ const step = (dt, i = input.read()) => {
   if (G.focus && !i.hold) { if (!input.touch) document.querySelector(G.focus)?.focus({ preventScroll: true }); G.focus = null; }
   if (G.free && !G.glide && (i.x || i.y)) { const c = rig.yaw; pose.want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x).multiplyScalar(4.5); }
   if (sound.on === false && (i.taps.length || i.hold)) sound.start(); beats[G.state]?.(dt, i);
-  keepIn(lofi.pos, lofi.vel); lofi.update(dt, pose);
+  keepIn(lofi.pos, lofi.vel); lofi.update(dt, pose); lofi.own.uLong.value = lerp(0.072, 0.040, smooth(1.3, 0.45, cam.position.distanceTo(lofi.cup))); // shorter fur right in front of the camera, or its layers show
   { // his head turns to whatever matters
     let yaw = 0, pitch = G.lookUp; if (G.gaze) { const a = angle(yawTo(G.gaze) - lofi.yaw), d = Math.hypot(G.gaze.x - lofi.pos.x, G.gaze.z - lofi.pos.z); if (Math.abs(a) < 1.9) { yaw = clamp(a, -0.95, 0.95); pitch += clamp(Math.atan2(G.gaze.y - lofi.pos.y - 1.75, Math.max(d, 0.5)), -0.55, 0.75); } }
     lofi.lookYaw = ease(lofi.lookYaw, yaw, dt, 3.5); lofi.lookPitch = ease(lofi.lookPitch, pitch, dt, 3.5); const f = lofi.face; f.look.set(-Math.sin(clamp(yaw - lofi.lookYaw, -0.5, 0.5)), clamp(pitch - lofi.lookPitch, -0.3, 0.3) + (G.gaze === lofi.cup ? -0.25 : 0), -1).normalize(); f.update(dt);
@@ -163,7 +163,7 @@ const step = (dt, i = input.read()) => {
   SKY.uFeel.value = ease(SKY.uFeel.value, G.after ? 1.2 : G.n * 0.16, dt, 0.4); GROUND.uFoot.value.copy(lofi.pos); sparks.update(dt, view.size[1]);
 
   const moved = sky.pose(S); sky.frost(dt, moved, G.state === 'sky' ? opening.fallen : G.state === 'mirror' ? 60 : 0); sky.pts.material.uniforms.uK.value = G.state === 'mirror' ? 0 : G.stars; light(); if (SKY.uSunK.value > 0) sky.shade(); if (giant.root.visible) giant.face.update(dt);
-  rig.update(dt, i, G.free && !G.glide && pose.want.lengthSq() > 0.1); if (G.state === 'mirror' && !G.held && rig.idle > 1.6) rig.pitch = ease(rig.pitch, -0.26, dt, 1.4);
+  rig.update(dt, i, G.free && !G.glide && pose.want.lengthSq() > 0.1); if (G.state === 'mirror' && !G.held && rig.idle > 1.2) rig.yaw += angle(opening.az - rig.yaw) * (1 - Math.exp(-dt * 0.7));
   const near = G.state === 'look' || G.state === 'shut' || (G.state === 'wake' && G.t < 3) || (G.state === 'out' && G.t > UPTO); cam.near = near ? (G.dive?.in && G.state === 'look' ? 0.5 : 0.03) : 0.12; view.sky.uNear.value = cam.near; dive.deep = G.state === 'look' && !!G.dive?.in;
   dive.held(glow * lerp(0.9, 0.7, lofi.shut), wonders); sky.mesh.visible = sky.pts.visible = !(G.state === 'look' && G.dive?.in && G.dive.d > 190);
   if (G.state === 'look' && !G.dive.in) dive.draw(smooth(1.4, 3.6, G.t), G.dive.d ?? 2500, 1 / G.expo); else if (dive.disc.visible) dive.stop();
@@ -174,6 +174,8 @@ const step = (dt, i = input.read()) => {
 };
 
 // ---------- run ----------
+// The first time something is drawn costs far more than the next, so draw everything once behind the loading screen: the giant, the summer, the valley in his hands
+const rehearse = () => { const hid = [], cut = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; } }); sky.shade(); view.draw(); hid.forEach(o => { o.visible = false; }); dive.draw(1, 500, 1); view.draw(); dive.stop(); cut.forEach(o => { o.frustumCulled = true; }); };
 const skip = n => { G.n = 0; for (const w of wonders.slice(0, n)) { w.lit = 60; w.called = w.cracked = true; G.n++; marks[G.n - 1].classList.add('lit'); } rig.follow(0); };
 const START = { shut: () => go('shut'), play: () => { go('play'); rig.follow(0); rig.behind(0); }, many: () => { START.play(); skip(+(params.get('lit') ?? 4)); }, look: () => { START.many(); go('look'); }, sky: () => { START.many(); go('sky'); }, mirror: () => { START.many(); opening.aim(); opening.run++; G.state = 'sky'; G.t = 31; opening.play(31, 0.01); go('mirror'); rig.k = 0; }, dark: () => { START.mirror(); G.shut = 1; opening.close(1, 0.01); go('dark'); }, out: () => { START.dark(); SKY.uLid.value = 0; G.stars = 1; S.seam = 0.2; go('out'); } };
 const W = { THREE, V, G, S, U, SKY, view, scene, cam, lofi, giant, sky, land, rig, wonders, by, sound, input, opening, dive, step, go, start: START, light1, paused: params.has('hold') }; if (DEV || params.has('fps')) window.W = W;
@@ -187,4 +189,5 @@ const frame = now => {
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
 step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await view.warm(); view.cost(3);
 { const want = params.get('level'); if (want != null) view.level = +want; else { let ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; if (view.cost(5) > 8) view.level = 3; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } } }
+rehearse(); view.cost(1);
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });

@@ -61,7 +61,7 @@ export const GROUND = { uFoot: { value: V(0, -99, 0) }, uGrass: { value: new THR
 
 export const makeGround = scene => {
   const E = 156, n = E * 2 + 1, h = new Float32Array(n * n); for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) h[i + n * k] = height(i - E, k - E);
-  const cell = (i, k) => h[clamp(i, 0, n - 1) + n * clamp(k, 0, n - 1)];
+  const cell = (i, k) => i < 0 || k < 0 || i > n - 1 || k > n - 1 ? height(i - E, k - E) : h[i + n * k]; // past the edge too, or the light shows a square from high up
   const H = (x, z) => { const a = x + E, b = z + E; if (a < 0 || b < 0 || a > n - 1 || b > n - 1) return height(x, z); const i = Math.floor(a), k = Math.floor(b), u = a - i, v = b - k; return (cell(i, k) * (1 - u) + cell(i + 1, k) * u) * (1 - v) + (cell(i, k + 1) * (1 - u) + cell(i + 1, k + 1) * u) * v; };
   const land = { H, N: (x, z, e = 0.35, out = V()) => out.set(land.H(x - e, z) - land.H(x + e, z), 2 * e, land.H(x, z - e) - land.H(x, z + e)).normalize(), meshes: [] }, mat = snowfield();
   const add = g => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); land.meshes.push(m); return m; }, C = 52;
@@ -70,8 +70,8 @@ export const makeGround = scene => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); add(g);
   }
   { // everything further off, in rings
-    const nr = 74, ns = 300, pos = [], idx = []; for (let i = 0; i <= nr; i++) { const r = 140 * (960 / 140) ** (i / nr); for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, x = Math.sin(a) * r, z = Math.cos(a) * r; pos.push(x, height(x, z) - (Math.max(Math.abs(x), Math.abs(z)) < E + 2 ? 1.2 : 0), z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + ns + 1, o + 1, o + 1, o + ns + 1, o + ns + 2); } } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g);
+    const nr = 74, ns = 300, pos = [], idx = []; for (let i = 0; i <= nr; i++) { const r = 140 * (960 / 140) ** (i / nr); for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, x = Math.sin(a) * r, z = Math.cos(a) * r; pos.push(x, height(x, z), z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + ns + 1, o + 1, o + 1, o + ns + 1, o + ns + 2); } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i))) < E - 1) p.setY(i, p.getY(i) - 1.2); add(g); // tucked under the near ground, but only after its light was worked out
   }
   return land;
 };

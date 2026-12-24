@@ -11,16 +11,16 @@ export const path = keys => t => { let k = 0; while (k < keys.length - 2 && t > 
 export const track = keys => t => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], smooth(keys[i - 1][0], keys[i][0], t)); return keys[keys.length - 1][1]; };
 
 export const makeRig = (cam, lofi, land, blocks) => {
-  const rig = { yaw: 0, pitch: 0.02, at: V(), idle: 9, k: 0, kTo: 0, speed: 1, shot: null, t: 0, from: null, mix: 1, dist: 5.1, side: 0.62, up: 1.5, fov: 62, lift: 0, room: 1, shake: 0, aim: null };
+  const rig = { yaw: 0, pitch: 0.02, at: V(), idle: 9, k: 0, kTo: 0, speed: 1, shot: null, t: 0, from: null, mix: 1, dist: 5.1, side: 0.62, up: 1.5, fov: 62, lift: 0, room: 1, shake: 0, aim: null, rest: 0.02, swing: 1 }; // rest: how far up or down it looks by itself. swing: how willingly it turns to where he walks
   // fn(t) gives a picture for every moment since it began
   rig.show = (fn, seconds = 1.5) => { rig.from = rig.k > 0.01 ? { p: cam.position.clone(), q: cam.quaternion.clone(), fov: rig.last ?? cam.fov } : null; rig.mix = 0; rig.shot = fn; rig.t = 0; rig.kTo = 1; rig.speed = 1 / Math.max(0.01, seconds); if (seconds === 0) { rig.k = rig.mix = 1; rig.from = null; } };
   rig.follow = (seconds = 2) => { rig.kTo = 0; rig.speed = 1 / Math.max(0.01, seconds); if (seconds === 0) rig.k = 0; };
-  rig.behind = yaw => { rig.yaw = yaw; rig.at.copy(lofi.pos).y += rig.up; rig.pitch = 0.02; rig.idle = 0; };
+  rig.behind = yaw => { rig.yaw = yaw; rig.at.copy(lofi.pos).y += rig.up; rig.pitch = rig.rest; rig.idle = 0; };
   rig.update = (dt, i, moving) => {
     const touched = i.dx || i.dy, p0 = lofi.pos; rig.idle = touched ? 0 : rig.idle + dt; if (rig.k < 0.6) { rig.yaw -= i.dx * 0.0028; rig.pitch = clamp(rig.pitch + i.dy * 0.0022, -0.85, 0.8); }
-    if (moving && rig.idle > 0.8 && Math.abs(i.x) + Math.abs(i.y) > 0.2) { const off = angle(Math.atan2(-lofi.vel.x, -lofi.vel.z) - rig.yaw); rig.yaw += clamp(off * (Math.abs(off) > 2.5 ? 0 : 1.1) * smooth(0.8, 1.8, rig.idle), -1.2, 1.2) * dt; } // with no hand on the mouse it swings round behind him
+    if (moving && rig.idle > 0.8 && Math.abs(i.x) + Math.abs(i.y) > 0.2) { const off = angle(Math.atan2(-lofi.vel.x, -lofi.vel.z) - rig.yaw); rig.yaw += clamp(off * (Math.abs(off) > 2.5 ? 0 : 1.1) * smooth(0.8, 1.8, rig.idle), -1.2, 1.2) * dt * rig.swing; } // with no hand on the mouse it swings round behind him
     if (rig.aim != null) { const a = angle(rig.aim - rig.yaw); rig.yaw += a * (1 - Math.exp(-dt * 2.4)); if (touched || Math.abs(a) < 0.03) rig.aim = null; }
-    const fx = -Math.sin(rig.yaw), fz = -Math.cos(rig.yaw), rise = clamp((land.H(p0.x + fx * 5, p0.z + fz * 5) - land.H(p0.x - fx * 4, p0.z - fz * 4)) / 9, -0.7, 0.7); if (rig.idle > 1.6) rig.pitch = ease(rig.pitch, 0.02 - rise * 0.45, dt, moving ? 0.9 : 0.12);
+    const fx = -Math.sin(rig.yaw), fz = -Math.cos(rig.yaw), rise = clamp((land.H(p0.x + fx * 5, p0.z + fz * 5) - land.H(p0.x - fx * 4, p0.z - fz * 4)) / 9, -0.7, 0.7); if (rig.idle > 1.6) rig.pitch = ease(rig.pitch, rig.rest - rise * 0.45, dt, moving ? 0.9 : 0.12);
     rig.at.x = ease(rig.at.x, p0.x, dt, 13); rig.at.z = ease(rig.at.z, p0.z, dt, 13); rig.at.y = ease(rig.at.y, p0.y + rig.up, dt, 6);
     const c = Math.cos(rig.pitch), d = rig.dist, p = V(rig.at.x - fx * d * c - fz * rig.side, rig.at.y + Math.sin(rig.pitch) * d + 0.1, rig.at.z - fz * d * c + fx * rig.side); let room = 1;
     for (const b of blocks()) { const ax = rig.at.x - b.x, az = rig.at.z - b.z, bx = p.x - rig.at.x, bz = p.z - rig.at.z, r = b.r + 0.35, A = bx * bx + bz * bz, B = ax * bx + az * bz, C = ax * ax + az * az - r * r, D = B * B - A * C; if (C < 0 || D < 0 || b.r < 1) continue; const t = (-B - Math.sqrt(D)) / A; if (t > 0 && t < 1) room = Math.min(room, t); } // nothing solid between them
