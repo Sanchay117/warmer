@@ -31,7 +31,7 @@ const footMap = blur => { // a foot pressed into snow, drawn once. red and green
   const t = new THREE.DataTexture(out, w, h); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 };
 const DEEP = 0.12; // metres
-export const makePrints = (scene, land, { max = 400, blur = 0, ice = [0.46, 0.54, 0.69], rough = 0.85 } = {}) => {
+export const makePrints = (scene, land, { max = 400, blur = 0, ice = [0.46, 0.54, 0.69], rough = 0.85, lamps = null } = {}) => {
   const g = new THREE.PlaneGeometry(PW, PL, 2, 3).rotateX(-Math.PI / 2), show = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2); g.setAttribute('aShow', show);
   const mat = new THREE.MeshStandardMaterial({ roughness: rough, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), own = { tFoot: { value: footMap(blur) }, uIce: { value: V(...ice) }, uMoon: U.uMoon };
   mat.onBeforeCompile = s => {
@@ -49,6 +49,11 @@ export const makePrints = (scene, land, { max = 400, blur = 0, ice = [0.46, 0.54
       .replace('#include <normal_fragment_maps>', 'vec2 nn = foot.rg * 2. - 1.; normal = normalize(vT * nn.x + vF * nn.y + vU * sqrt(max(.05, 1. - dot(nn, nn))));')
       .replace('#include <opaque_fragment>', 'outgoingLight += vShow.y * vec3(1., .46, .13) * smoothstep(.1, .8, foot.b) * diffuseColor.a; diffuseColor.a *= vShow.x;\n#include <opaque_fragment>');
   };
+  if (lamps) { mat.onBeforeCompile = (was => s => { // lit by the same lanterns as the snow around them
+    was(s); s.uniforms.uLamp = lamps; s.vertexShader = s.vertexShader.replace('attribute vec2 aShow;', 'attribute vec2 aShow; varying vec3 vWp;').replace('vShow = aShow;', 'vShow = aShow; vWp = (instanceMatrix * vec4(position, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('uniform sampler2D tFoot;', 'uniform sampler2D tFoot; varying vec3 vWp; uniform vec4 uLamp[12];').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 )', '0'))
+      .replace('outgoingLight += vShow.y', 'for (int i = 0; i < 12; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vWp; float r2 = dot(q, q); outgoingLight += diffuseColor.rgb * vec3(1., .45, .15) * uLamp[i].w * (.16 + .84 * max(q.y / sqrt(r2), 0.)) / (.9 + r2 * .062) * smoothstep(2600., 200., r2) * .9; }\noutgoingLight += vShow.y');
+  })(mat.onBeforeCompile); mat.customProgramCacheKey = () => 'prints|lamps'; }
   const mesh = new THREE.InstancedMesh(g, mat, max); mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = 1; scene.add(mesh);
   const list = [], M = new THREE.Matrix4(); let next = 0;
   return {

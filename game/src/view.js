@@ -12,19 +12,19 @@ export const LEVELS = [ // pixels in millions, samples, steps through the air, s
   { mp: 2.3, msaa: 4, steps: 34, shadow: 2048, fur: 1 },
 ];
 
-export const makeView = canvas => {
+export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, uniforms: extra = {}, far = 3000 } = {}) => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV });
   renderer.setPixelRatio(1); renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(54, 16 / 9, 0.12, 3000);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(54, 16 / 9, 0.12, far);
 
   const moon = new THREE.DirectionalLight(0x9dbcf2, 0.8), hemi = new THREE.HemisphereLight(0x5a7fc0, 0x0d1626, 0.2);
   scene.add(moon, moon.target, hemi); moon.castShadow = true; moon.shadow.radius = 2.5;
 
   const mat = (fragmentShader, uniforms, more = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...more });
   const inv = { value: new THREE.Matrix4() }, eye = { value: cam.position }, depth = { value: null }, col = { value: null };
-  const air = mat(AIR, { ...U, tDepth: depth, uInv: inv, uCam: eye, uSeed: { value: 0 }, uCloud: { value: new THREE.Vector4(15, 12, 0.016, 0.032) }, uHaze: { value: v3(0.0042, 26, 6) }, uClear: { value: new THREE.Vector4(0, 10, 0, 26) }, uVeil: { value: 1 }, uVeilZ: { value: 26 }, uGlowCol: { value: Array.from({ length: 4 }, () => v3(1, 0.4, 0.11)) }, uSteps: { value: 28 } });
-  const join = mat(JOIN, { tN: U.tN, tCol: col, tDepth: depth, tAir: { value: null }, uLow: { value: new THREE.Vector2() }, uInv: inv, uCam: eye, uMoon: U.uMoon, uStars: { value: 1 }, uDawn: U.uDawn, uFirst: U.uFirst, uNear: { value: cam.near }, uFar: { value: cam.far } });
+  const air = mat(airCode, { ...U, ...extra, tDepth: depth, uInv: inv, uCam: eye, uSeed: { value: 0 }, uCloud: { value: new THREE.Vector4(15, 12, 0.016, 0.032) }, uHaze: { value: v3(0.0042, 26, 6) }, uClear: { value: new THREE.Vector4(0, 10, 0, 26) }, uVeil: { value: 1 }, uVeilZ: { value: 26 }, uGlowCol: { value: Array.from({ length: 4 }, () => v3(1, 0.4, 0.11)) }, uSteps: { value: 28 } });
+  const join = mat(joinCode, { ...extra, tN: U.tN, uTime: U.uTime, tCol: col, tDepth: depth, tAir: { value: null }, uLow: { value: new THREE.Vector2() }, uInv: inv, uCam: eye, uMoon: U.uMoon, uStars: { value: 1 }, uDawn: U.uDawn, uFirst: U.uFirst, uNear: { value: cam.near }, uFar: { value: cam.far } });
   const down = mat(DOWN, { tCol: { value: null }, uPx: { value: new THREE.Vector2() }, uCut: { value: 0 } });
   const up = mat(UP, { tCol: { value: null }, uPx: { value: new THREE.Vector2() }, uGain: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
   const grade = mat(GRADE, { tN: U.tN, tCol: { value: null }, tGlow: { value: null }, uExp: { value: 1.25 }, uAspect: { value: 1 }, uTime: U.uTime, uFade: { value: 1 }, uFrost: { value: 0 }, uIce: { value: 0 }, uIceGlow: { value: 0 }, uCrack: { value: Array.from({ length: 4 }, () => v3(0, 0, 0)) }, uBreak: { value: 0 } });
@@ -46,22 +46,29 @@ export const makeView = canvas => {
     if (moon.shadow.mapSize.x !== q.shadow) { moon.shadow.mapSize.set(q.shadow, q.shadow); moon.shadow.map?.dispose(); moon.shadow.map = null; }
     cam.aspect = W / H;
   };
+  let two = null; const second = k => { const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)); if (two?.hdr.width === w && two.hdr.height === h) return two; if (two) { two.main.depthTexture.dispose(); two.main.dispose(); two.low.dispose(); two.hdr.dispose(); } return two = { main: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(2, LEVELS[level].msaa), depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }), low: new THREE.WebGLRenderTarget(w >> 1, h >> 1, half), hdr: new THREE.WebGLRenderTarget(w, h, half) }; };
   const view = {
-    renderer, scene, cam, moon, hemi, air: air.uniforms, sky: join.uniforms, grade: grade.uniforms,
+    // The same scene through another camera, as a texture: the valley as it looks from far above. k: how sharp.
+    peep(other, k = 0.6) {
+      const t = second(k), j = join.uniforms, was = [j.tAir.value, j.uLow.value.clone(), j.uNear.value, j.uFar.value]; other.updateProjectionMatrix(); other.updateMatrixWorld(); inv.value.copy(other.projectionMatrix).multiply(other.matrixWorldInverse).invert(); eye.value = other.position; depth.value = t.main.depthTexture; col.value = t.main.texture; j.tAir.value = t.low.texture; j.uLow.value.set(t.low.width, t.low.height); j.uNear.value = other.near; j.uFar.value = other.far;
+      renderer.setRenderTarget(t.main); renderer.setClearColor(view.back, 1); renderer.clear(); renderer.render(scene, other); pass(air, t.low); pass(join, t.hdr);
+      eye.value = cam.position; depth.value = main.depthTexture; col.value = main.texture; [j.tAir.value, , j.uNear.value, j.uFar.value] = was; j.uLow.value.copy(was[1]); return t.hdr.texture;
+    },
+    renderer, scene, cam, moon, hemi, cut: 0.8, back: new THREE.Color(0), air: air.uniforms, sky: join.uniforms, grade: grade.uniforms,
     get level() { return level; }, set level(n) { level = Math.max(0, Math.min(LEVELS.length - 1, n)); build(); }, get size() { return [W, H]; }, get fur() { return LEVELS[level].fur; },
     // Shadows cover a square around a point; it moves in whole texels so edges don't crawl
-    shade(at, r) {
-      const s = moon.shadow, c = s.camera; if (c.right !== r) { Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 1200 }); c.updateProjectionMatrix(); }
+    shade(at, r, high = 500, slack = 0) { // slack: how far behind a surface, in metres, before it counts as shaded
+      const s = moon.shadow, c = s.camera; if (c.right !== r || c.far !== high * 2.4) { Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 1, far: high * 2.4 }); c.updateProjectionMatrix(); }
       const px = 2 * r / s.mapSize.x, d = U.uMoon.value, side = v3(d.z, 0, -d.x).normalize(), top = v3().crossVectors(d, side), a = Math.round(at.dot(side) / px) * px, b = Math.round(at.dot(top) / px) * px, e = at.dot(d);
-      moon.target.position.set(0, 0, 0).addScaledVector(side, a).addScaledVector(top, b).addScaledVector(d, e); moon.position.copy(moon.target.position).addScaledVector(d, 500);
-      s.normalBias = r * 0.0016 + 0.01; s.bias = -0.0004 - r * 4e-6;
+      moon.target.position.set(0, 0, 0).addScaledVector(side, a).addScaledVector(top, b).addScaledVector(d, e); moon.position.copy(moon.target.position).addScaledVector(d, high);
+      s.normalBias = r * 0.0016 + 0.01; s.bias = slack ? -slack / (high * 2.4) : -0.0004 - r * 4e-6;
     },
     draw() {
       renderer.info.reset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); inv.value.copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse).invert();
-      renderer.setRenderTarget(main); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam);
+      renderer.setRenderTarget(main); renderer.setClearColor(view.back, 1); renderer.clear(); renderer.render(scene, cam);
       air.uniforms.uSeed.value = (air.uniforms.uSeed.value + 1) % 64; pass(air, low); pass(join, hdr);
       let from = hdr;
-      chain.forEach((t, i) => { down.uniforms.tCol.value = from.texture; down.uniforms.uPx.value.set(1 / from.width, 1 / from.height); down.uniforms.uCut.value = i ? 0 : 0.8; pass(down, t); from = t; });
+      chain.forEach((t, i) => { down.uniforms.tCol.value = from.texture; down.uniforms.uPx.value.set(1 / from.width, 1 / from.height); down.uniforms.uCut.value = i ? 0 : view.cut; pass(down, t); from = t; });
       for (let i = chain.length - 1; i > 0; i--) { up.uniforms.tCol.value = chain[i].texture; up.uniforms.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); up.uniforms.uGain.value = 0.85; pass(up, chain[i - 1]); }
       pass(grade, null);
     },

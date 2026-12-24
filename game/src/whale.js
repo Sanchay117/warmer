@@ -9,7 +9,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2
 
 const ICE = /* glsl */`
 precision highp float;
-varying vec3 vW; uniform vec3 uAt, uLamp, uMoon, uFoot; uniform vec2 uLook; uniform float uHeat, uMelt, uTime, uOpen, uTurn, uMoonK;
+varying vec3 vW; uniform vec3 uAt, uLamp, uMoon, uFoot; uniform vec2 uLook; uniform float uHeat, uMelt, uTime, uOpen, uTurn, uMoonK, uDay;
 ${NOISE}
 #define STEPS 56
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
@@ -71,7 +71,7 @@ float veins(vec2 p, float w, float k){
   float e = sqrt(b) - sqrt(a); return (exp(-e / w) + .16 * exp(-e / (w * 7.))) * smoothstep(.50, .68, N1(vec3(p * .8, k + 9.)));
 }
 float bubbles(vec2 p, float k){ vec2 i = floor(p), f = fract(p); float r = h31(vec3(i, k)), herd = smoothstep(.50, .66, N1(vec3(p * .16, k * .2))); if (r > .55 * herd) return 0.; vec2 o = .5 + .5 * (vec2(h31(vec3(i, k + 1.)), h31(vec3(i, k + 2.))) - .5); float R = .05 + .20 * pow(fract(r * 137.), 2.), d = length(f - o); return smoothstep(R, R * .8, d) * (.35 + .65 * smoothstep(R * .3, R, d)); }
-vec3 sky(vec3 d){ float h = max(d.y, 0.), m = max(dot(d, uMoon), 0.), e = max(dot(normalize(d.xz + 1e-5), vec2(.05, -1.)), 0.); return mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55)) + vec3(.10,.15,.24) * (pow(m, 6.) * .32 + pow(m, 40.) * .5) + vec3(1.2,1.35,1.6) * smoothstep(.9990, .9998, m); }
+vec3 sky(vec3 d){ float h = max(d.y, 0.), m = max(dot(d, uMoon), 0.), e = max(dot(normalize(d.xz + 1e-5), vec2(.05, -1.)), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55)) + vec3(.10,.15,.24) * (pow(m, 6.) * .32 + pow(m, 40.) * .5) * uMoonK + vec3(1.2,1.35,1.6) * smoothstep(.9990, .9998, m) * uMoonK; return mix(night, mix(vec3(.80,.62,.50), vec3(.20,.36,.70), smoothstep(0., .7, h)), uDay); }
 
 void main(){
   vec3 I = normalize(vW - cameraPosition); float far = distance(vW, cameraPosition), toLamp = distance(vW.xz, uLamp.xz);
@@ -92,7 +92,7 @@ void main(){
     if (eye > 0.) col += vec3(1., .72, .42) * wet * uHeat * 1.5 + eye * vec3(.5,.26,.10) * shine * .03;
   } else t = 40.;
   vec3 T = exp(-t * fogK); vec3 o = L - vW; float bb = dot(o, rd), cc = sqrt(max(dot(o, o) - bb * bb, .05)), glow = (atan((t - bb) / cc) + atan(bb / cc)) / cc; // light hanging in the water between here and there
-  col = col * T + deep * (1. - T) + vec3(.95,.44,.15) * uHeat * glow * .034 + vec3(.0015,.0085,.0125) * uMelt * uMoonK * (1. - exp(-t * .08));
+  col = col * T * (1. + 1.6 * uDay) + deep * (1. - T) + vec3(.95,.44,.15) * uHeat * glow * .034 + (vec3(.0015,.0085,.0125) * uMoonK + vec3(.016,.060,.080) * uDay) * uMelt * (1. - exp(-t * .08));
 
   // Cracks and frozen bubbles, at different depths so they slide over each other as you walk
   float lampOn = uHeat * 3.4 / (1. + toLamp * toLamp * .11), clear = exp(-far * .03); vec3 lit = vec3(.12,.19,.31) * uMoonK + vec3(1., .55, .22) * lampOn; float cr = 0., bu = 0.;
@@ -103,23 +103,25 @@ void main(){
   float F = .035 + .965 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); col = mix(col, sky(R), F * .75);
   vec3 toL = uLamp - vW; col += vec3(1., .55, .2) * uHeat * pow(max(dot(R, normalize(toL)), 0.), 1400.) * 3. + vec3(1., .5, .18) * uHeat * pow(max(dot(R, normalize(toL)), 0.), 16.) * .10;
   float melt = smoothstep(-2.5, 2.5, uMelt * 34. - toLamp - (nn - .47) * 14.), frost = smoothstep(.30, .62, nn + (n2 - .47) * .35 + .16 * (1. - melt)) * mix(1., .10, melt); frost = max(frost, (1. - melt) * .72); frost = max(frost, smoothstep(15.5, 19., edge + (nn - .47) * 9.) );
-  float ndl = max(dot(normalize(vec3(g.x * .12, 1., g.z * .12)), uMoon), 0.); vec3 snow = vec3(.80,.86,.95) * (vec3(.34,.50,.89) * .32 * uMoonK * ndl + vec3(.010,.021,.052) + vec3(1., .52, .2) * lampOn * .32 * clamp(uLamp.y - vW.y, .2, 1.));
+  float ndl = max(dot(normalize(vec3(g.x * .12, 1., g.z * .12)), uMoon), 0.); vec3 snow = vec3(.80,.86,.95) * (vec3(.34,.50,.89) * .32 * uMoonK * ndl + vec3(.010,.021,.052) + vec3(.62,.60,.66) * uDay * (.5 + .5 * ndl) + vec3(1., .52, .2) * lampOn * .32 * clamp(uLamp.y - vW.y, .2, 1.));
   col = mix(col, snow, frost * .94); col *= 1. - .55 * exp(-dot(P - uFoot.xz, P - uFoot.xz) * 3.);
   gl_FragColor = vec4(col, 1.);
 }`;
 
-export const makeWhale = (scene, land, [x, z], turn = -0.16) => {
+// shore: what the bank round the ice is made of. hang: how high the lamp hangs. post: draw a lantern here.
+export const makeWhale = (scene, land, [x, z], turn = -0.16, { shore = snowRock({ detail: 1, level: 0.2 }), hang = 1.62, post: lantern = true } = {}) => {
   const R0 = 19, R1 = 34, ground = land.H; let top = -1e9; for (let i = 0; i < 500; i++) { const a = i * 2.4, r = R0 * 1.15 * Math.sqrt(i / 500); top = Math.max(top, ground(x + Math.cos(a) * r, z + Math.sin(a) * r)); } top += 0.15;
   const height = (X, Z) => { const d = Math.hypot(X - x, Z - z), w = d + 2.2 * noise(X * 0.12, 7, Z * 0.12); if (w < R0) return top; const k = smooth(R0, R1, w), g = ground(X, Z); return d > R1 + 3 ? g : lerp(top + 1.5 * smooth(R0, R0 + 6, w), g, smooth(0.25, 1, k)) + 0.35 * noise(X * 0.5, 2, Z * 0.5) * smooth(R0, R0 + 5, w) * (1 - k); };
   land.H = (X, Z) => Math.hypot(X - x, Z - z) < R1 + 3 ? height(X, Z) : ground(X, Z); const N = land.N;
   land.N = (X, Z, e = 0.35, out = V()) => Math.hypot(X - x, Z - z) < R1 + 3 ? out.set(height(X - e, Z) - height(X + e, Z), 2 * e, height(X, Z - e) - height(X, Z + e)).normalize() : N(X, Z, e, out);
-  const at = V(x, top, z), lamp = V(x - 3.2, top + 1.62, z + 0.4);
-  const uniforms = { ...U, uAt: { value: at }, uLamp: { value: lamp }, uFoot: { value: V(x, -99, z) }, uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 } };
+  const at = V(x, top, z), lamp = V(x - 3.2, top + hang, z + 0.4);
+  const uniforms = { ...U, uAt: { value: at }, uLamp: { value: lamp }, uFoot: { value: V(x, -99, z) }, uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 }, uDay: { value: 0 } };
   const ice = new THREE.Mesh(new THREE.CircleGeometry(R0 + 2.5, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: ICE })); ice.position.copy(at).setY(top + 0.01); scene.add(ice);
   { // the shore: a low bank of snow round the ice
     const nr = 26, ns = 160, pos = [], idx = []; for (let i = 0; i <= nr; i++) for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, r = lerp(R0 - 3, R1 + 3, i / nr), X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = height(X, Z); pos.push(X, h <= top + 0.001 ? top - 0.08 : h + 0.03, Z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + 1, o + ns + 1, o + 1, o + ns + 2, o + ns + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, snowRock({ detail: 1, level: 0.2 })); m.receiveShadow = true; scene.add(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, shore); m.receiveShadow = true; scene.add(m);
   }
+  if (!lantern) return { at: lamp, top, height, uniforms, ice };
   // The lantern: a bent iron post with a lamp hanging from it
   const iron = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6, metalness: 0.5 }), snow = new THREE.MeshStandardMaterial({ color: 0xdde6f5, roughness: 1 }), glass = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), post = new THREE.Group(); scene.add(post); post.position.copy(lamp);
   const add = (g, m, x0 = 0, y0 = 0, z0 = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x0, y0, z0); o.castShadow = o.receiveShadow = m !== glass; post.add(o); return o; };

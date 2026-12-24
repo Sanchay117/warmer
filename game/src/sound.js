@@ -57,6 +57,14 @@ export const makeSound = () => {
     flare() { burst({ f: 300, sweep: 900, q: 0.6, v: 0.5, a: 0.12, d: 1.3, wet: 0.3 }); for (let i = 0; i < 14; i++) burst({ f: 2500 + Math.random() * 3000, q: 3, v: 0.12 * Math.random(), d: 0.02, at: 0.1 + Math.random() * 1.2, wet: 0.05 }); },
     creak() { for (let i = 0; i < 7; i++) tone({ f: 210 + i * 9 + Math.random() * 20, v: 0.02, d: 0.06, type: 'sawtooth', at: i * 0.055, wet: 0.3 }); }, snore() { burst({ f: 150, q: 2, v: 0.4, a: 0.7, d: 0.6, wet: 0.1, rate: 0.6 }); for (let i = 0; i < 16; i++) burst({ f: 240, q: 3, v: 0.05 + 0.06 * Math.sin(i / 16 * Math.PI), d: 0.03, at: 0.15 + i * 0.055, wet: 0.05 }); },
     ping() { tone({ f: hz(86), v: 0.03, d: 0.5, wet: 0.8 }); },
+    // Something very large moving, a long way up
+    rumble(v = 0.5, d = 4) { burst({ f: 95, q: 0.7, type: 'lowpass', v: v * 1.5, a: d * 0.35, d, wet: 0.5, rate: 0.45 }); burst({ f: 240, q: 0.6, v: v * 0.35, a: d * 0.45, d: d * 0.8, wet: 0.8, rate: 0.6 }); tone({ f: 41, v: v * 0.5, a: d * 0.3, d, slideTo: 33, wet: 0.2 }); for (let i = 0; i < 7; i++) burst({ f: 500 + Math.random() * 1400, q: 3, v: v * 0.10 * Math.random(), d: 0.05 + Math.random() * 0.1, at: d * (0.15 + 0.7 * Math.random()), wet: 0.9 }); },
+    // One breath, in or out
+    breathe(v = 0.4, d = 2, out = true) { burst({ f: out ? 900 : 420, sweep: out ? 260 : 1100, q: 0.5, v, a: d * 0.4, d, wet: 0.35, rate: 0.8 }); },
+    // Frost coming down in the sun
+    glitter(v = 0.05, d = 6) { for (let i = 0; i < 42; i++) { const m = [74, 78, 81, 86, 90, 93, 98][Math.floor(Math.random() * 7)]; tone({ f: hz(m), v: v * (0.3 + 0.7 * Math.random()), d: 0.5 + Math.random() * 0.8, at: d * Math.random() ** 0.8, wet: 0.9, dry: 0.4 }); } },
+    // The flame going low
+    gutter(v = 0.12) { burst({ f: 500, sweep: 180, q: 0.8, v, a: 0.05, d: 0.5, wet: 0.2 }); },
     // Called every frame with how loud each layer should be
     mix(dt, { wind = 0.5, gust = 0, muffled = 0, giant = 0, phase = 0, fire = 0, slide = 0, pad = 0, choir = 0, bright = 0, quiet = 0 }) {
       if (!ctx) return; const w = clamp(wind) * (1 - quiet), out = 1 - quiet * 0.85; to(S.muffle.frequency, muffled > 0.5 ? 380 : 18000, 0.25);
