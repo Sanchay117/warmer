@@ -71,7 +71,7 @@ float veins(vec2 p, float w, float k){
   float e = sqrt(b) - sqrt(a); return (exp(-e / w) + .16 * exp(-e / (w * 7.))) * smoothstep(.50, .68, N1(vec3(p * .8, k + 9.)));
 }
 float bubbles(vec2 p, float k){ vec2 i = floor(p), f = fract(p); float r = h31(vec3(i, k)), herd = smoothstep(.50, .66, N1(vec3(p * .16, k * .2))); if (r > .55 * herd) return 0.; vec2 o = .5 + .5 * (vec2(h31(vec3(i, k + 1.)), h31(vec3(i, k + 2.))) - .5); float R = .05 + .20 * pow(fract(r * 137.), 2.), d = length(f - o); return smoothstep(R, R * .8, d) * (.35 + .65 * smoothstep(R * .3, R, d)); }
-vec3 sky(vec3 d){ float h = max(d.y, 0.), m = max(dot(d, uMoon), 0.), e = max(dot(normalize(d.xz + 1e-5), vec2(.05, -1.)), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55)) + vec3(.10,.15,.24) * (pow(m, 6.) * .32 + pow(m, 40.) * .5) * uMoonK + vec3(1.2,1.35,1.6) * smoothstep(.9990, .9998, m) * uMoonK; return mix(night, mix(vec3(.80,.62,.50), vec3(.20,.36,.70), smoothstep(0., .7, h)), uDay); }
+vec3 sky(vec3 d){ float h = max(d.y, 0.), m = max(dot(d, uMoon), 0.), e = max(dot(normalize(d.xz + 1e-5), vec2(.05, -1.)), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55)) + vec3(.10,.15,.24) * (pow(m, 6.) * .32 + pow(m, 40.) * .5) * uMoonK; return mix(night, mix(vec3(.80,.62,.50), vec3(.20,.36,.70), smoothstep(0., .7, h)), uDay); }
 
 void main(){
   vec3 I = normalize(vW - cameraPosition); float far = distance(vW, cameraPosition), toLamp = distance(vW.xz, uLamp.xz);
@@ -101,6 +101,7 @@ void main(){
 
   // What lies on top: sky, a little shine, and snow the warmth has not reached yet
   float F = .035 + .965 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); col = mix(col, sky(R), F * .75);
+  float mr = max(dot(R, uMoon), 0.); col += vec3(.80,.90,1.) * uMoonK * (1. - uDay) * (pow(mr, 4800.) * .60 + pow(mr, 300.) * .055); // the moon in the ice: a glint with a soft edge
   vec3 toL = uLamp - vW; col += vec3(1., .55, .2) * uHeat * pow(max(dot(R, normalize(toL)), 0.), 1400.) * 3. + vec3(1., .5, .18) * uHeat * pow(max(dot(R, normalize(toL)), 0.), 16.) * .10;
   float melt = smoothstep(-2.5, 2.5, uMelt * 34. - toLamp - (nn - .47) * 14.), frost = smoothstep(.30, .62, nn + (n2 - .47) * .35 + .16 * (1. - melt)) * mix(1., .10, melt); frost = max(frost, (1. - melt) * .72); frost = max(frost, smoothstep(15.5, 19., edge + (nn - .47) * 9.) );
   float ndl = max(dot(normalize(vec3(g.x * .12, 1., g.z * .12)), uMoon), 0.); vec3 snow = vec3(.80,.86,.95) * (vec3(.34,.50,.89) * .32 * uMoonK * ndl + vec3(.010,.021,.052) + vec3(.62,.60,.66) * uDay * (.5 + .5 * ndl) + vec3(1., .52, .2) * lampOn * .32 * clamp(uLamp.y - vW.y, .2, 1.));
