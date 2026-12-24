@@ -1,224 +1,253 @@
-/// Everyone who turned around, and who is still sitting in the snow.
+/// Valleys, each one held by the next.
 ///
-/// At the end of Warmer a player can walk on, or sit down and shelter a fire for someone they will never
-/// meet. This module keeps what they leave behind: the footprints of their walk back, a few words, and the
-/// moment they sat down. The next player wakes by the fire of whoever has waited longest, and follows
-/// their footprints.
+/// At the end of Warmer a player closes their hands around a small light. That light is a valley, the one the
+/// player before them kept warm, and this module makes it true: closing your hands makes a valley of your own,
+/// and gives it the one you were holding. Nobody is holding yours yet. The next player will.
 ///
 /// What the contract makes sure of, whoever is asking:
-/// - The moment someone sat down comes from Sui's clock, so nobody can fake how long they waited.
-/// - Whoever has waited longest is found first. Nobody can jump the line.
-/// - If two players reach the same person, the first to stay finds them. The second starts waiting too.
-/// - A walk is a real walk: it starts by the third fire, ends by the first, and no footprint is further
-///   from the last one than a yeti can step.
-/// - Nothing here can change a walk's footprints, words or time once it is written.
+/// - Every valley owns exactly the one before it, all the way down to the first. Nobody can skip one, choose
+///   one, or hold two.
+/// - Once a valley is held it stays held. Nothing here can take it out again, sell it, or change it.
+/// - The moment a valley was kept warm comes from Sui's clock.
+/// - Its lanterns are real ones: at least four of the eight, each lit once, in the order they were lit.
 module warmer::valley;
 
 use std::string::String;
 use sui::clock;
 use sui::derived_object;
+use sui::display_registry::{Self, DisplayRegistry, DisplayCap};
+use sui::dynamic_object_field as dof;
 use sui::event;
-use sui::object_table::{Self, ObjectTable};
+use sui::table::{Self, Table};
 
-/// The only words anyone can leave, so nobody can write something cruel to a stranger.
-const WORDS: vector<vector<u8>> = vector[
-    b"I kept it lit for you.",
-    b"Rest first. Then walk.",
-    b"Someone did this for me.",
-    b"It is green over there. Go.",
-    b"You were never far.",
+/// The lanterns, in the order the game numbers them.
+const LANTERNS: vector<vector<u8>> = vector[
+    b"whale",
+    b"lighthouse",
+    b"ship",
+    b"door",
+    b"tree",
+    b"snow yetis",
+    b"carousel",
+    b"waterfall",
 ];
-
-// A footprint is six bytes: where it is (x, then z, two bytes each, low byte first), which way it points,
-// and which foot it was with how long it took. Positions are in centimetres. The first fire is at 32768,
-// 32768 and not at zero, so that they are never negative.
-const PRINT: u64 = 6;
-const MOST_PRINTS: u64 = 400;
-const FIRST_FIRE_X: u64 = 32_768;
-const FIRST_FIRE_Z: u64 = 32_768;
-const THIRD_FIRE_X: u64 = 33_118; // 3.5 m from the first fire one way
-const THIRD_FIRE_Z: u64 = 20_568; // and 122 m the other
-const BY_THE_THIRD: u64 = 1_000;
-const BY_THE_FIRST: u64 = 600;
-const LONGEST_STEP: u64 = 250;
+/// This many have to burn before the sky opens.
+const ENOUGH: u64 = 4;
+/// Places are in whole metres. The middle of the valley is at 128, 128, so that they are never negative.
+const MIDDLE: u8 = 128;
+const FURTHEST: u64 = 129;
 
 #[error]
-const ENotTheKeeper: vector<u8> = b"Only the game's keeper can write walks.";
+const ENotTheKeeper: vector<u8> = b"Only the game's keeper can write valleys.";
 #[error]
-const ENoSuchWords: vector<u8> = b"Those words are not on the list.";
+const ETooDark: vector<u8> = b"The sky opens after four lanterns.";
 #[error]
-const ENotFootprints: vector<u8> = b"Each footprint is six bytes, and a walk has at most 400.";
+const ENoSuchLantern: vector<u8> = b"There are eight lanterns, and each can be lit once.";
 #[error]
-const ETooFarToStep: vector<u8> = b"A walk starts by the third fire, and nobody steps further than 2.5 metres.";
-#[error]
-const ENotBackYet: vector<u8> = b"The walk has to end by the first fire.";
+const EOutsideTheValley: vector<u8> = b"Nobody can stand out there.";
 
-/// There is one valley, and everybody shares it.
-public struct Valley has key {
+/// The top of it all. There is one, and everybody shares it. It holds the newest valley until somebody else does.
+public struct Sky has key {
     id: UID,
-    /// Who may write walks. The keeper pays every player's fee, so nobody needs a wallet to play.
+    /// Who may write valleys. The keeper pays every player's fee, so nobody needs a wallet to play.
     keeper: address,
-    /// The number of whoever has waited longest. Everyone before them has been found.
-    first: u64,
-    /// Every walk, by number, in the order they sat down.
-    walks: ObjectTable<u64, Walk>,
+    /// How many valleys there are. The newest has this number.
+    count: u64,
+    /// Which play made which valley, so that sending the same one twice makes one.
+    tickets: Table<vector<u8>, u64>,
 }
 
-/// One person who turned around and stayed.
-public struct Walk has key, store {
+/// Where the newest valley waits.
+public struct Newest() has copy, drop, store;
+
+/// What one player kept warm.
+public struct Valley has key, store {
     id: UID,
     number: u64,
-    footprints: vector<u8>,
-    words: String,
-    /// When they sat down, in milliseconds, from Sui's clock.
-    sat_down: u64,
-    /// True for walks made by the people who made the game, so they never pass for players.
+    /// The lanterns that burn in it, in the order they were lit.
+    lanterns: vector<String>,
+    /// Where they stood when they closed their hands.
+    x: u8,
+    z: u8,
+    /// When they closed them, in milliseconds, from Sui's clock.
+    warm_since: u64,
+    /// True for valleys made by the people who made the game, so they never pass for players.
     ours: bool,
-    /// The one they came back for, if they were the first to reach them.
-    found: Option<u64>,
-    /// The one who came back for them, and when. Empty while they are still waiting.
-    found_by: Option<u64>,
-    found_at: Option<u64>,
+    /// The valley in their hands. Only the first one has none.
+    holds: Option<ID>,
+    /// The valley whose hands it is in, and since when. Empty for the newest.
+    held_by: Option<ID>,
+    held_since: Option<u64>,
 }
 
-/// Held by whoever published the game. It can name a new keeper and leave a walk marked as ours.
+/// Held by whoever published the game. It can name a new keeper and add a valley that is marked as ours.
 public struct Owner has key, store { id: UID }
 
-public struct SatDown has copy, drop {
+public struct HandsClosed has copy, drop {
     number: u64,
-    found: Option<u64>,
+    valley: ID,
+    holds: Option<ID>,
     ours: bool,
     at: u64,
 }
 
 fun init(ctx: &mut TxContext) {
-    transfer::share_object(Valley {
+    transfer::share_object(Sky {
         id: object::new(ctx),
         keeper: ctx.sender(),
-        first: 0,
-        walks: object_table::new(ctx),
+        count: 0,
+        tickets: table::new(ctx),
     });
     transfer::transfer(Owner { id: object::new(ctx) }, ctx.sender());
 }
 
-/// A player stays. `reached` is whose footprints they followed, or none if they played without Sui.
-/// `ticket` is picked at random by the player's browser. Each one works once, so sending the same walk
-/// again after a bad connection can't leave two of them in the snow. Returns their number.
-public fun stay(
-    valley: &mut Valley,
+/// A player closes their hands. `ticket` is picked at random by their browser, and `lanterns` are the numbers of
+/// the ones they lit, in order. Returns the number of their valley.
+public fun close_hands(
+    sky: &mut Sky,
     ticket: vector<u8>,
-    reached: Option<u64>,
-    footprints: vector<u8>,
-    words: u8,
+    lanterns: vector<u8>,
+    x: u8,
+    z: u8,
     ctx: &TxContext,
 ): u64 {
-    assert!(ctx.sender() == valley.keeper, ENotTheKeeper);
-    valley.sit_down(ticket, reached, footprints, words, false)
+    assert!(ctx.sender() == sky.keeper, ENotTheKeeper);
+    sky.close(ticket, lanterns, x, z, false)
 }
 
-/// One of our own walks, so that the very first player has footprints to follow.
-public fun stay_first(
-    valley: &mut Valley,
+/// One of our own, so that the very first player has a valley to hold.
+public fun close_our_hands(
+    sky: &mut Sky,
     _: &Owner,
     ticket: vector<u8>,
-    footprints: vector<u8>,
-    words: u8,
+    lanterns: vector<u8>,
+    x: u8,
+    z: u8,
 ): u64 {
-    valley.sit_down(ticket, option::none(), footprints, words, true)
+    sky.close(ticket, lanterns, x, z, true)
 }
 
-public fun set_keeper(valley: &mut Valley, _: &Owner, keeper: address) {
-    valley.keeper = keeper;
+public fun set_keeper(sky: &mut Sky, _: &Owner, keeper: address) {
+    sky.keeper = keeper;
 }
 
-fun sit_down(
-    valley: &mut Valley,
+/// What a Sui explorer or a wallet shows for a valley. Works once. Whoever keeps the cap can change it later.
+public fun introduce(
+    registry: &mut DisplayRegistry,
+    _: &Owner,
+    picture: String,
+    game: String,
+    ctx: &mut TxContext,
+): DisplayCap<Valley> {
+    let (mut display, cap) = display_registry::new(registry, internal::permit<Valley>(), ctx);
+    display.set(&cap, b"name".to_string(), b"Valley {number}".to_string());
+    display.set(
+        &cap,
+        b"description".to_string(),
+        b"A small valley, kept warm by somebody who played Warmer. The next player holds it, and it holds the one before.".to_string(),
+    );
+    display.set(&cap, b"image_url".to_string(), picture);
+    display.set(&cap, b"link".to_string(), game);
+    display.share();
+    cap
+}
+
+fun close(
+    sky: &mut Sky,
     ticket: vector<u8>,
-    reached: Option<u64>,
-    footprints: vector<u8>,
-    words: u8,
+    lanterns: vector<u8>,
+    x: u8,
+    z: u8,
     ours: bool,
 ): u64 {
-    let lines = WORDS;
-    assert!((words as u64) < lines.length(), ENoSuchWords);
-    check(&footprints);
-    let number = valley.walks.length();
+    // Sent again, because an answer got lost on the way. It is already here.
+    if (sky.tickets.contains(ticket)) return sky.tickets[ticket];
+
+    let (dx, dz) = (x.diff(MIDDLE) as u64, z.diff(MIDDLE) as u64);
+    assert!(dx * dx + dz * dz <= FURTHEST * FURTHEST, EOutsideTheValley);
     let now = clock::borrow().timestamp_ms();
+    let number = sky.count + 1;
+    let id = derived_object::claim(&mut sky.id, number);
+    let me = id.to_inner();
 
-    // Only whoever has waited longest can be found, and only once
-    let found = reached.filter!(|n| *n == valley.first && *n < number);
-    found.do_ref!(|n| {
-        let them = &mut valley.walks[*n];
-        them.found_by.fill(number);
-        them.found_at.fill(now);
-        valley.first = *n + 1;
-    });
+    // The valley that was the newest until now moves into this one's hands, for good
+    let holds = if (sky.count == 0) option::none()
+    else {
+        let mut below: Valley = dof::remove(&mut sky.id, Newest());
+        below.held_by.fill(me);
+        below.held_since.fill(now);
+        let below_id = object::id(&below);
+        transfer::public_transfer(below, me.to_address());
+        option::some(below_id)
+    };
 
-    let id = derived_object::claim(&mut valley.id, ticket);
-    valley.walks.add(number, Walk {
+    dof::add(&mut sky.id, Newest(), Valley {
         id,
         number,
-        footprints,
-        words: lines[words as u64].to_string(),
-        sat_down: now,
+        lanterns: names(lanterns),
+        x,
+        z,
+        warm_since: now,
         ours,
-        found,
-        found_by: option::none(),
-        found_at: option::none(),
+        holds,
+        held_by: option::none(),
+        held_since: option::none(),
     });
-    event::emit(SatDown { number, found, ours, at: now });
+    sky.tickets.add(ticket, number);
+    sky.count = number;
+    event::emit(HandsClosed { number, valley: me, holds, ours, at: now });
     number
 }
 
-/// Follow the footprints from the third fire down to the first.
-fun check(footprints: &vector<u8>) {
-    let bytes = footprints.length();
-    assert!(bytes % PRINT == 0 && bytes <= MOST_PRINTS * PRINT, ENotFootprints);
-    let (mut x, mut z, mut reach) = (THIRD_FIRE_X, THIRD_FIRE_Z, BY_THE_THIRD);
-    let mut i = 0;
-    while (i < bytes) {
-        let next_x = (footprints[i] as u64) + (footprints[i + 1] as u64) * 256;
-        let next_z = (footprints[i + 2] as u64) + (footprints[i + 3] as u64) * 256;
-        assert!(within(x, z, next_x, next_z, reach), ETooFarToStep);
-        (x, z, reach) = (next_x, next_z, LONGEST_STEP);
-        i = i + PRINT;
-    };
-    assert!(within(x, z, FIRST_FIRE_X, FIRST_FIRE_Z, BY_THE_FIRST), ENotBackYet);
-}
-
-fun within(ax: u64, az: u64, bx: u64, bz: u64, reach: u64): bool {
-    let (dx, dz) = (ax.diff(bx), az.diff(bz));
-    dx * dx + dz * dz <= reach * reach
+/// From the numbers the game uses to names anyone can read.
+fun names(lanterns: vector<u8>): vector<String> {
+    assert!(lanterns.length() >= ENOUGH, ETooDark);
+    let all = LANTERNS;
+    let mut out = vector[];
+    lanterns.do!(|n| {
+        assert!((n as u64) < all.length(), ENoSuchLantern);
+        let name = all[n as u64].to_string();
+        assert!(!out.contains(&name), ENoSuchLantern);
+        out.push_back(name);
+    });
+    out
 }
 
 // === Reading ===
 
-/// How many people have ever sat down.
-public fun total(valley: &Valley): u64 { valley.walks.length() }
+/// How many valleys there are.
+public fun count(sky: &Sky): u64 { sky.count }
 
-/// The number of whoever has waited longest. The same as `total` if nobody is waiting.
-public fun first(valley: &Valley): u64 { valley.first }
+public fun keeper(sky: &Sky): address { sky.keeper }
 
-public fun keeper(valley: &Valley): address { valley.keeper }
+/// The one nobody is holding yet. There has to be at least one.
+public fun newest(sky: &Sky): &Valley { dof::borrow(&sky.id, Newest()) }
 
-public fun walk(valley: &Valley, number: u64): &Walk { &valley.walks[number] }
-
-public fun footprints(walk: &Walk): vector<u8> { walk.footprints }
-
-public fun words(walk: &Walk): String { walk.words }
-
-public fun sat_down(walk: &Walk): u64 { walk.sat_down }
-
-public fun ours(walk: &Walk): bool { walk.ours }
-
-public fun found(walk: &Walk): Option<u64> { walk.found }
-
-public fun found_by(walk: &Walk): Option<u64> { walk.found_by }
-
-/// How long they waited, in milliseconds: until they were found, or until now if nobody has come yet.
-public fun waited(walk: &Walk): u64 {
-    walk.found_at.get_with_default(clock::borrow().timestamp_ms()) - walk.sat_down
+/// Where any valley is, by its number. It can be worked out without asking Sui.
+public fun address_of(sky: &Sky, number: u64): address {
+    derived_object::derive_address(object::id(sky), number)
 }
+
+/// Which valley came from this ticket, if any.
+public fun made_by(sky: &Sky, ticket: vector<u8>): Option<u64> {
+    if (sky.tickets.contains(ticket)) option::some(sky.tickets[ticket]) else option::none()
+}
+
+public fun number(valley: &Valley): u64 { valley.number }
+
+public fun lanterns(valley: &Valley): vector<String> { valley.lanterns }
+
+public fun place(valley: &Valley): (u8, u8) { (valley.x, valley.z) }
+
+public fun warm_since(valley: &Valley): u64 { valley.warm_since }
+
+public fun ours(valley: &Valley): bool { valley.ours }
+
+public fun holds(valley: &Valley): Option<ID> { valley.holds }
+
+public fun held_by(valley: &Valley): Option<ID> { valley.held_by }
+
+public fun held_since(valley: &Valley): Option<u64> { valley.held_since }
 
 #[test_only]
 public fun init_for_testing(ctx: &mut TxContext) { init(ctx) }

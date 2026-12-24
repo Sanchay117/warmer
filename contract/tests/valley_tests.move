@@ -1,25 +1,12 @@
 #[test_only]
 module warmer::valley_tests;
 
-use sui::derived_object;
 use sui::test_scenario::{Self as ts, Scenario};
-use warmer::valley::{Self, Valley, Owner};
+use warmer::valley::{Self, Sky, Owner, Valley};
 
 const KEEPER: address = @0xCAFE;
 const STRANGER: address = @0xBAD;
 const HOUR: u64 = 3_600_000;
-
-/// A straight walk from the third fire to the first, one footprint every `step` centimetres.
-fun walk_of(from_z: u64, to_z: u64, step: u64): vector<u8> {
-    let (mut out, mut z) = (vector[], from_z);
-    while (z <= to_z) {
-        out.append(vector[94, 129, (z % 256) as u8, (z / 256) as u8, 0, 10]); // x is 33118
-        z = z + step;
-    };
-    out
-}
-
-fun good_walk(): vector<u8> { walk_of(20_600, 32_400, 80) }
 
 fun start(): Scenario {
     let mut s = ts::begin(KEEPER);
@@ -34,115 +21,134 @@ fun later(s: &mut Scenario, who: address, hours: u64) {
     s.next_with_context(tx.increment_clock_timestamp(hours * HOUR + 1));
 }
 
-/// Our own first walk.
-fun ours(s: &mut Scenario) {
-    later(s, KEEPER, 0);
-    let owner: Owner = s.take_from_sender();
-    s.with_shared!<Valley>(|v, _| assert!(v.stay_first(&owner, b"ours", good_walk(), 0) == v.total() - 1));
-    s.return_to_sender(owner);
-}
-
-/// A player stays, `hours` after whatever happened last.
-fun stay(s: &mut Scenario, ticket: vector<u8>, reached: Option<u64>, hours: u64): u64 {
+/// A player closes their hands, `hours` after whatever happened last.
+fun play(s: &mut Scenario, ticket: vector<u8>, lanterns: vector<u8>, hours: u64): u64 {
     later(s, KEEPER, hours);
-    let mut v: Valley = s.take_shared();
-    let n = v.stay(ticket, reached, good_walk(), 2, s.ctx());
-    ts::return_shared(v);
+    let mut sky: Sky = s.take_shared();
+    let n = sky.close_hands(ticket, lanterns, 131, 200, s.ctx());
+    ts::return_shared(sky);
     n
 }
 
-/// Look at the valley without changing it.
-macro fun look($s: &mut Scenario, $check: |&Valley|) {
+/// Where valley `n` is.
+fun at(s: &mut Scenario, n: u64): address {
+    s.next_tx(STRANGER);
+    let sky: Sky = s.take_shared();
+    let a = sky.address_of(n);
+    ts::return_shared(sky);
+    a
+}
+
+/// Look at the newest valley.
+macro fun newest($s: &mut Scenario, $check: |&Valley|) {
     let s = $s;
     s.next_tx(STRANGER);
-    let v: Valley = s.take_shared();
+    let sky: Sky = s.take_shared();
+    $check(sky.newest());
+    ts::return_shared(sky);
+}
+
+/// Look at valley `n` in the hands of valley `n + 1`. Fails if it is anywhere else.
+macro fun held($s: &mut Scenario, $n: u64, $check: |&Valley|) {
+    let s = $s;
+    let n = $n;
+    let (me, holder) = (at(s, n), at(s, n + 1));
+    s.next_tx(STRANGER);
+    let v: Valley = s.take_from_address_by_id(holder, me.to_id());
     $check(&v);
-    ts::return_shared(v);
+    ts::return_to_address(holder, v);
 }
 
 #[test]
-fun the_next_player_finds_whoever_waited_longest() {
+fun the_first_valley_holds_nothing() {
     let mut s = start();
-    ours(&mut s);
-    assert!(stay(&mut s, b"a", option::some(0), 5) == 1);
-    look!(&mut s, |v| {
-        assert!(v.first() == 1 && v.total() == 2);
-        assert!(v.walk(0).ours() && v.walk(0).found_by() == option::some(1));
-        assert!(!v.walk(1).ours() && v.walk(1).found() == option::some(0) && v.walk(1).found_by().is_none());
-        assert!(v.walk(1).words() == b"Someone did this for me.".to_string());
-        assert!(v.walk(1).footprints() == good_walk());
-    });
-
-    // The first one's wait is over. The second one's goes on.
-    later(&mut s, STRANGER, 2);
-    look!(&mut s, |v| {
-        assert!(v.walk(0).waited() / HOUR == 5);
-        assert!(v.walk(1).waited() / HOUR == 2);
+    assert!(play(&mut s, b"a", vector[0, 4, 2, 1], 0) == 1);
+    let first = at(&mut s, 1);
+    newest!(&mut s, |v| {
+        assert!(object::id(v).to_address() == first);
+        assert!(v.number() == 1 && !v.ours());
+        assert!(v.holds().is_none() && v.held_by().is_none() && v.held_since().is_none());
+        assert!(v.lanterns() == vector[b"whale".to_string(), b"tree".to_string(), b"ship".to_string(), b"lighthouse".to_string()]);
+        let (x, z) = v.place();
+        assert!(x == 131 && z == 200);
     });
     s.end();
 }
 
 #[test]
-fun two_players_reach_the_same_person() {
+fun the_next_player_holds_the_one_before() {
     let mut s = start();
-    ours(&mut s);
-    // Both followed the same footprints. The first to stay finds them, and the second starts waiting too.
-    stay(&mut s, b"a", option::some(0), 1);
-    stay(&mut s, b"b", option::some(0), 1);
-    look!(&mut s, |v| {
-        assert!(v.walk(0).found_by() == option::some(1) && v.walk(0).waited() / HOUR == 1);
-        assert!(v.walk(2).found().is_none() && v.walk(2).found_by().is_none());
-        assert!(v.first() == 1);
+    play(&mut s, b"a", vector[0, 1, 2, 3], 0);
+    play(&mut s, b"b", vector[7, 6, 5, 4], 5);
+    let (first, second) = (at(&mut s, 1), at(&mut s, 2));
+    held!(&mut s, 1, |v| {
+        assert!(v.number() == 1 && v.held_by() == option::some(second.to_id()));
+        assert!((*v.held_since().borrow() - v.warm_since()) / HOUR == 5);
+        assert!(v.lanterns().length() == 4 && v.lanterns()[0] == b"whale".to_string());
     });
-
-    // Then they are found in the order they sat down
-    stay(&mut s, b"c", option::some(1), 1);
-    look!(&mut s, |v| assert!(v.first() == 2 && v.walk(1).found_by() == option::some(3)));
-    stay(&mut s, b"d", option::some(2), 1);
-    look!(&mut s, |v| assert!(v.first() == 3 && v.walk(2).found_by() == option::some(4)));
-    s.end();
-}
-
-#[test]
-fun nobody_jumps_the_line() {
-    let mut s = start();
-    stay(&mut s, b"a", option::none(), 0);
-    stay(&mut s, b"b", option::none(), 0);
-    // Someone who sat down later, someone who isn't there, and the player themselves
-    stay(&mut s, b"c", option::some(1), 0);
-    stay(&mut s, b"d", option::some(99), 0);
-    stay(&mut s, b"e", option::some(4), 0);
-    look!(&mut s, |v| {
-        assert!(v.first() == 0 && v.total() == 5);
-        5u64.do!(|n| assert!(v.walk(n).found_by().is_none() && v.walk(n).found().is_none()));
+    newest!(&mut s, |v| {
+        assert!(v.number() == 2 && v.holds() == option::some(first.to_id()) && v.held_by().is_none());
+        assert!(v.lanterns()[0] == b"waterfall".to_string());
     });
     s.end();
 }
 
 #[test]
-fun the_very_first_player_cannot_find_themselves() {
+fun it_goes_all_the_way_down() {
     let mut s = start();
-    stay(&mut s, b"a", option::some(0), 0);
-    look!(&mut s, |v| assert!(v.first() == 0 && v.walk(0).found_by().is_none()));
+    let tickets = vector[b"a", b"b", b"c", b"d", b"e", b"f"];
+    tickets.do!(|t| { play(&mut s, t, vector[0, 1, 2, 3], 1); });
+    // Each is owned by the next, and by nobody else. The sky has the newest.
+    5u64.do!(|i| {
+        let (n, below, above) = (i + 1, at(&mut s, i), at(&mut s, i + 2));
+        held!(&mut s, n, |v| {
+            assert!(v.number() == n && v.held_by() == option::some(above.to_id()));
+            assert!(v.holds() == if (n == 1) option::none() else option::some(below.to_id()));
+        });
+    });
+    newest!(&mut s, |v| assert!(v.number() == 6));
     s.end();
 }
 
 #[test]
-fun a_walk_can_be_looked_up_by_its_ticket() {
+fun the_same_play_sent_twice_makes_one_valley() {
     let mut s = start();
-    stay(&mut s, b"a", option::none(), 0);
-    look!(&mut s, |v| {
-        let id = object::id(v.walk(0));
-        assert!(derived_object::derive_address(object::id(v), b"a") == id.to_address());
-    });
+    play(&mut s, b"a", vector[0, 1, 2, 3], 0);
+    assert!(play(&mut s, b"b", vector[0, 1, 2, 3], 0) == 2);
+    play(&mut s, b"c", vector[0, 1, 2, 3], 0);
+    // It comes back with the number it had, whatever else it says this time
+    assert!(play(&mut s, b"b", vector[4, 5, 6, 7], 0) == 2);
+    s.next_tx(STRANGER);
+    let sky: Sky = s.take_shared();
+    assert!(sky.count() == 3 && sky.made_by(b"b") == option::some(2) && sky.made_by(b"z").is_none());
+    ts::return_shared(sky);
+    held!(&mut s, 2, |v| assert!(v.lanterns()[0] == b"whale".to_string()));
     s.end();
 }
 
-#[test, expected_failure(abort_code = derived_object::EObjectAlreadyExists)]
-fun the_same_ticket_works_once() {
+/// One of our own valleys.
+fun ours(s: &mut Scenario, lanterns: vector<u8>) {
+    s.next_tx(KEEPER);
+    let owner: Owner = s.take_from_sender();
+    s.with_shared!<Sky>(|sky, _| { sky.close_our_hands(&owner, b"ours", lanterns, 128, 128); });
+    s.return_to_sender(owner);
+}
+
+#[test]
+fun ours_never_pass_for_players() {
     let mut s = start();
-    stay(&mut s, b"a", option::none(), 0);
-    stay(&mut s, b"a", option::none(), 0);
+    ours(&mut s, vector[0, 1, 2, 3, 4, 5, 6, 7]);
+    newest!(&mut s, |v| assert!(v.ours() && v.lanterns().length() == 8));
+    play(&mut s, b"a", vector[0, 1, 2, 3], 0);
+    held!(&mut s, 1, |v| assert!(v.ours()));
+    newest!(&mut s, |v| assert!(!v.ours()));
+    s.end();
+}
+
+#[test, expected_failure(abort_code = valley::ETooDark)]
+fun ours_follow_the_same_rules() {
+    let mut s = start();
+    ours(&mut s, vector[0]);
     abort
 }
 
@@ -150,7 +156,7 @@ fun the_same_ticket_works_once() {
 fun strangers_cannot_write() {
     let mut s = start();
     s.next_tx(STRANGER);
-    s.with_shared!<Valley>(|v, s| v.stay(b"a", option::none(), good_walk(), 0, s.ctx()));
+    s.with_shared!<Sky>(|sky, s| sky.close_hands(b"a", vector[0, 1, 2, 3], 128, 128, s.ctx()));
     abort
 }
 
@@ -158,7 +164,7 @@ fun strangers_cannot_write() {
 fun hand_over(s: &mut Scenario) {
     s.next_tx(KEEPER);
     let owner: Owner = s.take_from_sender();
-    s.with_shared!<Valley>(|v, _| v.set_keeper(&owner, STRANGER));
+    s.with_shared!<Sky>(|sky, _| sky.set_keeper(&owner, STRANGER));
     s.return_to_sender(owner);
 }
 
@@ -167,9 +173,9 @@ fun a_new_keeper_takes_over() {
     let mut s = start();
     hand_over(&mut s);
     s.next_tx(STRANGER);
-    s.with_shared!<Valley>(|v, s| {
-        v.stay(b"a", option::none(), good_walk(), 0, s.ctx());
-        assert!(v.keeper() == STRANGER && v.total() == 1);
+    s.with_shared!<Sky>(|sky, s| {
+        sky.close_hands(b"a", vector[0, 1, 2, 3], 128, 128, s.ctx());
+        assert!(sky.keeper() == STRANGER && sky.count() == 1);
     });
     s.end();
 }
@@ -178,51 +184,34 @@ fun a_new_keeper_takes_over() {
 fun the_old_keeper_is_locked_out() {
     let mut s = start();
     hand_over(&mut s);
-    stay(&mut s, b"a", option::none(), 0);
+    play(&mut s, b"a", vector[0, 1, 2, 3], 0);
     abort
 }
 
-fun try(footprints: vector<u8>, words: u8) {
+fun try(lanterns: vector<u8>, x: u8, z: u8) {
     let mut s = start();
     s.next_tx(KEEPER);
-    s.with_shared!<Valley>(|v, s| v.stay(b"a", option::none(), footprints, words, s.ctx()));
+    s.with_shared!<Sky>(|sky, s| sky.close_hands(b"a", lanterns, x, z, s.ctx()));
     s.end();
 }
 
 #[test]
-fun the_longest_walk_fits() {
-    // 400 footprints: on the spot by the third fire for a while, then home
-    let (mut w, home) = (vector[], good_walk());
-    while (w.length() + home.length() < 400 * 6) w.append(vector[94, 129, 120, 80, 0, 10]);
-    w.append(home);
-    assert!(w.length() == 400 * 6);
-    try(w, 4);
-}
+fun all_eight_can_burn() { try(vector[7, 6, 5, 4, 3, 2, 1, 0], 128, 128) }
+
+#[test, expected_failure(abort_code = valley::ETooDark)]
+fun three_lanterns_are_not_enough() { try(vector[0, 1, 2], 128, 128) }
+
+#[test, expected_failure(abort_code = valley::ETooDark)]
+fun nor_is_none() { try(vector[], 128, 128) }
+
+#[test, expected_failure(abort_code = valley::ENoSuchLantern)]
+fun there_is_no_ninth_lantern() { try(vector[0, 1, 2, 8], 128, 128) }
+
+#[test, expected_failure(abort_code = valley::ENoSuchLantern)]
+fun a_lantern_is_lit_once() { try(vector[0, 1, 2, 3, 1], 128, 128) }
 
 #[test]
-fun the_longest_step_is_allowed() { try(walk_of(20_600, 32_400, 250), 0) }
+fun the_edge_of_the_valley_is_still_in_it() { try(vector[0, 1, 2, 3], 0, 128) }
 
-#[test, expected_failure(abort_code = valley::ETooFarToStep)]
-fun no_step_is_longer_than_that() { try(walk_of(20_600, 32_400, 251), 0) }
-
-#[test, expected_failure(abort_code = valley::ETooFarToStep)]
-fun a_walk_starts_by_the_third_fire() { try(walk_of(21_600, 32_400, 80), 0) }
-
-#[test, expected_failure(abort_code = valley::ENotBackYet)]
-fun a_walk_ends_by_the_first_fire() { try(walk_of(20_600, 31_000, 80), 0) }
-
-#[test, expected_failure(abort_code = valley::ENotBackYet)]
-fun a_walk_is_not_empty() { try(vector[], 0) }
-
-#[test, expected_failure(abort_code = valley::ENotFootprints)]
-fun half_a_footprint_is_refused() {
-    let mut w = good_walk();
-    w.pop_back();
-    try(w, 0);
-}
-
-#[test, expected_failure(abort_code = valley::ENotFootprints)]
-fun more_than_400_is_refused() { try(vector::tabulate!(401 * 6, |_| 0), 0) }
-
-#[test, expected_failure(abort_code = valley::ENoSuchWords)]
-fun only_words_from_the_list() { try(good_walk(), 5) }
+#[test, expected_failure(abort_code = valley::EOutsideTheValley)]
+fun nobody_stands_outside() { try(vector[0, 1, 2, 3], 30, 30) }
