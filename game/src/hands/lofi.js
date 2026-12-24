@@ -11,35 +11,48 @@ const ID = Object.fromEntries(BONES.map(([n], i) => [n, i])), WRIST = [V(0.585, 
 export const loadLofi = async () => { const [trunk, head, headlow, mitt] = await Promise.all(['trunk', 'head', 'headlow', 'mitt'].map(loadYeti)); return { trunk, head, headlow, mitt }; };
 
 // ---------- fur and skin ----------
-// uFine: how much thinner each hair is than on small Lofi. uWarm: a light from below, xyz towards it, w how strong.
-export const furry = (shell, own) => {
+// uFine: how much thinner each hair is than on small Lofi. uWarm: a light from below, xyz towards it, w how strong. uCut: a ball with none of his fur in it, and with none of the giant at all.
+// hand: the joints of a hand, for the creases across them and the prints on the tips of his fingers.
+const HANDY = /* glsl */`
+  uniform vec4 uJ[8]; uniform vec3 uD[8]; uniform float uTip[8]; float gCrease = 0., gPrint = 0.;
+  void handy(vec3 p, vec3 n){
+    float w = N1(p * 75.), w2 = N1(p * 190. + 9.), back = smoothstep(.15, -.45, n.y), px = length(fwidth(p)), fine = smoothstep(.0011, .0005, px), rough = smoothstep(.005, .002, px); // from further off they would only flicker
+    for (int i = 0; i < 8; i++) {
+      vec3 e = p - uJ[i].xyz; float d = dot(e, uD[i]), r = uJ[i].w, on = smoothstep(r * 1.5, r * 1.1, length(e - uD[i] * d)); if (on <= 0.) continue;
+      float q = d + (w - .47) * .010 + (w2 - .47) * .004, a = q - .0052, b = q + .0060, c = q - .0112, one = exp(-q * q * 3.6e5); // one clean fold in the palm, a few crooked ones over the knuckle
+      gCrease += rough * on * (i % 2 == 1 ? one * mix(.8, smoothstep(.30, .52, w2), back) + back * (.75 * exp(-a * a * 5e5) * smoothstep(.36, .56, w2) + .65 * exp(-b * b * 5e5) * smoothstep(.56, .40, w2) + .4 * exp(-c * c * 6e5) * smoothstep(.40, .60, w)) : one * .5 * (1. - back));
+      if (i % 2 == 1) { vec3 v = e - uD[i] * uTip[i], m = normalize(uD[i] * .9 + vec3(0., .45, 0.)), side = normalize(cross(uD[i], vec3(0., 1., 0.))); vec2 u = vec2(dot(v, side), dot(v, cross(m, side))); float f = length(u * vec2(1.25, .80) + vec2(0., .004)) + (N1(vec3(u * 48., float(i))) - .47) * .017; gPrint += fine * smoothstep(.10, .62, dot(normalize(v), m)) * cos(f * 3100.) * (.55 + .9 * w2); }
+    }
+  }`;
+export const furry = (shell, own, hand = null) => {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uShell: { value: shell }, ...own }, U);
+    Object.assign(s.uniforms, { uShell: { value: shell }, ...own, ...hand }, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind, fluff; varying vec3 vKs, vP, vB, vWn, vWp; uniform float uShell, uLong; uniform vec3 uBlow;')
       .replace('#include <begin_vertex>', `vec3 transformed = position; vKs = vec3(step(.5, kind) * step(kind, 1.5), step(1.5, kind) * step(kind, 4.5), step(4.5, kind)); vP = position; vB = normal; float len = uLong * step(kind, .5) * fluff; transformed += normalize(normal + (vec3(0., -.5, 0.) + uBlow) * uShell) * len * uShell;`)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWn = normalize(mat3(modelMatrix) * objectNormal); vWp = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKs, vP, vB, vWn, vWp; float vK = 0.; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKs, vP, vB, vWn, vWp; float vK = 0.; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}\n${hand ? HANDY : ''}`)
       .replace('#include <color_fragment>', `
-        if (uCut.w > 0. && distance(vWp, uCut.xyz) < uCut.w) discard; float bare = vKs.x + vKs.y + vKs.z; vK = 1. - bare > max(vKs.x, max(vKs.y, vKs.z)) ? 0. : vKs.x > max(vKs.y, vKs.z) ? 1. : vKs.y > vKs.z ? 2. : 5.;
+        if (uCut.w > 0. && (uShell > 0. || uBig > 1.) && distance(vWp, uCut.xyz) < uCut.w) discard; float bare = vKs.x + vKs.y + vKs.z; vK = 1. - bare > max(vKs.x, max(vKs.y, vKs.z)) ? 0. : vKs.x > max(vKs.y, vKs.z) ? 1. : vKs.y > vKs.z ? 2. : 5.;
         float vHair = 0., isFur = 1. - smoothstep(.2, .6, bare), clump = vn(vP * vec3(17., 6., 17.) + 3.);
         if (uShell > 0.) { if (isFur < .5) discard; vec3 q = vP * uFine;
           float hair = (N1(vec3(q.x * 215., q.y * 38., q.z * 215.)) - .47) * 1.35 + (N1(vec3(q.x * 62., q.y * 14., q.z * 62.) + 4.) - .47) * .95 + (clump - .5) * .30; vHair = hair; float slant = smoothstep(.5, 1., 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)))), grit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uShell * 145.3, vec2(.06711056, .00583715)))) - .5; if (hair + .5 + grit * .22 * slant < uShell * (.84 + .55 * slant) + .08) discard; } // thinner at the outline, or the layers show as steps
         vec3 col = mix(vec3(.55,.61,.75), vec3(.97,.975,1.), .06 + .94 * pow(uShell, .8)) * (.90 + .12 * clump + .20 * vHair);
         float mottled = vn(vP * 30.) * .6 + vn(vP * 90.) * .4;
         if (vK > .5) { col = vec3(.125,.265,.60) * (.80 + .40 * mottled); if (uBig > 1.) col = mix(col, vec3(.72,.83,.97), smoothstep(.52, .70, N1(vP * 15. + 2.) * .55 + N1(vP * 60.) * .30 + .17 * normalize(vWn).y) * .7); }
+        ${hand ? 'handy(vP, normalize(vB)); col *= (1. - .42 * min(gCrease, 1.)) * (1. + .11 * gPrint) * (.86 + .30 * N1(vP * 70. + 7.));' : ''}
         if (vK > 1.5) col = vec3(.54,.56,.63) * (.9 + .2 * mottled);
         if (vK > 4.5) col = vec3(.10,.20,.45);
         diffuseColor.rgb = mix(col, vec3(.62,.74,.92), uFrost * (.35 + .5 * vn(vP * 12.))) * uAlbedo; roughnessFactorHint = mix(.92, .62, step(.5, vK));`)
       // pores, wrinkles and frost on bare skin, so it holds up when he is two kilometres wide
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (vK > .5 && uShell < .001) { vec3 q = vP * uFine, sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float ht = ((N1(q * 26.) - .47) * .0040 + (N1(q * 95. + 3.) - .47) * .0016) * uBig, dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(ht) * r1 + dFdy(ht) * r2)); }`)
+        if (vK > .5 && uShell < .001) { vec3 q = vP * uFine, sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float ht = ((N1(q * 26.) - .47) * .0040 + (N1(q * 95. + 3.) - .47) * .0016) * uBig${hand ? ' + (N1(vP * 240. + 5.) - .47) * .0011 - min(gCrease, 1.3) * .0013 + gPrint * .00011' : ''}, dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(ht) * r1 + dFdy(ht) * r2)); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = roughnessFactorHint;')
       .replace('#include <opaque_fragment>', `vec3 wn = normalize(vWn); outgoingLight += diffuseColor.rgb * uFill * (.55 + .45 * wn.y) * uSelf + diffuseColor.rgb * vec3(1., .50, .20) * uWarm.w * (.10 + .90 * max(dot(wn, uWarm.xyz), 0.)) * mix(.55, 1., uShell + step(.5, vK));
         if (uLeak.w > .001) { float ld = distance(vWp, uLeak.xyz); outgoingLight += vK > .5 ? uLeak.w * vec3(1., .26, .06) * (exp(-ld * ld * 520.) * 4.2 + exp(-ld * ld * 130.) * .30) : diffuseColor.rgb * uLeak.w * vec3(1., .40, .13) * exp(-ld * ld * 26.) * .8; } // his fingers glow where the light is close behind them\n#include <opaque_fragment>`);
     s.fragmentShader = s.fragmentShader.replace('void main() {', 'float roughnessFactorHint = .9;\nvoid main() {');
   };
-  mat.customProgramCacheKey = () => 'furry'; return mat;
+  mat.customProgramCacheKey = () => hand ? 'furry-hand' : 'furry'; return mat;
 };
 // Only the furry part of a model, for the layers above the skin
 const furOnly = geo => { const k = geo.attributes.kind, ix = geo.index.array, out = []; for (let i = 0; i < ix.length; i += 3) if (k.getX(ix[i]) < 0.5 || k.getX(ix[i + 1]) < 0.5 || k.getX(ix[i + 2]) < 0.5) out.push(ix[i], ix[i + 1], ix[i + 2]); const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(out); return g; };
@@ -76,8 +89,10 @@ export const makeFace = own => {
   // The lips: two soft rolls that follow the muzzle, and the dark between them
   const NU = 40, NV = 14, muzzle = (x, y) => -0.14 - 0.163 * Math.sqrt(Math.max(0.03, 1 - (x / 0.2) ** 2 - ((y + 0.118) / 0.118) ** 2));
   const roll = () => { const q = new THREE.BufferGeometry(), n = (NU + 1) * (NV + 1), idx = []; for (let i = 0; i < NU; i++) for (let k = 0; k < NV; k++) { const o = i * (NV + 1) + k; idx.push(o, o + 1, o + NV + 1, o + 1, o + NV + 2, o + NV + 1); } q.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); plain(q); q.setIndex(idx); const m = new THREE.Mesh(q, skin); m.frustumCulled = false; g.add(m); return m; };
-  const upper = roll(), lower = roll(), inside = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x050a1a, roughness: 0.6, side: THREE.DoubleSide })); inside.frustumCulled = false; g.add(inside);
-  { const pos = new Float32Array((NU + 1) * 2 * 3), idx = []; for (let i = 0; i < NU; i++) { const o = i * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } inside.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); inside.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 2 ? -1 : 0), 3)); inside.geometry.setIndex(idx); }
+  // The dark lies on the muzzle and follows it, a little in front, or the white of his chin shows between the lips. Low down in the middle: his tongue.
+  const NM = 8, upper = roll(), lower = roll(), inside = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide })); inside.frustumCulled = false; g.add(inside);
+  { const n = (NU + 1) * (NM + 1), pos = new Float32Array(n * 3), col = [], idx = []; for (let i = 0; i <= NU; i++) for (let k = 0; k <= NM; k++) { const u = i / NU * 2 - 1, t = smooth(0.55, 0.9, k / NM) * smooth(0.75, 0.35, Math.abs(u)), o = i * (NM + 1) + k; col.push(lerp(0.0012, 0.030, t), lerp(0.0025, 0.034, t), lerp(0.009, 0.130, t)); if (i < NU && k < NM) idx.push(o, o + 1, o + NM + 1, o + 1, o + NM + 2, o + NM + 1); }
+    inside.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); inside.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); inside.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => i % 3 === 2 ? -1 : 0), 3)); inside.geometry.setIndex(idx); }
   const shapeLips = (open, smile) => {
     const W = 0.172 - 0.018 * open, line = (u, up) => { const x = u * W, bow = 0.006 * Math.cos(u * 7.5) * (1 - u * u), y = (up ? -0.086 + 0.016 * open * (1 - u * u) + bow : -0.139 - 0.082 * open * (1 - Math.abs(u) ** 2.6) - bow * 0.4) + smile * (u * u - 0.25) * (up ? 1 : 1.12); return V(x, y, muzzle(x, y) - 0.007); };
     const mid = []; for (const [m, up] of [[upper, true], [lower, false]]) {
@@ -86,7 +101,7 @@ export const makeFace = own => {
         for (let k = 0; k <= NV; k++) { const f = k / NV * TAU, q = c[i].clone().addScaledVector(v, Math.sin(f) * ry).addScaledVector(out, Math.cos(f) * rz), n = v.clone().multiplyScalar(Math.sin(f) / Math.max(ry, 1e-4)).addScaledVector(out, Math.cos(f) / Math.max(rz, 1e-4)).normalize(); q.toArray(p.array, (i * (NV + 1) + k) * 3); n.toArray(nn.array, (i * (NV + 1) + k) * 3); } }
       p.needsUpdate = nn.needsUpdate = true;
     }
-    const p = inside.geometry.attributes.position; for (let i = 0; i <= NU; i++) { p.setXYZ(i * 2, mid[0][i].x * 0.97, mid[0][i].y, mid[0][i].z + 0.022); p.setXYZ(i * 2 + 1, mid[1][i].x * 0.97, mid[1][i].y, mid[1][i].z + 0.022); } p.needsUpdate = true;
+    const p = inside.geometry.attributes.position; const reach = lerp(0.55, 0.95, smooth(0, 0.35, open)); for (let i = 0; i <= NU; i++) for (let k = 0; k <= NM; k++) { const x = lerp(mid[0][i].x, mid[1][i].x, k / NM) * reach, y = lerp(mid[0][i].y, mid[1][i].y, k / NM); p.setXYZ(i * (NM + 1) + k, x, y, muzzle(x, y) - lerp(0.004, 0.014, smooth(0, 0.2, open))); } p.needsUpdate = true; // closed, only the line where the lips meet is dark
   };
   const now = { open: -1, smile: 9 }, f = {
     group: g, look: V(0, 0, -1), kind: 0.1, lid: 1, open: 0, smile: 0.012, blink: 0, next: 2, shared, eyes,
@@ -103,9 +118,9 @@ export const makeFace = own => {
 // ---------- hands ----------
 const mittGeo = (geo, mirror) => { const g = geo.clone(); if (!mirror) return g; const p = g.attributes.position, n = g.attributes.normal, P = p.clone(), N = n.clone(); for (let i = 0; i < p.count; i++) { P.setX(i, -p.getX(i)); N.setX(i, -n.getX(i)); } g.setAttribute('position', P); g.setAttribute('normal', N); const ix = g.index.array.slice(); for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.setIndex(new THREE.BufferAttribute(ix, 1)); return g; };
 const makeMitt = (geo, own, mirror) => {
-  const g = mittGeo(geo, mirror); plain(g); const s = mirror ? -1 : 1, bones = MITT.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), sk = new THREE.Skeleton(bones, MITT.map(M4)), m = new THREE.SkinnedMesh(g, furry(0, own));
+  const g = mittGeo(geo, mirror); plain(g); const s = mirror ? -1 : 1, bones = MITT.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), sk = new THREE.Skeleton(bones, MITT.map(M4)), J = MITT.map(([, a]) => V(a[0] * s, a[1], a[2])), D = MITT.map(([, a, b]) => V((b[0] - a[0]) * s, b[1] - a[1], b[2] - a[2]).normalize());
+  const m = new THREE.SkinnedMesh(g, furry(0, own, { uJ: { value: J.slice(1).map((p, i) => new THREE.Vector4(p.x, p.y, p.z, MITT[i + 1][3])) }, uD: { value: D.slice(1) }, uTip: { value: MITT.slice(1).map(([, a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])) } }));
   m.bindMode = THREE.DetachedBindMode; m.bind(sk, M4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; const root = new THREE.Group(); root.matrixAutoUpdate = false; root.add(m);
-  const J = MITT.map(([, a]) => V(a[0] * s, a[1], a[2])), D = MITT.map(([, a, b]) => V((b[0] - a[0]) * s, b[1] - a[1], b[2] - a[2]).normalize());
   return { root, m, sk, // curl: 0 flat, 1 a fist. The thumb closes on its own.
     set(curl, thumb = curl, spread = 0) { for (let f = 0; f < 4; f++) { const a = 1 + f * 2, b = a + 1, t = f === 3, c = t ? thumb : curl * (1 + (f - 1) * 0.06), ax = t ? V(-D[a].z * 0.75, 0.5 * s, D[a].x * 0.75).normalize() : V(D[a].z, 0, -D[a].x).normalize().negate(), q0 = Q().setFromAxisAngle(ax, c * (t ? 0.9 : 1.35)).premultiply(Q().setFromAxisAngle(UPW, (f - 1) * -0.16 * spread * s * (t ? 0 : 1))), q1 = Q().setFromAxisAngle(ax, c * (t ? 0.8 : 1.45));
       const A = M4().makeTranslation(J[a]).multiply(M4().makeRotationFromQuaternion(q0)).multiply(M4().makeTranslation(J[a].clone().negate())), B = A.clone().multiply(M4().makeTranslation(J[b]).multiply(M4().makeRotationFromQuaternion(q1)).multiply(M4().makeTranslation(J[b].clone().negate()))); bones[a].matrixWorld.copy(A); bones[b].matrixWorld.copy(B); } } };

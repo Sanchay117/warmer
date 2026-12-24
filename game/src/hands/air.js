@@ -44,7 +44,8 @@ void main(){
   for (int i = 0; i < 40; i++) { if (i >= uSteps) break;
     float f = (float(i) + j) / float(uSteps), t = t0 + max(end - t0, 0.) * f * f * (.45 + .55 * f), dt = max(t - prev, 0.); prev = t; vec3 p = uCam + d * t;
     float n = NL(p * .028 + vec3(uTime * .012, 0., -uTime * .02), coarse(dt, .028)), den = (uHaze.x * exp(-max(p.y - uHaze.z, 0.) / uHaze.y) + uThin * exp(-max(p.y - 420., 0.) * .012)) * (.35 + 1.35 * n);
-    if (uBank > .001) { float r = length(p.xz), b = smoothstep(560., 900., r) * smoothstep(1500., 1250., r); if (b > 0.) { float q = NL(vec3(p.xz * .0034, uTime * .006), 0.) * .62 + NL(p * vec3(.011, .017, .011) + vec3(uTime * .01, 0., 0.), coarse(dt, .011)) * .38; den += uBank * b * smoothstep(120., -60., p.y - 40. - 620. * (q - .32)) * .011; } }
+    // Mist on the hills, thin in the north, where his mouth is
+    if (uBank > .001) { float r = length(p.xz), b = smoothstep(560., 900., r) * smoothstep(1500., 1250., r) * (1. - .82 * smoothstep(.66, .36, abs(p.x / min(p.z, -1.)))); if (b > 0.) { float q = NL(vec3(p.xz * .0034, uTime * .006), 0.) * .62 + NL(p * vec3(.011, .017, .011) + vec3(uTime * .01, 0., 0.), coarse(dt, .011)) * .38; den += uBank * b * smoothstep(120., -60., p.y - 40. - 620. * (q - .32)) * .011; } }
     vec3 li = night + day; if (uSunK > .001) { vec4 q = uShadeM * vec4(p, 1.); li += vec3(1., .80, .52) * uSunK * phS * texture2D(tShade, q.xy).r; }
     for (int k = 0; k < ${LAMPS}; k++) { if (uLamp[k].w < .001) continue; vec3 e = p - uLamp[k].xyz; li += vec3(1., .42, .12) * uLamp[k].w / (dot(e, e) + 2.5); }
     float a = 1. - exp(-den * dt); acc += T * a * li; T *= 1. - a; if (T < .01) break;

@@ -60,6 +60,6 @@ for (const what of process.argv.slice(2)) {
   }
   if (what === 'snowman') { const [a, e] = pack(mesh(snowman, [-0.86, -0.16, -0.82], [0.86, 2.12, 0.86], 0.068)); save(what, a, e); }
   if (what === 'horse') { const [a, e] = pack(mesh(horse, [-0.34, -0.06, -1.32], [0.34, 2.22, 1.16], 0.034)); save(what, a, e); }
-  if (what === 'mitt') { const m = mesh(mitt, [-0.14, -0.07, -0.24], [0.16, 0.08, 0.19], 0.0055), [a, e] = pack(m); save(what, { ...a, ...skin(m.pos, MITT, 160) }, e); }
+  if (what === 'mitt') { const m = mesh(mitt, [-0.14, -0.07, -0.24], [0.16, 0.08, 0.19], 0.0048), [a, e] = pack(m); save(what, { ...a, ...skin(m.pos, MITT, 95) }, e); } // not much sharper than this, or his fingers fold like paper
   console.log(what, ((Date.now() - t0) / 1000).toFixed(1) + 's');
 }

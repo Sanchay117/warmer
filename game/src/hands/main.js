@@ -35,7 +35,7 @@ const lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = mak
 const cupLight = new THREE.PointLight(0xff8a3c, 0.7, 14, 1.6), lampLight = new THREE.PointLight(0xff9c52, 0, 26, 1.7); scene.add(cupLight, lampLight); scene.traverse(o => { if (o.isMesh) underHands(o.material); });
 view.air.uHaze.value.set(0.0042, 26, 4);
 
-const G = { state: '', t: 0, time: 0, n: 0, free: false, tend: 0, glide: null, omen: null, opened: 0, shut: 0, wind: 0.5, fade: 1, stars: 1, after: false, lookUp: 0, step: 0, note: 0, calm: 0, expo: 1, dim: 1, scope: 0, glow: 0, order: [], lent: [], here: null, rest: null, aside: 0, dive: null, fall: null }; // scope: how far it has zoomed in on something
+const G = { state: '', t: 0, time: 0, n: 0, free: false, fresh: true, tend: 0, glide: null, omen: null, opened: 0, shut: 0, wind: 0.5, fade: 1, stars: 1, after: false, lookUp: 0, step: 0, note: 0, calm: 0, expo: 1, dim: 1, scope: 0, glow: 0, order: [], lent: [], here: null, rest: null, aside: 0, dive: null, fall: null }; // scope: how far it has zoomed in on something
 const blocks = always => { const list = []; for (const w of wonders) { if (always || !(w.name === 'ship' && w.lit > 6.4)) list.push(...w.block); list.push({ x: w.at.x, z: w.at.z, r: 0.2 }); } return list; };
 const rig = makeRig(cam, lofi, land, blocks);
 
@@ -146,9 +146,9 @@ const beats = {
   shut(dt, i) { G.opened = clamp(G.opened + (i.hold ? dt / 1.5 : -dt / 1.4), 0, 1); pose.shut = 1 - smooth(0.05, 1, G.opened); SKY.uLid.value = lofi.shut; hint(HOLD('open your hands'), G.t > 1.2 && G.opened < 0.35); G.gaze = lofi.cup; { const e = $('word'), t = valleys.welcome; if (t) e.textContent = t; e.classList.toggle('on', !!t && G.t > 1.8 && G.opened < 0.5); } if (G.opened >= 1) { $('word').classList.remove('on'); go('wake'); } },
   wake(dt, i) { pose.shut = 0; SKY.uLid.value = lofi.shut; G.gaze = G.t < 2.2 ? lofi.cup : null; G.lookUp = smooth(2.4, 3.6, G.t) * 0.35; $('title').classList.toggle('on', G.t > 4.9 && G.t < 10); if (G.t > 3.4 && !G.sung) { G.sung = true; tune(0, 13, 0.34, { v: 0.10, warm: 0.25, long: 1.6 }); } input.lock = G.t > 4; if (G.t > 10.6 || (G.t > 6.5 && (i.x || i.y))) { G.lookUp = 0; $('title').classList.remove('on'); go('play'); } },
   play(dt, i) {
-    const w = next(), d = w ? Math.hypot(w.at.x - lofi.pos.x, w.at.z - lofi.pos.z) : 1e9, g = G.glide; $('marks').classList.toggle('on', G.t > 9 || G.n > 0);
+    const w = next(), d = w ? Math.hypot(w.at.x - lofi.pos.x, w.at.z - lofi.pos.z) : 1e9, g = G.glide; $('marks').classList.toggle('on', G.t > 9 || G.n > 0); if (!i.hold) G.fresh = true; // after a lantern, Space has to be let go once before it means something new
     if (g) { g.t += dt; const to = V(g.w.stand.x - lofi.pos.x, 0, g.w.stand.z - lofi.pos.z); if (to.length() > 0.25 && g.t < 5) { pose.want.copy(to).setLength(Math.min(2, to.length() * 2 + 0.4)); pose.face = null; } else { pose.want.set(0, 0, 0); pose.face = yawTo(g.w.gaze); } G.gaze = g.t > 0.8 ? g.w.gaze : g.w.at; pose.lift = 0; if (g.t > g.end || (g.t > g.least && (i.x || i.y))) endGlide(); return; }
-    if (G.omen) omen(dt, i); if (!i.hold) G.fresh = true; // Space has to be let go once before it means something new
+    if (G.omen) omen(dt, i);
     // The nearest dark lantern. From NEAR on, holding Space is about the lantern and nothing else: he walks up to it by himself, and lights it.
     if (w && d < NEAR) {
       G.gaze = w.at; hint(HOLD('light it')); if (!i.hold || !G.fresh) { G.tend = G.reach = 0; return; }
@@ -235,7 +235,7 @@ const step = (dt, i = input.read()) => {
   // Lanterns, and the light in his hands
   const flick = 1 + 0.06 * Math.sin(T * 9) * Math.sin(T * 5.1), pulse = G.n >= ENOUGH && G.state === 'play' && !G.after ? 0.5 + 0.5 * Math.sin(T * 3.2) : 0, much = Math.min(G.n, 5), glow = G.glow = (0.55 + 0.08 * much + 0.45 * pulse) * flick * (1 - 0.35 * cold * Math.random()) * G.dim, best = lamps(dt, cam);
   lampLight.position.copy(best.w.at); lampLight.intensity = best.w.lantern.power * 5.5; const leak = 1 - 0.8 * lofi.shut; cupLight.position.copy(lofi.cup).add(V(0, 0.03, 0)); cupLight.intensity = 0.8 * glow * leak; lofi.own.uWarm.value.set(0, -0.72, -0.69, 0.62 * glow * leak); lofi.own.uLeak.value.set(lofi.cup.x, lofi.cup.y, lofi.cup.z, glow * (0.12 + 1.1 * lofi.shut));
-  SKY.uFeel.value = ease(SKY.uFeel.value, G.after ? 1.2 : much * 0.16, dt, 0.4); GROUND.uFoot.value.copy(lofi.pos); sparks.update(dt, view.size[1]);
+  SKY.uFeel.value = ease(SKY.uFeel.value, G.after ? 1.2 : much * 0.16, dt, 0.4); SKY.uRidge.value = ease(SKY.uRidge.value, G.after ? 1 : by.light.lit > 9 ? 0.35 : 0, dt, 0.4); GROUND.uFoot.value.copy(lofi.pos); sparks.update(dt, view.size[1]);
 
   const moved = sky.pose(S); sky.frost(dt, moved, G.state === 'sky' ? opening.fallen : G.state === 'mirror' ? 60 : 0); sky.pts.material.uniforms.uK.value = G.state === 'mirror' ? 0 : G.stars; light(); if (SKY.uSunK.value > 0) sky.shade(); if (giant.root.visible) giant.face.update(dt);
   { const on = G.state === 'play' && !G.glide, c = by.yetis.at; rig.goals = on ? wonders.filter(w => !w.lit).map(w => w.at) : []; rig.over = on ? Math.max(cam.aspect < 1 ? 0.3 : 0, 1.5 * smooth(11.5, 8.5, Math.hypot(lofi.pos.x - c.x, lofi.pos.z - c.z))) : 0; } // in the crowd it looks over their heads
@@ -244,6 +244,7 @@ const step = (dt, i = input.read()) => {
   const F = G.state === 'fall' ? G.fall : null, inside = G.state === 'look' && G.dive.in, high = inside ? G.dive.d : F ? F.d : 0, near = G.state === 'look' || G.state === 'shut' || (G.state === 'wake' && G.t < 3) || (G.state === 'out' && G.t > UPTO); cam.near = F ? clamp(F.d * 0.04, 0.03, 0.5) : near ? (inside ? 0.5 : 0.03) : 0.12; view.sky.uNear.value = cam.near; dive.deep = inside;
   dive.held(glow * lerp(0.9, 0.7, lofi.shut), dt, inHands()); sky.mesh.visible = sky.pts.visible = high < 190;
   if (G.state === 'look' && !inside) dive.draw(smooth(1.4, 3.6, G.t), G.dive.d, 1 / G.expo, dress(G.dive.small)); else if (F?.small && F.d < 3) dive.draw(smooth(3, 1, F.d), F.d * K, 1 / G.expo, dress(F.small)); else if (dive.disc.visible) dive.stop();
+  lofi.own.uCut.value.set(lofi.cup.x, lofi.cup.y, lofi.cup.z, dive.disc.visible ? 0.118 : 0); // no fur of his arms standing in the valley
   SKY.uScope.value = G.scope = G.glide || G.omen ? smooth(3.3, 2.5, Math.log(rig.last)) : ease(G.scope, 0, dt, 3);
   const from = cam.position.distanceTo(lofi.pos), every = view.fur * (from > 40 ? 8 : from > 14 ? 4 : from > 2.6 ? 2 : 1); lofi.thin(every); giant.g.thin(view.level < 2 ? 3 : view.fur); view.shade(G.glide ? G.glide.w.at : lofi.pos, G.glide ? 62 : high > 40 || inside ? 90 : 34, 900, 0.06); sky.pts.material.uniforms.uPx.value = view.size[1] / 720; grade.uFade.value = G.fade;
 
