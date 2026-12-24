@@ -1,50 +1,57 @@
 // The server piece against a private Sui network: what players, bad connections and troublemakers might send it.
-// Skipped unless there is one (see tools/valley.mjs). It makes its own valley there, and never touches a public network.
+// Skipped unless there is one (see tools/valley.mjs). It makes its own sky there, and never touches a public network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { WORDS, ourWalk, pack, unpack, fromText, toText } from '../src/footprints.js';
-import { ownValley, running } from './own-valley.js';
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { ownSky, running } from './own-valley.js';
 
-const ready = await running(), skip = ready ? false : 'no private network is running'; if (ready) fs.rmSync(ownValley(), { recursive: true });
+const ready = await running(), skip = ready ? false : 'no private network is running'; if (ready) fs.rmSync(ownSky(), { recursive: true });
 const { GET, POST } = ready ? await import('../api/valley.js') : {};
 
-const ticket = () => toText(crypto.getRandomValues(new Uint8Array(16))), print = steps => toText(pack(steps)); let door = 0;
-const see = async me => (await GET(new Request(`http://x/api/valley${me == null ? '' : `?me=${me}`}`))).json();
-const stay = async (body, headers = {}) => { const r = await POST(new Request('http://x/api/valley', { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': `10.0.0.${door++}`, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) })); return { status: r.status, ...(await r.json()) }; };
-const walk = (over = {}) => ({ ticket: ticket(), valley: process.env.WARMER_VALLEY, reached: null, footprints: print(ourWalk()), words: 1, ...over });
+const ticket = () => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64'); let door = 0;
+const see = async (q = '') => (await GET(new Request(`http://x/api/valley${q}`))).json();
+const keep = async (body, headers = {}) => { const r = await POST(new Request('http://x/api/valley', { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': `10.0.0.${door++}`, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) })); return { status: r.status, ...(await r.json()) }; };
+const valley = (over = {}) => ({ ticket: ticket(), lanterns: [0, 1, 2, 3], x: 12, z: 50, ...over });
+// Who owns something, asked of Sui itself and not of our own code
+const ownerOf = async id => { const { objects: [o] } = await new SuiGrpcClient({ network: 'localnet', baseUrl: process.env.WARMER_URL }).getObjects({ objectIds: [id] }); return o.owner; };
 
-test('a player is told whose footprints to follow', { skip }, async () => {
-  const v = await see(); assert.equal(v.walk.number, v.first); assert.ok(WORDS.includes(v.walk.words)); assert.ok(v.now >= v.walk.satDown); assert.equal(v.me, null);
-  const steps = unpack(fromText(v.walk.footprints)); assert.ok(steps.length > 60); assert.ok(Math.hypot(steps.at(-1)[0], steps.at(-1)[1]) < 6, 'they end by the first fire');
+test('the first player holds a valley of ours, and it says so', { skip }, async () => {
+  const { newest, total, now, me } = await see(); assert.deepEqual([total, newest.number, newest.ours, me], [1, 1, true, null]); assert.ok(newest.lanterns.length >= 4 && !newest.lanterns.includes(-1)); assert.ok(now >= newest.since); assert.deepEqual([newest.x, newest.z], [12, 50]);
 });
 
-test('staying for someone frees them, and leaves you waiting', { skip }, async () => {
-  const a = await see(), me = await stay(walk({ reached: a.first, words: 3 })); assert.deepEqual([me.status, me.found, me.number, me.words], [200, a.first, a.total, WORDS[3]]); assert.equal(me.ahead, a.total - a.first - 1);
-  const b = await see(me.number); assert.deepEqual([b.first, b.me.number, b.me.foundBy], [a.first + 1, me.number, null]);
-  const c = await see(a.first); assert.deepEqual([c.me.foundBy, c.me.foundAt], [me.number, me.satDown]);
+test('closing your hands makes a valley and puts the last one in them', { skip }, async () => {
+  const a = await see(), r = await keep(valley({ lanterns: [7, 5, 6, 4], x: -76, z: -24 })); assert.equal(r.status, 200);
+  assert.deepEqual([r.me.number, r.me.lanterns, r.me.x, r.me.z, r.me.ours, r.me.heldSince], [a.total + 1, [7, 5, 6, 4], -76, -24, false, null]); assert.deepEqual([r.below.number, r.below.id, r.below.heldSince], [a.total, a.newest.id, r.me.since]);
+  const b = await see(); assert.deepEqual([b.newest.number, b.newest.id], [r.me.number, r.me.id]);
+  const owner = await ownerOf(r.below.id); assert.equal(owner.AddressOwner, r.me.id, 'on Sui, the last valley belongs to this one');
 });
 
-test('eight players reach the same person at once: one frees them, and nobody is lost', { skip }, async () => {
-  const a = await see(), all = await Promise.all(Array.from({ length: 8 }, () => stay(walk({ reached: a.first })))); assert.deepEqual(all.map(r => r.status), Array(8).fill(200));
-  assert.equal(all.filter(r => r.found === a.first).length, 1); assert.equal(all.filter(r => r.found == null).length, 7); assert.equal(new Set(all.map(r => r.number)).size, 8);
-  const b = await see(); assert.deepEqual([b.total, b.first], [a.total + 8, a.first + 1]);
+test('someone who comes back sees who holds theirs', { skip }, async () => {
+  const mine = (await keep(valley())).me, before = await see(`?me=${mine.number}`); assert.deepEqual([before.me.number, before.me.holder], [mine.number, null]);
+  const next = (await keep(valley({ lanterns: [4, 3, 2, 1, 0], z: -30 }))).me, after = await see(`?me=${mine.number}`); assert.deepEqual([after.me.holder.number, after.me.holder.lanterns, after.me.holder.z, after.me.heldSince], [next.number, [4, 3, 2, 1, 0], -30, next.since]);
 });
 
-test('a walk that is sent three times is kept once', { skip }, async () => {
-  const a = await see(), w = walk(), three = await Promise.all([stay(w), stay(w), stay(w)]), later = await stay(w); assert.deepEqual([...three, later].map(r => [r.status, r.number]), Array(4).fill([200, a.total])); assert.equal((await see()).total, a.total + 1);
+test('eight players finish at once: eight valleys, one chain', { skip }, async () => {
+  const a = await see(), all = await Promise.all(Array.from({ length: 8 }, () => keep(valley()))); assert.deepEqual(all.map(r => r.status), Array(8).fill(200));
+  assert.equal((await see()).total, a.total + 8); assert.equal(new Set(all.map(r => r.me.number)).size, 8); for (const r of all) assert.equal(r.below.number, r.me.number - 1, 'each holds the one before it');
+  const { valleys } = await see(`?from=${a.total + 8}`); for (let k = 1; k < valleys.length; k++) assert.equal((await ownerOf(valleys[k].id)).AddressOwner, valleys[k - 1].id);
 });
 
-test('someone from another valley is nobody here', { skip }, async () => {
-  const a = await see(), r = await stay(walk({ reached: a.first, valley: '0x1' })); assert.deepEqual([r.status, r.found], [200, null]); assert.equal((await see()).first, a.first);
+test('a valley that is sent three times is kept once', { skip }, async () => {
+  const a = await see(), v = valley(), three = await Promise.all([keep(v), keep(v), keep(v)]), later = await keep({ ...v, lanterns: [7, 6, 5, 4] }); assert.deepEqual([...three, later].map(r => [r.status, r.me.number, r.me.lanterns]), Array(4).fill([200, a.total + 1, v.lanterns])); assert.equal((await see()).total, a.total + 1);
 });
 
-test('what is not a walk is refused, and nothing is kept', { skip }, async () => {
-  const a = await see(), leap = ourWalk(), late = ourWalk().slice(20); leap[50][0] += 4;
-  const tries = { 'a step of four metres': [walk({ footprints: print(leap) }), 422], 'half a walk': [walk({ footprints: print(ourWalk().slice(0, 100)) }), 422], 'one that starts far from the third fire': [walk({ footprints: print(late) }), 422], 'words of their own': [walk({ words: 9 }), 400], 'no ticket': [walk({ ticket: undefined }), 400], 'a short ticket': [walk({ ticket: 'AAAA' }), 400], 'a number below zero': [walk({ reached: -3 }), 400], 'no footprints': [walk({ footprints: '' }), 400], 'not JSON': ['{oops', 400], 'null': ['null', 400], 'far too long': ['x'.repeat(7000), 413], 'a web form': ['a=1', 415, { 'content-type': 'text/plain' }] };
-  await Promise.all(Object.entries(tries).map(async ([name, [body, status, headers]]) => assert.equal((await stay(body, headers)).status, status, name))); assert.equal((await see()).total, a.total);
+test('the way down goes to the very first, a page at a time', { skip }, async () => {
+  await Promise.all(Array.from({ length: 6 }, () => keep(valley()))); const { total } = await see(), all = []; for (let n = total; n > 0;) { const { valleys } = await see(`?from=${n}`); assert.ok(valleys.length); all.push(...valleys); n -= valleys.length; }
+  assert.deepEqual(all.map(v => v.number), Array.from({ length: total }, (_, k) => total - k)); assert.ok(all.at(-1).ours); assert.deepEqual((await see('?from=0')).valleys, []); assert.equal((await see('?from=999999')).valleys[0].number, total);
 });
 
-test('nobody can fill the valley from one address', { skip }, async () => {
-  const flood = []; for (let k = 0; k < 14; k++) flood.push((await stay({}, { 'x-real-ip': '9.9.9.9' })).status); assert.deepEqual(flood, [...Array(12).fill(400), 429, 429]);
+test('what is not a valley is refused, and nothing is kept', { skip }, async () => {
+  const a = await see(), tries = { 'three lanterns': [valley({ lanterns: [0, 1, 2] }), 422], 'a ninth lantern': [valley({ lanterns: [0, 1, 2, 8] }), 422], 'one lit twice': [valley({ lanterns: [0, 1, 2, 2] }), 422], 'far outside': [valley({ x: 120, z: 120 }), 422], 'further than a byte': [valley({ x: 400 }), 400], 'half a metre': [valley({ x: 1.5 }), 400], 'nine lanterns': [valley({ lanterns: [0, 1, 2, 3, 4, 5, 6, 7, 0] }), 400], 'lanterns by name': [valley({ lanterns: 'whale' }), 400], 'no ticket': [valley({ ticket: undefined }), 400], 'a short ticket': [valley({ ticket: 'AAAA' }), 400], 'not JSON': ['{oops', 400], 'null': ['null', 400], 'far too long': ['x'.repeat(700), 413], 'a web form': ['a=1', 415, { 'content-type': 'text/plain' }] };
+  await Promise.all(Object.entries(tries).map(async ([name, [body, status, headers]]) => assert.equal((await keep(body, headers)).status, status, name))); assert.equal((await see()).total, a.total);
+});
+
+test('nobody can fill it from one address', { skip }, async () => {
+  const flood = []; for (let k = 0; k < 14; k++) flood.push((await keep({}, { 'x-real-ip': '9.9.9.9' })).status); assert.deepEqual(flood, [...Array(12).fill(400), 429, 429]);
 });

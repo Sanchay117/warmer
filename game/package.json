@@ -7,11 +7,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5199 --strictPort",
-    "bake": "rm -rf public/m; mkdir -p public/m; for m in hand giant land lofi crowd; do node tools/bake.mjs $m & done; for m in head headlow trunk mitt; do node tools/bake-hands.mjs $m & done; wait",
+    "bake": "rm -rf public/m; mkdir -p public/m; for m in head headlow trunk mitt; do node tools/bake-hands.mjs $m & done; wait",
     "build": "pnpm bake && vite build",
     "test": "node --test test/*.test.js",
-    "test:play": "node test/play.mjs",
-    "test:players": "node test/players.mjs"
+    "test:play": "node test/play.mjs"
   },
   "devEngines": {
     "packageManager": {
