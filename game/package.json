@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5199 --strictPort",
+    "sky": "node tools/sky.mjs",
     "bake": "rm -rf public/m; mkdir -p public/m; for m in head headlow trunk mitt snowman horse; do node tools/bake-hands.mjs $m & done; wait",
     "build": "pnpm bake && vite build",
     "test": "node --test test/*.test.js",
