@@ -39,5 +39,5 @@ export default ({ mode }) => {
   // Which valley, and the key that may write to it, from .env.local. Only the server piece sees these. Forget the last ones first: this runs again whenever that file changes.
   const ours = globalThis.warmerEnv ??= []; for (const k of ours.splice(0)) delete process.env[k];
   for (const [k, v] of Object.entries(loadEnv(mode, import.meta.dirname, 'WARMER_'))) if (!(k in process.env)) { process.env[k] = v; ours.push(k); }
-  return { plugins: [saveShot, api], server: { host: '127.0.0.1', watch: { ignored: ['**/.shots/**'] } }, build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'hands.html'] } } };
+  return { plugins: [saveShot, api], server: { host: '127.0.0.1', watch: { ignored: ['**/.shots/**'] } }, build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'footprints.html'] } } }; // the game, and its first version
 };

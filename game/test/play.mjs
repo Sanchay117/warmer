@@ -1,5 +1,5 @@
 // Plays the whole game in a real Chrome, in real time, with real key presses, and says how smooth it was.
-// Usage: node test/play-hands.mjs [--url=http://127.0.0.1:5199/hands.html] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone] [--sound=name] [--to=ship]
+// Usage: node test/play.mjs [--url=http://127.0.0.1:5199/] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone] [--sound=name] [--to=ship]
 // The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing. --sound keeps what it sounded like there too, as a file anyone can play. --to picks the lantern it walks to first: whale, light, ship, door or tree. --phone plays in a phone-sized window, with two thumbs instead of keys.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')).map(([k, ...v]) => [k, v.join('=') || true]));
 const [w, h] = (opt.size ?? (opt.phone ? '390x844' : '1280x720')).split('x').map(Number), goal = +(opt.goal ?? 4), wait = ms => new Promise(r => setTimeout(r, ms));
-const url = new URL(opt.url ?? 'http://127.0.0.1:5199/hands.html'); url.searchParams.set('fps', ''); for (const k of ['level', 'at', 'lit']) if (opt[k]) url.searchParams.set(k, opt[k]);
+const url = new URL(opt.url ?? 'http://127.0.0.1:5199/'); url.searchParams.set('fps', ''); for (const k of ['level', 'at', 'lit']) if (opt[k]) url.searchParams.set(k, opt[k]);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-')), chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, `--window-size=${w},${h}`, '--use-angle=metal', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 process.on('exit', () => chrome.kill()); // also when this script itself fails
 const stop = code => { chrome.kill(); setTimeout(() => { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); process.exit(code); }, 600); };

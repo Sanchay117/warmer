@@ -1,4 +1,4 @@
-// Robot players, each with their own browser storage, play the real game against a private Sui network. Sui goes slow and
+// For the first version (footprints.html). Robot players, each with their own browser storage, play the real game against a private Sui network. Sui goes slow and
 // falls over on the way. First, in another window: sui start --with-faucet --force-regenesis. Then: node test/players.mjs
 // It makes a new valley, starts its own copy of the game, and runs Firefox without a window in a throwaway profile.
 import assert from 'node:assert/strict';
@@ -35,7 +35,7 @@ const player = async () => {
   return {
     js, go: to => send('browsingContext.navigate', { context, url: to, wait: 'complete' }),
     // at: 'ride' starts at the sled, which is all a walk needs. Without it he plays from the ice.
-    async open(at) { await this.go(`${url}?hold&level=0${at ? `&at=${at}` : ''}`); return js(`for (let k = 0; !(window.W?.dev && W.before); k++) { if (k > 400) throw Error('did not start'); await sleep(50); } const b = W.before; return { beat: W.G.beat, follows: b.number ?? null, sui: b.sui, ours: !!b.ours, own: !!b.own, steps: b.steps.length, prints: W.trail.list.length, visit: W.G.beat === 'visit' ? text('visit') : null };`); },
+    async open(at) { await this.go(`${url}footprints.html?hold&level=0${at ? `&at=${at}` : ''}`); return js(`for (let k = 0; !(window.W?.dev && W.before); k++) { if (k > 400) throw Error('did not start'); await sleep(50); } const b = W.before; return { beat: W.G.beat, follows: b.number ?? null, sui: b.sui, ours: !!b.ours, own: !!b.own, steps: b.steps.length, prints: W.trail.list.length, visit: W.G.beat === 'visit' ? text('visit') : null };`); },
     walk: () => js(`return W.dev.run(430, { until: 'words' });`), // all the way back, up to the moment before he sits down for good
     stay: () => js(`const log = W.dev.run(430, { until: 'after' }), words = text('left'); return { log, words, beat: W.G.beat };`),
     end: hurry => js(`if (${!!hurry}) { const st = window.setTimeout; window.setTimeout = (f, ms) => st(f, ms / 20); } for (let k = 0; k < 600 && W.G.saved.state === 'sending'; k++) await new Promise(r => requestAnimationFrame(r)); W.dev.run(60, { until: 'end' }); await sleep(200); const { state, walk } = W.G.saved; return { state, number: walk?.number ?? null, found: walk?.found ?? null, ahead: walk?.ahead ?? null, line: document.querySelector('#end p').innerText, button: text('again'), small: [...document.querySelectorAll('#end small')].map(e => e.innerText).join(' ') };`),
