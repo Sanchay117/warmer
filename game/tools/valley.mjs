@@ -17,6 +17,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { getFaucetHost, requestSuiFromFaucetV2, requestSuiFromFaucetV3 } from '@mysten/sui/faucet';
 import { nets } from '../server/nets.js';
+import { wayThrough } from './ways.mjs';
 
 const game = path.resolve(import.meta.dirname, '..'), file = n => path.join(game, n), [, , cmd, ...rest] = process.argv, SUI = 1_000_000_000n, coins = v => (Number(v) / 1e9).toFixed(4);
 process.on('uncaughtException', e => { console.error(e.message); process.exit(1); });
@@ -42,7 +43,7 @@ if (cmd === 'show') {
   env.WARMER_NET = local ? 'localnet' : net;
   const { newest, down, purse, LANTERNS } = await import('../server/valley.js'), { total, now, sky } = await newest(0), p = await purse(), ago = ms => ms < 36e5 ? `${Math.round(ms / 6e4)} min` : `${(ms / 36e5).toFixed(1)} h`;
   console.log(`${total} ${total === 1 ? 'valley' : 'valleys'} in ${sky} on ${net}.\nThe keeper ${p.owner.slice(0, 10)}... has ${p.sui.toFixed(2)} SUI.`);
-  for (let n = total; n > 0;) { const { valleys } = await down(n); for (const v of valleys) console.log(`${String(v.number).padStart(5)}  ${new Date(v.since).toISOString()}  ${v.heldSince == null ? `nobody holds it yet, ${ago(now - v.since)}` : `held after ${ago(v.heldSince - v.since)}`}  at ${v.x}, ${v.z}  ${v.lanterns.map(k => LANTERNS[k]).join(', ')}${v.ours ? '  (ours)' : ''}`); n -= valleys.length; }
+  for (let n = total; n > 0;) { const { valleys } = await down(n); for (const v of valleys) console.log(`${String(v.number).padStart(5)}  ${new Date(v.since).toISOString()}  ${v.heldSince == null ? `nobody holds it yet, ${ago(now - v.since)}` : `held after ${ago(v.heldSince - v.since)}`}  at ${v.x}, ${v.z}  ${v.lanterns.map(k => LANTERNS[k]).join(', ')}${v.summer ? '  (summer)' : ''}${v.ours ? '  (ours)' : ''}`); n -= valleys.length; }
   process.exit(0);
 }
 
@@ -66,11 +67,11 @@ const build = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-
 const built = build(), tx = new Transaction(); tx.transferObjects([tx.publish(built)], me);
 const up = await go(tx, owner, 'Published'), made = end => Object.entries(up.objectTypes).find(([, t]) => t.endsWith(end))?.[0], pkg = up.effects.changedObjects.find(o => o.outputState === 'PackageWrite').objectId, sky = made('::valley::Sky'), cap = made('::valley::Owner');
 
-// The first valley is ours, and says so. The server gets its own key, which can add valleys and nothing else.
+// The first valley is ours, and says so. All ten lanterns burn there, so whoever falls all the way down ends in summer. The server gets its own key, which can add valleys and nothing else.
 // Its money sits in its balance, so players who finish together don't get in each other's way.
-const give = local ? 50n * SUI : (await balance(me)) * 8n / 10n, tx2 = new Transaction();
+const give = local ? 50n * SUI : (await balance(me)) * 8n / 10n, ours = [0, 3, 8, 1, 5, 6, 7, 2, 9, 4], tx2 = new Transaction();
 tx2.moveCall({ target: `${pkg}::valley::set_keeper`, arguments: [tx2.object(sky), tx2.object(cap), tx2.pure.address(keeper.toSuiAddress())] });
-tx2.moveCall({ target: `${pkg}::valley::close_our_hands`, arguments: [tx2.object(sky), tx2.object(cap), tx2.pure.vector('u8', crypto.getRandomValues(new Uint8Array(16))), tx2.pure.vector('u8', [0, 5, 4, 6, 7]), tx2.pure.u8(128 + 12), tx2.pure.u8(128 + 50)] });
+tx2.moveCall({ target: `${pkg}::valley::close_our_hands`, arguments: [tx2.object(sky), tx2.object(cap), tx2.pure.vector('u8', crypto.getRandomValues(new Uint8Array(16))), tx2.pure.vector('u8', ours), tx2.pure.u8(128 + 12), tx2.pure.u8(128 + 50), tx2.pure.vector('u8', Buffer.from(wayThrough(ours, 12, 50), 'base64'))] });
 tx2.moveCall({ target: '0x2::balance::send_funds', typeArguments: ['0x2::sui::SUI'], arguments: [tx2.balance({ balance: give }), tx2.pure.address(keeper.toSuiAddress())] });
 await go(tx2, owner, 'First valley made, keeper named and funded');
 

@@ -4,10 +4,10 @@ import { ridged } from '../shape.js';
 import { U, NOISE } from '../glsl.js';
 import { clamp, lerp, smooth, noise, fbm } from './shape.js';
 import { SKY, LAMPS } from './sky.js';
+import { SPOT, ROAM, mounds, hollow } from './plan.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
-export const SPOT = { start: [3, 86], whale: [12, 34], light: [-76, -24], ship: [68, -46], door: [-58, 56], tree: [70, 50], yetis: [-28, -4], carousel: [28, -14], water: [-6, -88] };
-export const ROAM = 128; // how far out he can walk
+export { SPOT, ROAM };
 
 const LINES = [ // where, how wide, how deep
   [[[0, 170], [7, 110], [-5, 55], [4, 0], [-3, -60], [3, -170]], 8, 2.2], // where one hand meets the other
@@ -21,8 +21,8 @@ const raw = (x, z) => {
   y += smooth(126, 440, q) * (60 + 28 * noise(c * 2.6 + 9, 2, s * 2.6)) + smooth(135, 300, q) * 26 * (ridged(x * 0.0105, z * 0.0105, 4) - 0.32);
   return y - smooth(455, 800, r) * 420;
 };
-const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23, yetis: 11, carousel: 13, water: 15 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) }));
-const height = (x, z) => { let y = raw(x, z); if (Math.hypot(x, z) < 200) y += creases(x, z); for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 2.4) y = lerp(f.y, y, smooth(f.r * 0.8, f.r * 2.4, d)); } return y; };
+const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23, yetis: 11, carousel: 13, water: 15, town: 12.5, phone: 3.4 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) + (k === 'phone' ? creases(x, z) : 0) })); // the telephone stands where two lines of the palm cross
+const height = (x, z) => { let y = raw(x, z); if (Math.hypot(x, z) < 200) y += creases(x, z); for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 2.4) y = lerp(f.y, y, smooth(f.r * 0.8, f.r * 2.4, d)); } return y + mounds(x, z); };
 
 // Snow on whatever faces up, rock where it is steep, warm pools round the lanterns
 export const snowfield = ({ steep = 0.5 } = {}) => {

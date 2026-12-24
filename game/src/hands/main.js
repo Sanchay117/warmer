@@ -23,10 +23,11 @@ import { loadCrowd, makeCrowd } from './crowd.js';
 import { loadHorse, makeCarousel } from './carousel.js';
 import { makeWaterfall } from './water.js';
 import { makeValleys } from './valleys.js';
+import { makePath } from './path.js';
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
 const view = makeView($('c'), { air: AIR, join: JOIN, uniforms: SKY, far: 9000 }), { scene, cam, grade } = view, sound = makeSound(), input = makeInput($('c'), $('hold'));
-const valleys = makeValleys(), asked = valleys.start(); // whose valley is in his hands. The answer comes while everything else loads.
+const valleys = makeValleys({ light: Math.trunc(+params.get('light')) || 0 }), asked = valleys.start(); // whose valley is in his hands. The answer comes while everything else loads.
 
 // ---------- the valley ----------
 const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
@@ -54,7 +55,7 @@ const light = () => {
 // ---------- words on the screen ----------
 const hint = (text, show = true) => { const e = $('hint'); if (show && text && e.dataset.t !== text) { e.dataset.t = text; e.innerHTML = text; } e.classList.toggle('on', !!show && !!text); };
 const HOLD = to => `Hold ${input.touch ? '<b class="dot"></b>' : '<b>Space</b>'} to ${to}`, WALK = () => input.touch ? 'Left thumb to walk. Right thumb to look.' : '<b>W A S D</b> to walk. Mouse to look.';
-const who = b => { const e = $('who'), t = b ? `<b>Number ${b.number}</b>${b.ours ? 'The first one. We lit it ourselves. There was nobody before it.' : valleys.about(b) + (b.number === valleys.was ? '. Your own.' : '')}` : ''; if (t && e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; } e.classList.toggle('on', !!b); };
+const who = b => { const e = $('who'), t = b ? `<b>Number ${b.number}</b>${b.ours ? 'The first one. We lit it ourselves. There was nobody before it.' : valleys.about(b)}` : ''; if (t && e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; } e.classList.toggle('on', !!b); };
 $('marks').innerHTML = wonders.map(() => '<i></i>').join(''); const marks = [...$('marks').children];
 
 // ---------- what happens ----------
@@ -129,7 +130,7 @@ const enter = {
     sound.breathe(0.3, 2, false); sound.chord(CHORDS[0], 1); [62, 66, 69].forEach((m, i) => sound.note(m, { v: 0.08, warm: 0.3, long: 2, at: 0.5 + i * 0.6 })); [90, 86, 81, 78, 74, 78, 74, 69, 66, 69, 66, 62, 57, 62, 57, 50, 45, 38].forEach((m, i) => sound.note(m, { v: 0.05 + 0.005 * i, warm: i / 17, long: 2, at: 3.4 + i * 0.55 })); }, // the further down, the warmer
   sky() { G.free = false; opening.run++; opening.aim(); rig.show(path(opening.view(opening.SHOTS)), 1); },
   mirror() { G.free = true; rig.rest = -0.47; rig.swing = 0.2; rig.fov = 66; rig.behind(opening.az); rig.follow(2.6); G.shut = G.still = G.nod = 0; past.length = 0; }, // it keeps the whole of the other one's face in the picture
-  dark() { if (!params.has('at') || valleys.net === 'localnet') valleys.keep(G.order, G.here?.x ?? lofi.pos.x, G.here?.z ?? lofi.pos.z); for (let i = 0; i < 4; i++) { const at = 1 + i * 1.15; sound.tone({ f: 54, slideTo: 38, v: 0.24, a: 0.01, d: 0.3, at, wet: 0.3 }); sound.tone({ f: 48, slideTo: 36, v: 0.17, a: 0.01, d: 0.3, at: at + 0.26, wet: 0.3 }); } G.after = true; G.free = false; sky.refreeze(); giant.root.visible = false; G.stars = 0; },
+  dark() { if (!params.has('at') || valleys.net === 'localnet') valleys.keep(G.order, G.here?.x ?? lofi.pos.x, G.here?.z ?? lofi.pos.z, way.packed); for (let i = 0; i < 4; i++) { const at = 1 + i * 1.15; sound.tone({ f: 54, slideTo: 38, v: 0.24, a: 0.01, d: 0.3, at, wet: 0.3 }); sound.tone({ f: 48, slideTo: 36, v: 0.17, a: 0.01, d: 0.3, at: at + 0.26, wet: 0.3 }); } G.after = true; G.free = false; sky.refreeze(); giant.root.visible = false; G.stars = 0; },
   out() { [50, 57, 62, 66, 69, 74, 78, 81].forEach((m, i) => sound.note(m, { v: 0.06 + 0.01 * i, warm: 0.5, long: 2.4, at: 0.3 + i * 0.62 })); G.free = false; const a = closeUp(), b = opening.view([[0, [0.8, 1.6, 5.4], [0, 2, -4], 62]])[0], gap = sky.line(2.5, 0.66); rig.show(t => {
     if (t < UPTO) { const e = Math.pow(clamp(t / UPTO, 0, 1), 2.7), p = b[1].clone().lerp(gap, e * 0.992); return { p, q: lookAt(b[1], b[2]).slerp(lookAt(b[1], gap), smooth(0, 0.35, e)), fov: 62 }; } // up into the crease between the two hands, and out between his own
     const u = smooth(UPTO, UPTO + 12, t), v = u * u * (3 - 2 * u), p = V().lerpVectors(beside(0.02, 1.36, 0.80), beside(0.5, 0.95, 7.6), v); p.y = Math.max(p.y, land.H(p.x, p.z) + 0.45); return { p, q: lookAt(p, lofi.cup.clone().lerp(beside(0, 3.0, 0), v)), fov: lerp(34, 50, v) }; }, 1.2); },
@@ -144,6 +145,7 @@ const enter = {
 // The part of the last screen that waits for an answer
 const tell = valleys.heard = () => { if (G.state !== 'end' || !$('mine')) return; const { me, ending, where } = valleys; $('mine').textContent = ending; $('deeper').hidden = !valleys.below || valleys.state === 'busy'; $('kept').textContent = where; if (me?.see && where) { const a = document.createElement('a'); Object.assign(a, { href: me.see, target: '_blank', rel: 'noopener', textContent: 'See yours' }); $('kept').append(' ', a); } };
 
+const way = makePath(); // where he walked, up to the ending. The next player sees it as a thread of light.
 const pose = { want: V(), carry: true, shut: 0, lift: 0, bow: 0, roll: 0, offer: 0, face: null }, past = []; // past: what he did a moment ago, for the one who does it after him
 const beats = {
   shut(dt, i) { G.opened = clamp(G.opened + (i.hold ? dt / 1.5 : -dt / 1.4), 0, 1); pose.shut = 1 - smooth(0.05, 1, G.opened); SKY.uLid.value = lofi.shut; hint(HOLD('open your hands'), G.t > 1.2 && G.opened < 0.35); G.gaze = lofi.cup; { const e = $('word'), t = valleys.welcome; if (t) e.textContent = t; e.classList.toggle('on', !!t && G.t > 1.8 && G.opened < 0.5); } if (G.opened >= 1) { $('word').classList.remove('on'); go('wake'); } },
@@ -230,6 +232,7 @@ const step = (dt, i = input.read()) => {
     lofi.lookYaw = ease(lofi.lookYaw, yaw, dt, 3.5); lofi.lookPitch = ease(lofi.lookPitch, pitch, dt, 3.5); const f = lofi.face; f.look.set(-Math.sin(clamp(yaw - lofi.lookYaw, -0.5, 0.5)), clamp(pitch - lofi.lookPitch, -0.3, 0.3) + (G.gaze === lofi.cup ? -0.25 : 0), -1).normalize(); f.update(dt);
   }
 
+  if (G.state === 'play' && !G.after) way.add(lofi.pos.x, lofi.pos.z);
   // The wind is somebody breathing: out over the valley, and in again
   const breath = Math.sin(T * 0.72), gust = smooth(0.42, 0.85, 0.5 + 0.5 * noise(T * 0.21, 3, 3)), cold = G.gutter ?? 0, quiet = G.state === 'sky' ? 1 - 0.75 * smooth(0, 1.5, G.t) : 1 - 0.85 * G.calm; G.wind = ease(G.wind, (0.35 + 0.3 * gust) * quiet + cold * 1.3, dt, 1.5); U.uGust.value = 0.2 + G.wind * 0.8; lofi.own.uBlow.value.set(Math.sin(lofi.yaw), 0, Math.cos(lofi.yaw)).multiplyScalar(-breath * G.wind * 0.8);
   const N = snow.uniforms, flow = breath * (2.5 + 9 * G.wind); N.uAt.value.copy(cam.position).add(V(0, 0, -9).applyQuaternion(cam.quaternion)); N.uTravel.value -= dt * flow; N.uWind.value = -flow; N.uAmt.value = (0.55 + 0.6 * G.wind) * (G.state === 'sky' ? 1 - 0.9 * smooth(1, 4, G.t) : S.open > 0.3 ? 0.15 + cold * 0.6 : 1); N.uLight.value.set(lofi.cup.x, lofi.cup.y, lofi.cup.z, 0.5 * (1 - pose.shut)); snow.m.visible = !(G.state === 'look' && G.t > 2.5) && !(G.state === 'fall' && (G.fall.d < 1.2 || G.fall.d > 45));
