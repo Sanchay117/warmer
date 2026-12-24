@@ -22,6 +22,20 @@ void main(){
   gl_FragColor = vec4(c * uK, 1.);
 }`;
 
+// One side of a butterfly, seen from above. p.x: out from the body, p.y: towards the head
+const WING = /* glsl */`
+varying vec2 vQ; varying vec3 vC; uniform float uOut;
+float both(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return max(a, b) + h * h * k * .25; }
+void main(){
+  vec2 p = vec2(vQ.x, -vQ.y), r = p - vec2(.02, .03), e = p - vec2(.37, -.33);
+  float rim = both((p.y - .10 - 1.22 * p.x + .42 * p.x * p.x) * .77, p.x - .74 - .25 * (p.y - .12) - .014 * sin(p.y * 25.), .14), fore = both(rim, .02 + .13 * p.x - p.y, .10); // a bowed front edge, a wavy outer one, a straight back one
+  float hind = (length(vec2(dot(e, vec2(.55,-.83)) / .48, dot(e, vec2(.83,.55)) / .36)) - 1.) * .38 + .010 * sin(atan(e.y, e.x) * 11.), body = (length((p - vec2(0., .03)) / vec2(.065, .43)) - 1.) * .065, horn = p.y > .42 && p.y < .84 ? abs(p.x - .02 - 1.05 * (p.y - .42) * (p.y - .42)) - .014 : 1.;
+  float d = min(min(fore, hind), min(body, horn)), a = clamp(.5 - d / fwidth(d), 0., 1.); if (a < .02) discard;
+  float edge = fore < hind ? smoothstep(-.15, -.10, rim) : smoothstep(-.10, -.06, hind), vein = smoothstep(.017, .006, length(r) * (.5 - abs(fract(atan(r.y, r.x) * 2.7 + .2) - .5)) / 2.7) * smoothstep(.12, .3, length(r)), dot1 = fore < hind ? smoothstep(.036, .022, length(vec2(rim + .065, mod(p.y, .13) - .065))) * step(.16, p.y) : 0.;
+  vec3 dark = vC * .05 + vec3(.014, .010, .014), c = vC * mix(.62, 1.08, smoothstep(.05, .6, length(r))); c = mix(c, dark, max(edge, vein * .55)); c = mix(c, vec3(1.), dot1 * .85); if (min(body, horn) < .008) c = dark;
+  gl_FragColor = vec4(c * (.52 + .73 * uOut), a);
+}`;
+
 export const makeDoor = (scene, land, [x, z]) => {
   const y = land.H(x, z), yaw = Math.atan2(4 - x, 22 - z), g = new THREE.Group(), rnd = seeded(41), glow = { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] }; g.position.set(x, y + 0.12, z); g.rotation.y = yaw; scene.add(g); g.updateMatrixWorld(true); const P = (a, b, c) => V(a, b, c).applyMatrix4(g.matrixWorld);
   const old = worn(0x6b5138, { glow, drift: 0.3, snow: 0.95, grain: [3, 0.5, 3] }), paint = worn(0x2d7268, { glow, drift: 0.12, snow: 0.3, grain: [2.4, 0.35, 2.4], rough: 0.7 }), stone = worn(0x5b606b, { drift: 0.4 }), brass = new THREE.MeshStandardMaterial({ color: 0xb98b3a, roughness: 0.35, metalness: 0.7 });
@@ -47,7 +61,7 @@ export const makeDoor = (scene, land, [x, z]) => {
   // Butterflies. Some of them stay with him afterwards.
   const NW = 34, wing = new THREE.InstancedBufferGeometry(), col = new Float32Array(NW * 4); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, 1, 0, -1, 1, 0, 1, 0, 0, 1, 0, 0, -1, -1, 0, -1, -1, 0, 1, 0, 0, 1], 3)); wing.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]);
   const flies = Array.from({ length: NW }, (_, i) => { const c = [[1, 0.55, 0.12], [1, 0.85, 0.3], [0.45, 0.75, 1], [1, 0.95, 0.9]][i % 4]; col.set([...c, rnd()], i * 4); return { p: V(), v: V(), s: rnd() * 90, home: V(), with: i < 9, out: rnd() * 5, size: 0.085 + rnd() * 0.05, yaw: 0 }; });
-  wing.setAttribute('aC', new THREE.InstancedBufferAttribute(col, 4)); const wm = new THREE.InstancedMesh(wing, new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uOut: SKY.uOut }, side: THREE.DoubleSide, vertexShader: 'attribute vec4 aC; uniform float uTime; varying vec2 vQ; varying vec3 vC; void main(){ float f = sin(uTime * (17. + aC.a * 8.) + aC.a * 60.) * .95 + .35, side = sign(position.x + 1e-6); vec3 p = position; vQ = vec2(abs(p.x), p.z); p = vec3(p.x * cos(f), abs(p.x) * sin(f), p.z); vC = aC.rgb * (.75 + .5 * sin(f)); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.); }', fragmentShader: 'varying vec2 vQ; varying vec3 vC; uniform float uOut; void main(){ float a = length((vQ - vec2(.46,-.36)) / vec2(.52,.56)), b = length((vQ - vec2(.36,.42)) / vec2(.40,.46)), d = min(a, b); if (d > 1.) discard; vec3 c = vC * mix(1., .16, smoothstep(.70, .90, d)); c = mix(c, vec3(1.), .8 * smoothstep(.12, .08, length(vQ - vec2(.72,-.52)))); gl_FragColor = vec4(c * (.75 + .5 * uOut), 1.); }' }), NW); wm.frustumCulled = false; wm.visible = false; scene.add(wm);
+  wing.setAttribute('aC', new THREE.InstancedBufferAttribute(col, 4)); const wm = new THREE.InstancedMesh(wing, new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uOut: SKY.uOut }, side: THREE.DoubleSide, vertexShader: 'attribute vec4 aC; uniform float uTime; varying vec2 vQ; varying vec3 vC; void main(){ float f = sin(uTime * (17. + aC.a * 8.) + aC.a * 60.) * .95 + .35, side = sign(position.x + 1e-6); vec3 p = position; vQ = vec2(abs(p.x), p.z); p = vec3(p.x * cos(f), abs(p.x) * sin(f), p.z); vC = aC.rgb * (.75 + .5 * sin(f)); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.); }', fragmentShader: WING, alphaToCoverage: true }), NW); wm.frustumCulled = false; wm.visible = false; scene.add(wm);
   const spot = P(2.7, 0, 1.3), lamp = V(spot.x, land.H(spot.x, spot.z) + HANG * 1.25, spot.z), lantern = makeLantern(scene, lamp, { size: 1.25, turn: yaw + Math.PI }), bloom = makeHalo(scene), M = new THREE.Matrix4(), q0 = new THREE.Quaternion(), middle = P(0, 1.7, 0.4);
   const w = { name: 'door', lantern, at: lamp, lit: 0, group: g, middle, block: [{ x, z, r: 1.15 }],
     shots: () => [[0, P(1.7, 1.3, 7.2), P(0.1, 1.9, 0), 46], [1.5, P(1.7, 1.3, 7.2), P(0.1, 1.9, 0), 46], [6.4, P(0.55, 1.75, 3.1), P(-0.12, 1.95, -2), 50], [8.6, P(0.4, 1.8, 2.5), P(-0.15, 2.0, -3), 52], [14, P(7.5, 5.6, 16.5), P(-0.6, 0.6, 3.5), 56], [18, P(8.6, 6.4, 18.5), P(-0.6, 0.6, 4.2), 56]],
