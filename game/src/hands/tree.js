@@ -1,8 +1,9 @@
 // A bare tree, full of birds asleep. Light climbs it, it blossoms, and all of them go up at once.
 import * as THREE from 'three';
-import { V, TAU, worn, makeLantern, HANG, clamp, lerp, smooth } from './stuff.js';
+import { V, TAU, worn, makeLantern, HANG, clamp, lerp, smooth, noise } from './stuff.js';
 import { U } from '../glsl.js';
 import { SKY, seeded } from './sky.js';
+import { makeBank } from './ground.js';
 import { makeBirds, BURST } from './birds.js';
 import { flow } from './rig.js';
 
@@ -30,6 +31,7 @@ export const makeTree = (scene, land, [x, z]) => {
     light: `float f = uClimb - vPath, vein = pow(max(0., 1. - abs(N1(vP * vec3(2.6, .55, 2.6) + 2.) - .47) * 7.), 3.); outgoingLight += (vec3(1.,.50,.16) * (smoothstep(0., .25, f) * exp(-max(f, 0.) * .85) * (.8 + 4.5 * vein) + smoothstep(0., 1., f) * vein * .5) + diffuseColor.rgb * vec3(1.,.62,.40) * uWarmth * smoothstep(0., 2., f) * (.35 + .1 * vPath));` } });
   bark.onBeforeCompile = (was => s => { was(s); s.vertexShader = s.vertexShader.replace('varying float vPath;', 'attribute float aPath; varying float vPath;'); })(bark.onBeforeCompile);
   const wood = new THREE.Mesh(geo, bark); wood.position.set(x, y, z); wood.scale.setScalar(SIZE); wood.castShadow = wood.receiveShadow = true; wood.frustumCulled = false; scene.add(wood);
+  makeBank(scene, land, (q, a) => { const r = lerp(0.7, 5.6, q), px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; return [px, pz, (0.34 + 0.10 * Math.sin(a * 5 + 2.2) + 0.30 * noise(px * 0.6, 4, pz * 0.6)) * Math.exp(-((Math.max(r - 1.2, 0) / 1.5) ** 2))]; }, { nr: 18, ns: 90 }); // the snow has drifted up round its roots
 
   // Blossom. Some of it is shaken loose when the birds go up, and lies glowing on the snow afterwards.
   const NB = buds.length, LOOSE = 1100, far = Math.max(...buds.map(b => b.path)), data = { position: [], aB: [], aTo: [] }; // aB: when it opens, a number of its own, its colour, whether it comes loose. aTo: which way it is thrown

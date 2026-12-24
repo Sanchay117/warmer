@@ -19,6 +19,8 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
     az: 0, sun: V(-0.16, 0.74, -0.65).normalize(), choir: 0, t: 0, fallen: 0, beat: 0,
     // Which way he turns to see the place where the two hands meet. p: from where.
     aim(p = lofi.pos) { o.az = Math.atan2(p.x - crack.x, p.z - crack.z); o.sun.copy(crack).sub(p).normalize(); return o.az; },
+    // The direction to keep clear, seen from p: between the place where they meet and where his whole face will be
+    way: p => (Math.atan2(p.x - crack.x, p.z - crack.z) + Math.atan2(0.3 * p.x, 471 + 0.3 * p.z)) / 2,
     // Where the camera stands: to his right, up, and behind him
     view(keys) { const right = V(Math.cos(o.az), 0, -Math.sin(o.az)), back = V(Math.sin(o.az), 0, Math.cos(o.az)), w = ([a, b, c]) => { const p = lofi.pos.clone().addScaledVector(right, a).addScaledVector(back, c); p.y = lofi.pos.y + b; return p; }; return keys.map(([t, p, l, f]) => { const q = w(p); q.y = Math.max(q.y, land.H(q.x, q.z) + 0.45); return [t, q, w(l), f]; }); },
     // Put his face in the sky. peek: 0 far off with both eyes on the valley, 1 one eye against the gap.
