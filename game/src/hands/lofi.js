@@ -11,6 +11,7 @@ const ID = Object.fromEntries(BONES.map(([n], i) => [n, i])), WRIST = [V(0.585, 
 export const loadLofi = async () => { const [trunk, head, headlow, mitt] = await Promise.all(['trunk', 'head', 'headlow', 'mitt'].map(loadYeti)); return { trunk, head, headlow, mitt }; };
 
 // ---------- fur and skin ----------
+// gFur: where the back of his hand turns into fur.
 // uFine: how much thinner each hair is than on small Lofi. uWarm: a light from below, xyz towards it, w how strong. uCut: a ball with none of his fur in it, and with none of the giant at all.
 // hand: the joints of a hand, for the creases across them and the prints on the tips of his fingers.
 const HANDY = /* glsl */`
@@ -31,7 +32,7 @@ export const furry = (shell, own, hand = null) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind, fluff; varying vec3 vKs, vP, vB, vWn, vWp; uniform float uShell, uLong; uniform vec3 uBlow;')
       .replace('#include <begin_vertex>', `vec3 transformed = position; vKs = vec3(step(.5, kind) * step(kind, 1.5), step(1.5, kind) * step(kind, 4.5), step(4.5, kind)); vP = position; vB = normal; float len = uLong * step(kind, .5) * fluff; transformed += normalize(normal + (vec3(0., -.5, 0.) + uBlow) * uShell) * len * uShell;`)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWn = normalize(mat3(modelMatrix) * objectNormal); vWp = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKs, vP, vB, vWn, vWp; float vK = 0.; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}\n${hand ? HANDY : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKs, vP, vB, vWn, vWp; float vK = 0., gFur = 0.; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}\n${hand ? HANDY : ''}`)
       .replace('#include <color_fragment>', `
         if (uCut.w > 0. && (uShell > 0. || uBig > 1.) && distance(vWp, uCut.xyz) < uCut.w) discard; float bare = vKs.x + vKs.y + vKs.z; vK = 1. - bare > max(vKs.x, max(vKs.y, vKs.z)) ? 0. : vKs.x > max(vKs.y, vKs.z) ? 1. : vKs.y > vKs.z ? 2. : 5.;
         float vHair = 0., isFur = 1. - smoothstep(.2, .6, bare), clump = vn(vP * vec3(17., 6., 17.) + 3.);
@@ -40,7 +41,7 @@ export const furry = (shell, own, hand = null) => {
         vec3 col = mix(vec3(.55,.61,.75), vec3(.97,.975,1.), .06 + .94 * pow(uShell, .8)) * (.90 + .12 * clump + .20 * vHair);
         float mottled = vn(vP * 30.) * .6 + vn(vP * 90.) * .4;
         if (vK > .5) { col = vec3(.125,.265,.60) * (.80 + .40 * mottled); if (uBig > 1.) col = mix(col, vec3(.72,.83,.97), smoothstep(.52, .70, N1(vP * 15. + 2.) * .55 + N1(vP * 60.) * .30 + .17 * normalize(vWn).y) * .7); }
-        ${hand ? 'handy(vP, normalize(vB)); col *= (1. - .42 * min(gCrease, 1.)) * (1. + .11 * gPrint) * (.86 + .30 * N1(vP * 70. + 7.));' : ''}
+        ${hand ? 'handy(vP, normalize(vB)); col *= (1. - .42 * min(gCrease, 1.)) * (1. + .11 * gPrint) * (.86 + .30 * N1(vP * 70. + 7.)); float strand = N1(vec3(vP.xy * 190., vP.z * 26.)); gFur = smoothstep(-.036, -.008, vP.z + (strand - .47) * .06); col = mix(col, vec3(.70,.75,.87) * (.72 + .62 * strand), gFur);' : ''}
         if (vK > 1.5) col = vec3(.54,.56,.63) * (.9 + .2 * mottled);
         if (vK > 4.5) col = vec3(.10,.20,.45);
         diffuseColor.rgb = mix(col, vec3(.62,.74,.92), uFrost * (.35 + .5 * vn(vP * 12.))) * uAlbedo; roughnessFactorHint = mix(.92, .62, step(.5, vK));`)
@@ -49,7 +50,7 @@ export const furry = (shell, own, hand = null) => {
         if (vK > .5 && uShell < .001) { vec3 q = vP * uFine, sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float ht = ((N1(q * 26.) - .47) * .0040 + (N1(q * 95. + 3.) - .47) * .0016) * uBig${hand ? ' + (N1(vP * 240. + 5.) - .47) * .0011 - min(gCrease, 1.3) * .0013 + gPrint * .00011' : ''}, dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(ht) * r1 + dFdy(ht) * r2)); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = roughnessFactorHint;')
       .replace('#include <opaque_fragment>', `vec3 wn = normalize(vWn); outgoingLight += diffuseColor.rgb * uFill * (.55 + .45 * wn.y) * uSelf + diffuseColor.rgb * vec3(1., .50, .20) * uWarm.w * (.10 + .90 * max(dot(wn, uWarm.xyz), 0.)) * mix(.55, 1., uShell + step(.5, vK));
-        if (uLeak.w > .001) { float ld = distance(vWp, uLeak.xyz); outgoingLight += vK > .5 ? uLeak.w * vec3(1., .26, .06) * (exp(-ld * ld * 520.) * 4.2 + exp(-ld * ld * 130.) * .30) : diffuseColor.rgb * uLeak.w * vec3(1., .40, .13) * exp(-ld * ld * 26.) * .8; } // his fingers glow where the light is close behind them\n#include <opaque_fragment>`);
+        if (uLeak.w > .001) { float ld = distance(vWp, uLeak.xyz); vec3 onFur = diffuseColor.rgb * uLeak.w * vec3(1., .40, .13) * exp(-ld * ld * 26.) * .8; outgoingLight += mix(vK > .5 ? uLeak.w * vec3(1., .26, .06) * (exp(-ld * ld * 520.) * 4.2 + exp(-ld * ld * 130.) * .30) : onFur, onFur, gFur); } // his fingers glow where the light is close behind them\n#include <opaque_fragment>`);
     s.fragmentShader = s.fragmentShader.replace('void main() {', 'float roughnessFactorHint = .9;\nvoid main() {');
   };
   mat.customProgramCacheKey = () => hand ? 'furry-hand' : 'furry'; return mat;
@@ -141,12 +142,12 @@ export const CUP = V(0, 1.16, -0.47), LOOK = V(0, 1.58, -0.6); // carried, and h
 export const makeLofi = (geo, land, opts) => {
   const bones = BONES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), mats = bones.map(b => b.matrixWorld), skeleton = new THREE.Skeleton(bones, BONES.map(M4)), me = makeBody(geo, skeleton, opts), { group } = me;
   const palm = [0, 1].map(() => ({ up: V(), to: V() })), y = {
-    ...me, me, skeleton, pos: V(), vel: V(), yaw: 0, carry: 0, shut: 0, lift: 0, bow: 0, roll: 0, lookYaw: 0, lookPitch: 0, cup: V(), cycle: 0, going: false, slope: 0, drop: 0, bank: 0, t: Math.random() * 9, feet: [0, 1].map(() => ({ p: V(), from: V(), yaw: 0, yaw0: 0, up: 0, pitch: 0, air: false, since: 0 })), onStep: null, floor: 0,
+    ...me, me, skeleton, pos: V(), vel: V(), yaw: 0, carry: 0, shut: 0, lift: 0, bow: 0, roll: 0, offer: 0, lookYaw: 0, lookPitch: 0, cup: V(), cycle: 0, going: false, slope: 0, drop: 0, bank: 0, t: Math.random() * 9, feet: [0, 1].map(() => ({ p: V(), from: V(), yaw: 0, yaw0: 0, up: 0, pitch: 0, air: false, since: 0 })), onStep: null, floor: 0,
     put(x, z, yaw = 0) { y.pos.set(x, land.H(x, z), z); y.yaw = yaw; y.floor = y.pos.y; y.vel.set(0, 0, 0); y.going = false; y.drop = 0; y.feet.forEach((f, i) => { y.stand(i, f.p); f.yaw = yaw; f.up = f.pitch = 0; f.air = false; }); },
     stand(i, out) { const s = i ? -1 : 1, x = y.pos.x + Math.cos(y.yaw) * 0.17 * s, z = y.pos.z - Math.sin(y.yaw) * 0.17 * s; return out.set(x, land.H(x, z), z); },
-    // want: speed and direction in the world. shut: hands closed over the light. lift: held up to look at. bow: head bent over it. roll: head tilted to one side.
-    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null } = {}) {
-      y.t += dt; const slow = (a, b, k) => lerp(a, b, 1 - Math.exp(-dt * k)); y.carry = clamp(y.carry + (carry ? dt / 0.5 : -dt / 0.5), 0, 1); y.shut = slow(y.shut, shut, 5); y.lift = slow(y.lift, lift, 3.2); y.bow = slow(y.bow, bow, 3.2); y.roll = slow(y.roll, roll, 7);
+    // want: speed and direction in the world. shut: hands closed over the light. lift: held up to look at. bow: head bent over it. roll: head tilted to one side. offer: hands open like a bowl, for somebody who looks into them.
+    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null, offer = 0 } = {}) {
+      y.t += dt; const slow = (a, b, k) => lerp(a, b, 1 - Math.exp(-dt * k)); y.carry = clamp(y.carry + (carry ? dt / 0.5 : -dt / 0.5), 0, 1); y.shut = slow(y.shut, shut, 5); y.lift = slow(y.lift, lift, 3.2); y.bow = slow(y.bow, bow, 3.2); y.roll = slow(y.roll, roll, 7); y.offer = slow(y.offer, offer, 3.2);
       y.vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() > y.vel.lengthSq() ? 5 : 9))); if (y.vel.lengthSq() < 1e-4) y.vel.set(0, 0, 0);
       const speed = Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)); y.yaw += off * (1 - Math.exp(-dt * 8));
       // Each foot lands and stays put while he passes over it, then swings on to its next spot
@@ -189,7 +190,7 @@ export const makeLofi = (geo, land, opts) => {
         const side = i ? -1 : 1, fore = mats[ID[i ? 'foreL' : 'foreR']], wrist = WRIST[i].clone().applyMatrix4(fore), along = wrist.clone().sub(V(side * 0.48, 1.14, 0.02).applyMatrix4(fore)).normalize(), z = smooth(0, 1, y.shut);
         const to = along.clone().lerp(V(-side * lerp(0.42, 0.5, z), lerp(0.14, 0.62, z), -1).normalize(), k).normalize(), up = V(-side, 0, -0.15).lerp(V(-side * lerp(0.55, 1.35, z), 1, lerp(0.1, 0.5, z)), k).normalize(); // up: the way his palm faces
         const zz = to.clone().negate(), xx = up.clone().cross(zz).normalize(), yy = zz.clone().cross(xx); const root = y.mitts[i].root; root.matrix.makeBasis(xx, yy, zz).setPosition(wrist.clone().addScaledVector(zz, -0.075)); root.matrixWorldNeedsUpdate = true;
-        y.mitts[i].set(lerp(0.32, lerp(0.42, 0.86, z), k), lerp(0.2, lerp(0.1, 0.55, z), k), lerp(0.2, 0.1, k));
+        const o = y.offer; y.mitts[i].set(lerp(0.32, lerp(lerp(0.42, 0.30, o), 0.86, z), k), lerp(0.2, lerp(lerp(0.1, -0.06, o), 0.55, z), k), lerp(0.2, lerp(0.1, 1.3, o * (1 - z)), k));
       }
       return y;
     },

@@ -142,7 +142,7 @@ const enter = {
 // The part of the last screen that waits for an answer
 const tell = valleys.heard = () => { if (G.state !== 'end' || !$('mine')) return; const { me, ending, where } = valleys; $('mine').textContent = ending; $('deeper').hidden = !valleys.below || valleys.state === 'busy'; $('kept').textContent = where; if (me?.see && where) { const a = document.createElement('a'); Object.assign(a, { href: me.see, target: '_blank', rel: 'noopener', textContent: 'See yours' }); $('kept').append(' ', a); } };
 
-const pose = { want: V(), carry: true, shut: 0, lift: 0, bow: 0, roll: 0, face: null }, past = []; // past: what he did a moment ago, for the one who does it after him
+const pose = { want: V(), carry: true, shut: 0, lift: 0, bow: 0, roll: 0, offer: 0, face: null }, past = []; // past: what he did a moment ago, for the one who does it after him
 const beats = {
   shut(dt, i) { G.opened = clamp(G.opened + (i.hold ? dt / 1.5 : -dt / 1.4), 0, 1); pose.shut = 1 - smooth(0.05, 1, G.opened); SKY.uLid.value = lofi.shut; hint(HOLD('open your hands'), G.t > 1.2 && G.opened < 0.35); G.gaze = lofi.cup; { const e = $('word'), t = valleys.welcome; if (t) e.textContent = t; e.classList.toggle('on', !!t && G.t > 1.8 && G.opened < 0.5); } if (G.opened >= 1) { $('word').classList.remove('on'); go('wake'); } },
   wake(dt, i) { pose.shut = 0; SKY.uLid.value = lofi.shut; G.gaze = G.t < 2.2 ? lofi.cup : null; G.lookUp = smooth(2.4, 3.6, G.t) * 0.35; $('title').classList.toggle('on', G.t > 4.9 && G.t < 10); if (G.t > 3.4 && !G.sung) { G.sung = true; tune(0, 13, 0.34, { v: 0.10, warm: 0.25, long: 1.6 }); } input.lock = G.t > 4; if (G.t > 10.6 || (G.t > 6.5 && (i.x || i.y))) { G.lookUp = 0; $('title').classList.remove('on'); go('play'); } },
@@ -162,7 +162,7 @@ const beats = {
     if (!G.n) { if (G.t < 6 || (!G.walked && G.t < 14)) hint(WALK(), G.t > 0.4); else if (G.t < 40 && (G.t < 13 || (G.walked ?? 0) < 26)) hint('Eight lanterns have gone out. Light the ones you find.', true); else hint('', false); }
     else if (offer) hint(HOLD(G.after && !valleys.below ? 'close your hands' : 'look into your hands'), !G.omen); else hint('', false);
   },
-  look(dt) { if (!G.dive.in && G.t > 3.3 && dive.dist(G.t - 3.3) < Math.log(dive.seen)) { const { at, yaw } = G.dive.small; G.dive.in = true; lofi.put(at.x, at.z, yaw); G.dive.yaw = yaw; lend(true); } const inside = G.dive.in; G.dim = inside ? 1 : lerp(1, 0.09, smooth(1.2, 4.6, G.t)); G.expo = inside ? 1 : lerp(1, 0.5, smooth(1.4, 4.4, G.t)); pose.want.set(0, 0, 0); pose.face = G.dive.yaw; pose.lift = 1; pose.bow = 0.6; pose.shut = 0; G.gaze = lofi.cup; if (G.t > 3.3 + dive.long) { dive.stop(); go('sky'); } },
+  look(dt) { if (!G.dive.in && G.t > 3.3 && dive.dist(G.t - 3.3) < Math.log(dive.seen)) { const { at, yaw } = G.dive.small; G.dive.in = true; lofi.put(at.x, at.z, yaw); G.dive.yaw = yaw; lend(true); } const inside = G.dive.in; G.dim = inside ? 1 : lerp(1, 0.09, smooth(1.2, 4.6, G.t)); G.expo = inside ? 1 : lerp(1, 0.5, smooth(1.4, 4.4, G.t)); pose.want.set(0, 0, 0); pose.face = G.dive.yaw; pose.lift = pose.offer = 1; pose.bow = 0.6; pose.shut = 0; G.gaze = lofi.cup; if (G.t > 3.3 + dive.long) { dive.stop(); go('sky'); } },
   sky(dt) { const t = G.t; pose.want.set(0, 0, 0); pose.face = opening.az; pose.lift = lerp(1, 0, smooth(2.4, 4.4, t)); pose.bow = lerp(0.6, 0, smooth(2.4, 3.6, t)); G.gaze = t < 2.4 ? lofi.cup : null; G.lookUp = lerp(0, 0.62, smooth(2.4, 4, t)) - 0.2 * smooth(18, 25, t); opening.play(t, dt); lofi.face.lid = lerp(1, 1.5, smooth(9, 12, t)); lofi.face.open = 0.5 * smooth(11, 12, t) * (1 - smooth(27, 29, t)); lofi.face.smile = 0.012 + 0.03 * smooth(27, 30, t); if (t > 31.5) go('mirror'); },
   mirror(dt, i) { // whatever he does, the other one does
     const t = G.t, cold = smooth(6, 9, t), idle = !i.x && !i.y && !i.hold; G.calm = 1 - cold;
@@ -179,7 +179,7 @@ const beats = {
     else { F.speed = ease(F.speed, -1.1, dt, 2.5); F.p = Math.max(IN, F.p + F.speed * dt); }
     n = Math.floor(F.p); s = F.p - n; const r = s < JOIN_AT ? n - 1 : n; if (r !== F.real) { if (r > 8 && F.go < 0) { F.p = 9 + s; settle(8); } else settle(r); } // on the way up nobody wants to pass all of them again
     F.d = s < JOIN_AT ? dive.deepAt(s) / K : dive.deepAt(s); F.small = list[F.real] ? placeOf(list[F.real]) : null; const inside = F.small ? smooth(2.4, 0.6, F.d) : 0; G.dim = lerp(1, 0.09, inside); G.expo = lerp(1, 0.5, inside);
-    pose.want.set(0, 0, 0); pose.face = lofi.yaw; pose.shut = F.go > 0 ? smooth(3.2, 9, F.d) : 0; pose.lift = 0.6; pose.bow = 0.35; G.gaze = F.d < 45 && F.d > 5 ? cam.position : lofi.cup; // each of them looks up as you come, and opens his hands
+    pose.want.set(0, 0, 0); pose.face = lofi.yaw; pose.shut = F.go > 0 ? smooth(3.2, 9, F.d) : 0; pose.offer = 1; pose.lift = 0.6; pose.bow = 0.35; G.gaze = F.d < 45 && F.d > 5 ? cam.position : lofi.cup; // each of them looks up as you come, and opens his hands
     who(F.go > 0 && ((s > 0.13 && s < 0.95) || F.speed > 0.4) ? list[n - 1] : null); hint(HOLD('come back up'), F.go > 0 && G.t > 4); if (F.go < 0 && F.p <= IN) { G.dim = G.expo = 1; settle(0); rig.show(restAt, 2); go('end'); }
   },
 };
@@ -217,7 +217,7 @@ const lamps = (dt, camera, cup = lofi.cup) => {
 // ---------- every frame ----------
 const topAt = new THREE.Matrix4(), one = V(), crown = (p, q) => { lofi.group.updateWorldMatrix(false, false); topAt.multiplyMatrices(lofi.group.matrixWorld, lofi.headAt.matrix).decompose(p, q, one); p.add(V(0, 0.285, 0.05).applyQuaternion(q)); }; // the top of his head
 const step = (dt, i = input.read()) => {
-  U.uTime.value += dt; G.time += dt; G.t += dt; const T = U.uTime.value; pose.want.set(0, 0, 0); pose.face = null; pose.shut = pose.lift = pose.bow = pose.roll = 0; G.gaze = null;
+  U.uTime.value += dt; G.time += dt; G.t += dt; const T = U.uTime.value; pose.want.set(0, 0, 0); pose.face = null; pose.shut = pose.lift = pose.bow = pose.roll = pose.offer = 0; G.gaze = null;
   if (G.focus && !i.hold) { if (!input.touch) document.querySelector(G.focus)?.focus({ preventScroll: true }); G.focus = null; }
   G.stroll = G.free && !G.glide && lofi.vel.lengthSq() > 9 ? (G.stroll ?? 0) + dt : 0; // how long he has been walking without a break: then he takes longer steps
   if (G.free && !G.glide && (i.x || i.y)) { const c = rig.yaw; pose.want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x).multiplyScalar(lerp(4.5, 5.9, smooth(1.5, 5, G.stroll))); goRound(lofi.pos, pose.want, blocks(), going, dt); }
