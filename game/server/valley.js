@@ -27,7 +27,7 @@ const valleys = async numbers => (await read(numbers.map(place))).map(tell);
 // The sky as it is now. Many players at once share one look at Sui.
 let recent = null;
 const look = async () => { const [s, c] = await read([at.sky, '0x6']); if (!s || !c) throw Error(`No sky at ${at.sky} on ${net}`); const { count, keeper, tickets } = Sky.parse(s); return { total: num(count), now: num(Clock.parse(c).now), keeper, tickets: tickets.id }; };
-const above = () => { if (!at.sky) throw Error(`The game is not on ${net} yet`); if (!recent || performance.now() - recent.t > 1000) { const p = look(); recent = { t: performance.now(), p }; p.catch(() => { recent = null; }); } return recent.p; };
+const above = () => { if (!at.sky) throw new Refused(501, `This copy of the game is not on ${net}.`); if (!recent || performance.now() - recent.t > 1000) { const p = look(); recent = { t: performance.now(), p }; p.catch(() => { recent = null; }); } return recent.p; };
 
 // The newest valley, which nobody holds yet, and how the player's own is doing
 export const newest = async me => {
@@ -48,7 +48,7 @@ const send = async ({ ticket, lanterns, x, z }) => {
 };
 
 export const keep = async body => {
-  if (!keeper || !at.sky) throw new Refused(503, 'This copy of the game cannot write to Sui.');
+  if (!keeper || !at.sky) throw new Refused(501, 'This copy of the game cannot write to Sui.');
   let ticket; try { ticket = fromBase64(body.ticket); } catch { /* not one */ }
   const { lanterns, x, z } = body ?? {}, spot = v => Number.isInteger(v) && v >= -MIDDLE && v < 256 - MIDDLE;
   if (ticket?.length !== 16 || !Array.isArray(lanterns) || lanterns.length > LANTERNS.length || !lanterns.every(n => Number.isInteger(n) && n >= 0 && n < 256) || !spot(x) || !spot(z)) throw new Refused(400, 'That is not a valley.');
