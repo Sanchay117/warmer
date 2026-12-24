@@ -8,7 +8,7 @@ import { makeBirds, BURST } from './birds.js';
 import { flow } from './rig.js';
 
 const SIZE = 1.42, FLOCK = 190, BLINK = [16.9, 18.9]; // when the moon shuts for a moment, with birds sitting on it
-export const wink = (t, a) => smooth(a, a + 0.22, t) * smooth(a + 0.62, a + 0.36, t);
+export const wink = (t, a, k = 1) => smooth(a, a + 0.22 * k, t) * smooth(a + 0.62 * k, a + 0.36 * k, t); // k: how many times slower
 export const makeTree = (scene, land, [x, z]) => {
   const y = land.H(x, z) - 0.15, rnd = seeded(77), runs = [], buds = [];
   // Every branch wanders a little, turns up towards the light, and splits

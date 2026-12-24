@@ -30,9 +30,11 @@ test('he only turns when something big is close ahead', () => {
 });
 
 test('nothing hides the moon when it blinks', () => {
-  const moon = { x: 176, y: 226, z: -322 }, H = () => 0, posts = names.map(k => ({ x: SPOT[k][0] + 4, z: SPOT[k][1] + 7 })), camera = (p, side) => { const a = Math.atan2(p.x - moon.x, p.z - moon.z); return { x: p.x + Math.cos(a) * side + Math.sin(a) * 4.8, y: 1, z: p.z - Math.sin(a) * side + Math.cos(a) * 4.8 }; }, seen = p => [-0.9, 0.9, -1.6, 1.6, -2.3, 2.3].some(side => sees(camera(p, side), moon, { posts, H }));
+  const moon = { x: 176, y: 226, z: -322 }, H = () => 0, posts = names.map(k => ({ x: SPOT[k][0] + 4, z: SPOT[k][1] + 7 })), camera = (p, side, back = 4.8, y = 1) => { const a = Math.atan2(p.x - moon.x, p.z - moon.z); return { x: p.x + Math.cos(a) * side + Math.sin(a) * back, y, z: p.z - Math.sin(a) * side + Math.cos(a) * back }; };
+  // The camera starts behind him and ends up close to his head, a little differently on an upright phone. The moon has to be in sight from both.
+  const wide = [0.62, 3.4, 0.62], tall = [0.25, 4.6, 0.85], seen = (p, [near, back, y] = wide) => [-0.9, 0.9, -1.6, 1.6, -2.3, 2.3].some(side => sees(camera(p, side), moon, { posts, H }) && sees(camera(p, Math.sign(side) * near, back, y), moon, { posts, H }));
   assert.equal(seen({ x: cx - 3.6, z: cz + 6.1 }), false, 'the roof of the merry-go-round is in front of it'); assert.equal(sees({ x: posts[0].x - 0.48 * 3, y: 1, z: posts[0].z + 0.88 * 3 }, moon, { posts, H }), false, 'so is a lantern');
-  for (let i = 0; i < 300; i++) { const a = seed() * 2 * Math.PI, p = somewhere(); let steps = 0; while (!seen({ x: p.x + Math.sin(a) * steps, z: p.z + Math.cos(a) * steps }) && steps < 60) steps++; assert.ok(steps < 45, `hidden for ${steps} m from ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`); }
+  for (let i = 0; i < 300; i++) { const a = seed() * 2 * Math.PI, p = somewhere(); let steps = 0; while (!seen({ x: p.x + Math.sin(a) * steps, z: p.z + Math.cos(a) * steps }, i % 2 ? tall : wide) && steps < 60) steps++; assert.ok(steps < 45, `hidden for ${steps} m from ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`); }
   assert.equal(inFront({ x: 0, z: 5 }, { x: 0, z: 0 }, [{ x: 0.2, z: 2, r: 0.4 }, { x: 3, z: 2, r: 0.4 }, { x: 0, z: -2, r: 0.4 }]), 1);
 });
 
