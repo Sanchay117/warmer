@@ -88,7 +88,9 @@ const dress = small => camera => {
   return () => { wonders.forEach((w, k) => { [w.lit, w.called, w.cracked] = was[k]; }); lamps(0, cam); g.position.copy(p); g.quaternion.copy(q); };
 };
 // In the other player's valley, the lanterns you left dark and they had lit are burning. Back in your own they are dark again, so they are still yours to light.
-const lend = on => { for (const k of G.lent) { const w = wonders[k]; w.lit = on ? LONG_AGO() : 0; w.called = w.cracked = on; w.swept = false; if (!on) w.reset?.(); } if (!on) G.lent = []; };
+const lend = on => { for (const k of G.lent) { const w = wonders[k]; douse(w); if (on) { w.lit = LONG_AGO(); w.called = w.cracked = true; } } if (!on) G.lent = []; };
+// Dark, and as if it had never burned. In somebody else's valley it just has, and without this it would only do half of what it does when you light it yourself.
+const douse = w => { w.lit = 0; w.called = w.cracked = w.swept = false; w.reset?.(); };
 // The camera comes round in front of him, from wherever it is, and from then on goes where `then` says
 const comeRound = (yaw, seconds, then) => { const o = lofi.pos, c = cam.position, a0 = Math.atan2(c.x - o.x, c.z - o.z), r0 = Math.hypot(c.x - o.x, c.z - o.z), h0 = c.y - o.y, f0 = rig.last ?? 62, side = angle(yaw + Math.PI - a0); return () => { const s = then(), t = G.t; if (t > seconds) return s; const e = smooth(0, seconds, t), a = a0 + side * e, r = lerp(r0, Math.hypot(s.p.x - o.x, s.p.z - o.z), e), p = V(o.x + Math.sin(a) * r, o.y + lerp(h0, s.p.y - o.y, e), o.z + Math.cos(a) * r); return { p, q: lookAt(p, V(o.x, o.y + 1.55, o.z).lerp(lofi.cup, smooth(0.2, 0.9, e))), fov: lerp(f0, s.fov, e) }; }; };
 // The last picture: him, from a little way off
@@ -98,7 +100,7 @@ const restAt = () => { const p = beside(0.5, 0.95, 7.6); p.y = Math.max(p.y, lan
 const PACE = 1 / 8, IN = 0.80, JOIN_AT = dive.sAt(dive.seen); // valleys a second in the first one, where it starts and stops, where one takes over from the last
 const plunge = (p, left) => Math.min(PACE * 1.36 ** Math.max(0, p - 1.4), 1.1, 0.17 * 1.5 ** Math.max(0, left - 0.4)); // slowly through the first, then faster and faster, and slowly again through the last few. left: how many are still below
 const settle = r => { // which one is around the camera now
-  const F = G.fall, b = r ? placeOf(valleys.list[r - 1]) : null; F.real = r; wonders.forEach((w, k) => { if (!b) [w.lit, w.called, w.cracked] = F.own[k]; else { w.lit = b.lit[k] ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; } }); const { at, yaw } = b ?? (G.rest ??= lastSpot(F.here.at)); lofi.put(at.x, at.z, yaw); prints.mesh.visible = by.tree.birds.m.visible = !r;
+  const F = G.fall, b = r ? placeOf(valleys.list[r - 1]) : null; F.real = r; wonders.forEach((w, k) => { if (b) { w.lit = b.lit[k] ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; } else if (F.own[k][0]) [w.lit, w.called, w.cracked] = F.own[k]; else douse(w); }); const { at, yaw } = b ?? (G.rest ??= lastSpot(F.here.at)); lofi.put(at.x, at.z, yaw); prints.mesh.visible = by.tree.birds.m.visible = !r;
   if (F.go > 0) sound.whoosh(lerp(0.10, 0.045, smooth(PACE, 1, F.speed)), clamp(0.6 / F.speed, 0.7, 3));
 };
 const falling = () => { const F = G.fall, n = Math.floor(F.p), s = F.p - n, b = valleys.list[n - 1]; return s >= JOIN_AT ? dive.fall(s, lofi.cup, lofi.yaw) : dive.small(dive.fall(s, cupOf(b.at, b.yaw), b.yaw)); };

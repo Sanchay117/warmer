@@ -34,7 +34,8 @@ export const makeLighthouse = (scene, land, [x, z]) => {
       glow.value[7].set(-2.1, 1.7, 9.5, lantern.power * 5); const k = smooth(4.9, 5.4, t), b = w.beam = smooth(5.2, 7.2, t); lensM.color.setRGB(0.02 + 16 * k, 0.03 + 10 * k, 0.04 + 4.4 * k); glassM.color.setRGB(0.02 + 1.3 * k, 0.027 + 0.72 * k, 0.04 + 0.27 * k);
       const d = top.distanceTo(cam.position); w.angle += dt * 0.36 * smooth(7, 9, t); const tilt = lerp(lerp(0.12, 0.62, smooth(5.4, 9.5, t)), 0.24, smooth(18, 26, t)), a = w.angle, c = Math.cos(tilt); SKY.uBeamTo.value.set(Math.sin(a) * c, Math.sin(tilt), Math.cos(a) * c, 0.045); SKY.uBeamAt.value.set(top.x, top.y, top.z, b);
       const facing = V(SKY.uBeamTo.value.x, SKY.uBeamTo.value.y, SKY.uBeamTo.value.z).dot(cam.position.clone().sub(top).normalize()); bloom.set(top, k * (0.9 + 5 * Math.pow(Math.max(0, facing), 24)), 2.4 + d * 0.05);
-    } };
+    },
+    reset() { w.angle = g.rotation.y; } }; // the camera counts on where the beam starts
   return w;
 };
 export { TOP };

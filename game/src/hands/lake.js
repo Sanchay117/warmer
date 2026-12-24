@@ -16,6 +16,7 @@ export const makeLake = (scene, land, [x, z]) => {
       if (t > 8.4 && !w.called) { w.called = true; w.call(sound); } if (t > blink) blink = t + 5 + Math.random() * 6;
       u.uOpen.value = smooth(11, 13.4, t) * (1 - shut); const k = 1 - Math.exp(-dt * 1.6), n = smooth(13.6, 15, t); // once awake, it watches him
       u.uLook.value.x += (clamp((p.x - w.eye.x) / 9, -1, 1) * 0.19 * n - u.uLook.value.x) * k; u.uLook.value.y += (clamp((w.eye.z - p.z) / 9, -1, 1) * 0.10 * n - u.uLook.value.y) * k;
-    } };
+    },
+    reset() { blink = 6; } };
   return w;
 };

@@ -80,7 +80,7 @@ export const makeBirds = (scene, nests, far, { x, y, z }, P, eye) => {
   const face = (fwd, up, q) => { a2.copy(fwd).negate().normalize(); a0.copy(up).cross(a2).normalize(); a1.copy(a2).cross(a0); return q.setFromRotationMatrix(M.makeBasis(a0, a1, a2)); };
   const LONG = { flock: 1.15, seat: 1.9, orbit: 2.2, through: 2.3, home: 9, crowd: 5, head: 3.2 }, crownQ = new THREE.Quaternion(), headV = V(), headWas = V(); let jolt = 0;
   const o = {
-    m, list, crowd: 0, az: 0, burst: false, late: false, guest: null, sunny: 0, // crowd: 1 everybody in here goes up, 2 the ones outside come in as well, 0.5 only those who sit on the moon stay up. late: from then on they live in the tree. guest: tells one of them where the top of his head is
+    m, list, crowd: 0, az: 0, burst: false, late: false, guest: null, sunny: 0, // crowd: 1 everybody in here goes up, 2 the ones outside come in as well, 0.5 only those who sit on the moon stay up. late: once they have been in the ending, they live in the tree. Whoever slept through it still has the whole way to the moon ahead. guest: tells one of them where the top of his head is
     // Where a bird of this kind should be now. Returns how large.
     place(kind, b, t, cam, him, to) {
       if (kind === 'flock') { const k = t - BURST - b.late, w = lerp(1, 4.2, smooth(OFF + 1.3, OUT, k)); way(k, to).addScaledVector(right, (b.r1 - 0.5) * 5 * w + 0.5 * Math.sin(k * 2.3 + b.turn)).addScaledVector(front, (b.r2 - 0.5) * 4 * w); to.y += (b.r3 - 0.5) * 6 * w + 0.6 * Math.sin(k * 1.9 + b.turn * 2); return Math.max(b.size * 1.15, to.distanceTo(cam.position) * 0.0092); }
@@ -99,7 +99,7 @@ export const makeBirds = (scene, nests, far, { x, y, z }, P, eye) => {
     reset() { for (const b of list) { Object.assign(b, { kind: 'home', t0: -99, live: false, sat: true, hop: 0, fold: 1, glow: 0, doze: 1, up: false, s: b.size }); b.p.copy(b.home); b.v.set(0, 0, 0); } Object.assign(o, { burst: false, late: false, was: false, guest: null, crowd: 0 }); first = true; },
     // t: seconds since the lantern was lit, 0 before
     update(dt, t, cam, sound, him) {
-      clock += dt; const lid = SKY.uLid.value; f.copy(SKY.uMoonAt.value).sub(cam.position); c.copy(cam.position).addScaledVector(f, NEAR); f.normalize(); r.copy(f).cross(UP).normalize(); u.copy(r).cross(f); const startled = lid > 0.35 && lid0 <= 0.35; lid0 = lid; if (o.crowd) o.was = true; else if (o.was) o.late = true; o.sunny += ((o.crowd === 2 ? 1 : 0) - o.sunny) * (1 - Math.exp(-dt * 0.8));
+      clock += dt; const lid = SKY.uLid.value; f.copy(SKY.uMoonAt.value).sub(cam.position); c.copy(cam.position).addScaledVector(f, NEAR); f.normalize(); r.copy(f).cross(UP).normalize(); u.copy(r).cross(f); const startled = lid > 0.35 && lid0 <= 0.35; lid0 = lid; if (o.crowd) o.was ||= t > 0; else if (o.was) o.late = true; o.sunny += ((o.crowd === 2 ? 1 : 0) - o.sunny) * (1 - Math.exp(-dt * 0.8));
       if (o.guest) { o.guest(a0, crownQ); if (dt > 0) { S.copy(a0).sub(headWas).divideScalar(dt); jolt += (Math.min(S.distanceTo(headV) / dt, 60) - jolt) * (1 - Math.exp(-dt * 7)); headV.copy(S); headWas.copy(a0); } }
       if (t > BURST + 1.5 && o.burst === 1) { o.burst = 2; if (t < BURST + 2.5) { sound.flutter(1.5, 3.2); sound.whoosh(0.4, 2.2); } }
       if (t > BURST && !o.burst) { o.burst = 1; if (t < BURST + 1) { sound.flutter(1.4, 2.4); for (let i = 0; i < 12; i++) chirp(sound, 0.055, Math.random() * 2.6); } }
