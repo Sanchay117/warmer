@@ -1,6 +1,6 @@
 // Plays the whole game in a real Chrome, in real time, with real key presses, and says how smooth it was.
 // Usage: node test/play-hands.mjs [--url=http://127.0.0.1:5199/hands.html] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone] [--sound=name] [--to=ship]
-// The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing. --sound keeps what it sounded like there too, as a file anyone can play. --to picks the lantern it walks to first: whale, light, ship, door or tree.
+// The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing. --sound keeps what it sounded like there too, as a file anyone can play. --to picks the lantern it walks to first: whale, light, ship, door or tree. --phone plays in a phone-sized window, with two thumbs instead of keys.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,8 +29,22 @@ await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceSc
 const ask = async expression => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
 
 const CODE = { w: ['KeyW', 'w', 87], a: ['KeyA', 'a', 65], s: ['KeyS', 's', 83], d: ['KeyD', 'd', 68], hold: ['Space', ' ', 32] }, down = new Set();
-const press = async want => { for (const k of Object.keys(CODE)) { const [code, key, n] = CODE[k]; if (want.includes(k) && !down.has(k)) { down.add(k); await send('Input.dispatchKeyEvent', { type: 'keyDown', code, key, windowsVirtualKeyCode: n }); } else if (!want.includes(k) && down.has(k)) { down.delete(k); await send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: n }); } } };
-let shots = 0; const shoot = async name => { if (!opt.shots) return; const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); fs.mkdirSync('.shots', { recursive: true }); fs.writeFileSync(`.shots/${opt.shots}-${String(++shots).padStart(2, '0')}-${name}.jpg`, Buffer.from(data, 'base64')); };
+const keys = async want => { for (const k of Object.keys(CODE)) { const [code, key, n] = CODE[k]; if (want.includes(k) && !down.has(k)) { down.add(k); await send('Input.dispatchKeyEvent', { type: 'keyDown', code, key, windowsVirtualKeyCode: n }); } else if (!want.includes(k) && down.has(k)) { down.delete(k); await send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: n }); } } };
+// A phone has no keys: the left thumb walks, the right one holds the round button
+let fingers = 0, before = ''; const touch = async pts => { if (pts.length || fingers) await send('Input.dispatchTouchEvent', { type: !pts.length ? 'touchEnd' : fingers ? 'touchMove' : 'touchStart', touchPoints: pts }); fingers = pts.length; };
+const thumbs = async want => {
+  const now = want.join(); if (now === before) return; const walked = /[wasd]/.test(before.replace('hold', '')), dx = want.includes('d') - want.includes('a'), dy = want.includes('s') - want.includes('w'), at = { id: 1, x: w * 0.25, y: h * 0.72 }; before = now;
+  const right = want.includes('hold') ? [{ id: 2, ...await ask("(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById('hold').getBoundingClientRect())") }] : [];
+  if (dx || dy) { if (!walked) await touch([at, ...right]); await touch([{ ...at, x: at.x + dx * 60, y: at.y + dy * 60 }, ...right]); } else await touch(right);
+};
+const press = opt.phone ? thumbs : keys;
+// Once, early on: drag the mouse or the right thumb, and see that the camera turns
+const lookAround = async () => {
+  const from = await ask('W.rig.yaw'), y = h * 0.4, x0 = w * 0.62, mouse = (type, x) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); await press([]);
+  for (let i = 0; i <= 10; i++) { const x = x0 + i * w * 0.02; if (opt.phone) await touch([{ id: 3, x, y }]); else await mouse(i ? 'mouseMoved' : 'mousePressed', x); await wait(16); } if (opt.phone) await touch([]); else await mouse('mouseReleased', x0 + w * 0.2);
+  const turned = (await ask('W.rig.yaw') - from) * 180 / Math.PI; console.log(`${since().padStart(6)} s    dragging the ${opt.phone ? 'right thumb' : 'mouse'} turned the camera ${turned.toFixed(0)} degrees`); if (Math.abs(turned) < 3) problems.push('looking around did nothing');
+};
+let shots = 0, looked = false; const shoot = async name => { if (!opt.shots) return; const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); fs.mkdirSync('.shots', { recursive: true }); fs.writeFileSync(`.shots/${opt.shots}-${String(++shots).padStart(2, '0')}-${name}.jpg`, Buffer.from(data, 'base64')); };
 
 const t0 = Date.now(), since = () => ((Date.now() - t0) / 1000).toFixed(1); await send('Page.navigate', { url: url.href });
 for (let i = 0; !(await ask('!!window.W?.ready').catch(() => false)); i++) { if (i > 300) { console.log('never got ready', problems); stop(1); } await wait(100); }
@@ -49,6 +63,7 @@ let scene = '', hint = '', stuck = 0, at = 0; const PICS = { shut: [1.4], wake: 
 for (;;) {
   const s = await ask(LOOK), name = s.glide ? 'at the ' + s.glide : s.state; if (name !== scene) { console.log(`${since().padStart(6)} s  ${name}${s.n ? `, ${s.n} lit` : ''}, level ${s.level}`); scene = name; at = Date.now(); stuck = 0; }
   if (s.hint !== hint) { hint = s.hint; if (hint) { console.log(`${since().padStart(6)} s    on screen: ${hint}`); if (opt.shots && s.state !== 'shut') { await wait(700); await shoot('hint'); } } }
+  if (!looked && s.state === 'play' && !s.glide && s.t > 1.5) { looked = true; await lookAround(); continue; }
   await press(s.keys); for (const t of PICS[s.state] ?? []) if (s.t >= t && !taken.has(s.state + t)) { taken.add(s.state + t); if (!(s.state === 'play' && s.n)) await shoot(s.state); }
   if (s.glide) for (const t of [2, 6, 11]) if ((Date.now() - at) / 1000 > t && !taken.has(s.glide + t)) { taken.add(s.glide + t); await shoot(s.glide); }
   if ((s.state === 'end' && s.t > 3.5) || (opt.until && s.state === opt.until && s.t > 0.3) || (+opt.until === s.n && s.state === 'play' && !s.glide)) break; if ((Date.now() - at) / 1000 > 150) { stuck = 1; break; } if (problems.some(p => p.startsWith('crash'))) break; await wait(60);
