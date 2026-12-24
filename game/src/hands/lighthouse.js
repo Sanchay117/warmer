@@ -27,7 +27,7 @@ export const makeLighthouse = (scene, land, [x, z]) => {
   const w = { name: 'light', lantern, at: lamp, lit: 0, top, group: g, beam: 0, angle: g.rotation.y,
     block: [{ x, z, r: 5.1 }],
     shots: () => [[0, P(5.6, 1.5, 15.5), P(-0.6, 8, 0), 58], [1.2, P(5.6, 1.5, 15.5), P(-0.6, 10, 0), 58], [5.4, P(4.4, 2.2, 14), P(0, 27, 0), 62], [6.6, P(4.4, 2.2, 14), P(0, 27, 0), 62], [11.5, P(20, 4, 44), P(-7, 32, -30), 66], [18, P(23, 4.6, 48), P(-9, 33, -30), 66]],
-    stand: P(3.3, 0, 10.5), gaze: top, least: 7.5,
+    stand: P(3.3, 0, 10.5), gaze: top, least: 15.4,
     light(sound) { NOTES.forEach((m, i) => sound.note(m, { v: 0.15, warm: 0.5, long: 2, at: 0.9 + i * 0.55 })); sound.note(78, { v: 0.15, warm: 0.6, long: 2, at: 0.9 + 6 * 0.55 }); for (const [m, a] of [[38, 5], [50, 5], [57, 5.06], [62, 5.1], [69, 5.15]]) sound.note(m, { v: 0.2, warm: 1, long: 3.4, at: a }); },
     update(dt, T, cam) {
       const t = w.lit; panes.forEach((p, i) => { p.k = t ? smooth(0.9 + i * 0.55, 1.25 + i * 0.55, t) * (0.9 + 0.1 * Math.sin(T * (3 + i) + i * 9)) : 0; p.m.color.setRGB(0.015 + 4.6 * p.k, 0.02 + 2.1 * p.k, 0.03 + 0.62 * p.k); glow.value[i].w = p.k * 0.85; const d = p.world.distanceTo(cam.position); p.halo.set(p.world, p.k * 0.55, 0.9 + d * 0.018); });

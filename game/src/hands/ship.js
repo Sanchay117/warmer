@@ -66,7 +66,7 @@ export const makeShip = (scene, land, [x, z]) => {
   const w = { name: 'ship', lantern, at: lamp, lit: 0, group: g, where,
     block: [-9.5, -3.2, 3.2, 9.5].map(q => { const p = P(0, 0, q); return { x: p.x, z: p.z, r: 6.4 }; }),
     shots: () => { const a = where(10), b = where(15), c = where(19); return [[0, P(21, 1.5, -9), P(2, 6.5, 1), 60], [1.4, P(21, 1.5, -9), P(2, 7.5, 1), 60], [5.6, P(29, 2.6, -7), P(0, 13, 0.5), 60], [7.2, P(30, 2.7, -8), P(0, 13.5, 0), 60], [10, P(30, 2.4, -14), a.clone().add(V(0, 12, 0)), 62], [15, P(27, 2.4, -20), b.clone().add(V(0, 11, 0)), 62], [18, P(26, 2.4, -22), c.clone().add(V(0, 10, 0)), 60]]; },
-    stand: P(12.0, 0, -4.3), get gaze() { return g.position.clone().add(V(0, 9, 0)); }, least: 8.5,
+    stand: P(12.0, 0, -4.3), get gaze() { return g.position.clone().add(V(0, 9, 0)); }, least: 12.2,
     light(sound) { [57, 62, 66, 69, 74, 78].forEach((m, i) => sound.note(m, { v: 0.12, warm: 0.7, long: 2, at: 0.9 + i * 0.34 })); for (const [m, a] of [[43, 5.7], [50, 5.7], [55, 5.8], [59, 5.9], [62, 6], [67, 6.2], [74, 7.4]]) sound.note(m, { v: 0.19, warm: 1, long: 3.4, at: a }); },
     update(dt, T, cam, sparks, sound) {
       const t = w.lit; own.uPort.value = t ? (t - 0.7) * 16 : -9; own.uSet.value = smooth(1.6, 4.4, t); own.uFill.value = smooth(2.6, 6, t) * (0.9 + 0.1 * Math.sin(T * 0.8)); own.uGlow.value = smooth(0.8, 3.4, t); string.uOn.value = smooth(0.8, 4.2, t) * (t ? 1.02 : 0); string.uH.value = innerHeight;

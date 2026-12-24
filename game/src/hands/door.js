@@ -65,7 +65,7 @@ export const makeDoor = (scene, land, [x, z]) => {
   const spot = P(2.7, 0, 1.3), lamp = V(spot.x, land.H(spot.x, spot.z) + HANG * 1.25, spot.z), lantern = makeLantern(scene, lamp, { size: 1.25, turn: yaw + Math.PI }), bloom = makeHalo(scene), M = new THREE.Matrix4(), q0 = new THREE.Quaternion(), middle = P(0, 1.7, 0.4);
   const w = { name: 'door', lantern, at: lamp, lit: 0, group: g, middle, block: [{ x, z, r: 1.15 }],
     shots: () => [[0, P(1.7, 1.3, 7.2), P(0.1, 1.9, 0), 46], [1.5, P(1.7, 1.3, 7.2), P(0.1, 1.9, 0), 46], [6.4, P(0.55, 1.75, 3.1), P(-0.12, 1.95, -2), 50], [8.6, P(0.4, 1.8, 2.5), P(-0.15, 2.0, -3), 52], [14, P(7.5, 5.6, 16.5), P(-0.6, 0.6, 3.5), 56], [18, P(8.6, 6.4, 18.5), P(-0.6, 0.6, 4.2), 56]],
-    stand: P(3.1, 0, 3.0), gaze: P(-0.4, 1.7, 0), least: 7.5,
+    stand: P(3.1, 0, 3.0), gaze: P(-0.4, 1.7, 0), least: 12.2,
     light(sound) { sound.creak(); for (const [m, a] of [[55, 1.9], [62, 2], [67, 2.15], [71, 2.3], [74, 2.5], [79, 2.9], [83, 3.6]]) sound.note(m, { v: 0.15, warm: 0.9, long: 3, at: a }); for (let i = 0; i < 9; i++) { const at0 = 3.4 + i * 0.9 + Math.random() * 0.5, f = 2700 + Math.random() * 1500; for (let k = 0; k < 2 + (i % 3); k++) sound.tone({ f, slideTo: f * (k & 1 ? 0.8 : 1.25), v: 0.018, a: 0.01, d: 0.07, at: at0 + k * 0.11, wet: 0.7 }); } },
     update(dt, T, cam, sparks, sound, lofi) {
       const t = w.lit, open = smooth(1.5, 4.8, t), k = Math.pow(open, 0.6); hinge.rotation.y = -1.95 * open + 0.02 * Math.sin(T * 0.9) * open; summer.uK.value = 0.6 * smooth(1.5, 2.3, t); pane.visible = grass.visible = flowers.visible = wm.visible = t > 0; GROUND.uDoor.value.w = k * 1.05; GROUND.uGrow.value = smooth(3, 15, t) * (t ? 1 : 0); shared.uH.value = innerHeight;
