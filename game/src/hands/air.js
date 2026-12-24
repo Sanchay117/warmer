@@ -1,0 +1,52 @@
+// The air inside the hands, and what is outside them
+import { NOISE } from '../glsl.js';
+
+// Night haze, lantern glow, the lighthouse beam, and daylight coming in between the fingers. Half size; colour in rgb, how much shows through in alpha.
+export const AIR = /* glsl */`
+precision highp float;
+varying vec2 vUv; uniform sampler2D tDepth, tShade; uniform mat4 uInv, uShadeM; uniform vec3 uCam, uMoon, uSun, uHaze, uFog; uniform float uTime, uSeed, uOut, uSunK, uMoonK, uThin, uFar, uBank; uniform vec4 uLamp[12], uBeamAt, uBeamTo; uniform int uSteps;
+${NOISE}
+float NL(vec3 p, float lod){ return textureLod(tN, p * .125, lod).r; }
+float coarse(float dt, float size){ return log2(max(dt * size * 4., 1.)); }
+void main(){
+  float z = texture2D(tDepth, vUv).x; vec4 w = uInv * vec4(vUv * 2. - 1., z * 2. - 1., 1.); w /= w.w; vec3 d = w.xyz - uCam; float L = length(d); d /= L; bool open = z >= .999999;
+  float ob = dot(uCam, d), oc = dot(uCam, uCam) - 640. * 640., oq = ob * ob - oc, t0 = oc > 0. && oq > 0. ? max(-ob - sqrt(oq), 0.) : 0.; // from far above, start where the valley's air begins
+  float end = min(open ? 1500. + t0 : L, 1500. + t0), T = 1., prev = t0; vec3 acc = vec3(0.);
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed * 5.588238, vec2(.06711056, .00583715))));
+  float m = dot(d, uMoon), s = dot(d, uSun), phN = .35 + 1.5 * pow(max(m, 0.), 5.) + .25 * max(-m, 0.), phS = .16 + .42 * pow(max(s, 0.), 2.) + 1.2 * pow(max(s, 0.), 9.);
+  vec3 night = vec3(.115,.165,.27) * phN * .55 * uMoonK + vec3(.012,.022,.046), day = uOut * vec3(.10,.125,.17);
+  for (int i = 0; i < 40; i++) { if (i >= uSteps) break;
+    float f = (float(i) + j) / float(uSteps), t = t0 + max(end - t0, 0.) * f * f * (.45 + .55 * f), dt = max(t - prev, 0.); prev = t; vec3 p = uCam + d * t;
+    float n = NL(p * .028 + vec3(uTime * .012, 0., -uTime * .02), coarse(dt, .028)), den = (uHaze.x * exp(-max(p.y - uHaze.z, 0.) / uHaze.y) + uThin * exp(-max(p.y - 420., 0.) * .012)) * (.35 + 1.35 * n);
+    if (uBank > .001) { float r = length(p.xz), b = smoothstep(560., 900., r) * smoothstep(1500., 1250., r); if (b > 0.) { float q = NL(vec3(p.xz * .0034, uTime * .006), 0.) * .62 + NL(p * vec3(.011, .017, .011) + vec3(uTime * .01, 0., 0.), coarse(dt, .011)) * .38; den += uBank * b * smoothstep(120., -60., p.y - 40. - 620. * (q - .32)) * .011; } }
+    vec3 li = night + day; if (uSunK > .001) { vec4 q = uShadeM * vec4(p, 1.); li += vec3(1., .80, .52) * uSunK * phS * texture2D(tShade, q.xy).r; }
+    for (int k = 0; k < 12; k++) { if (uLamp[k].w < .001) continue; vec3 e = p - uLamp[k].xyz; li += vec3(1., .42, .12) * uLamp[k].w / (dot(e, e) + 2.5); }
+    if (uBeamAt.w > .001) { vec3 e = p - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), wd = .7 + max(a, 0.) * uBeamTo.w; li += vec3(1., .72, .36) * uBeamAt.w * smoothstep(-1., 2., a) * exp(-r * r / (wd * wd)) * 58. / (wd * wd * .35 + 9.) * exp(-max(a, 0.) * .0022); den += .0016 * uBeamAt.w * exp(-r * r / (wd * wd)) * step(0., a); }
+    float a = 1. - exp(-den * dt); acc += T * a * li; T *= 1. - a; if (T < .01) break;
+  }
+  if (!open && L > 700.) { float a = 1. - exp(-(L - 700.) * uFar); acc += T * a * uFog * uOut * .8 * (1. + 1.2 * pow(max(s, 0.), 9.)); T *= 1. - a; } // whoever is out there is a long way off
+  gl_FragColor = vec4(acc, T);
+}`;
+
+// Puts the air over the picture without bleeding across edges. Where there is nothing at all, you see out.
+export const JOIN = /* glsl */`
+precision highp float; varying vec2 vUv; uniform sampler2D tCol, tDepth, tAir; uniform vec2 uLow; uniform mat4 uInv; uniform vec3 uCam, uSun, uFog; uniform float uNear, uFar, uOut, uTime;
+${NOISE}
+float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
+vec3 sky(vec3 d){
+  float h = max(d.y, 0.), s = max(dot(d, uSun), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55));
+  vec3 day = mix(uFog, vec3(.13,.27,.60), smoothstep(.0, .80, h)); float c = N1(vec3(d.xz / (d.y + .35) * 2.2, uTime * .01)), c2 = N1(vec3(d.xz / (d.y + .35) * 5.5 + 3., uTime * .015)); day = mix(day, vec3(1.05,.86,.72), smoothstep(.44, .72, c * .7 + c2 * .35) * .50 * smoothstep(-.02, .2, d.y));
+  day += vec3(1.2,.70,.30) * pow(s, 12.) * .60 + vec3(2.6,2.0,1.2) * pow(s, 110.) + vec3(26.,21.,14.) * smoothstep(.9994, .9998, s);
+  return night * max(1. - uOut, 0.) + day * uOut;
+}
+void main(){
+  float z = texture2D(tDepth, vUv).x, Z = lin(z);
+  vec2 g = vUv * uLow - .5, b = floor(g), f = g - b; vec4 air = vec4(0.); float sum = 0.;
+  for (int j = -1; j < 3; j++) for (int i = -1; i < 3; i++) {
+    vec2 q = (b + vec2(i, j) + .5) / uLow, r = abs(vec2(i, j) - f); float k = max(0., 1. - r.x * .5) * max(0., 1. - r.y * .5) / (.02 + abs(lin(texture2D(tDepth, q).x) - Z) / Z);
+    air += texture2D(tAir, q) * k; sum += k;
+  }
+  air /= max(sum, 1e-5); vec3 c = texture2D(tCol, vUv).rgb;
+  if (z >= .999999) { vec4 w = uInv * vec4(vUv * 2. - 1., 1., 1.); c = sky(normalize(w.xyz / w.w - uCam)); }
+  gl_FragColor = vec4(max(c * air.a + air.rgb, 0.), 1.);
+}`;

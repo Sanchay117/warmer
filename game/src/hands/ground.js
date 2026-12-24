@@ -1,0 +1,77 @@
+// The valley floor. It is the hollow of two hands under deep snow, and from high up you can see the lines in the palms.
+import * as THREE from 'three';
+import { ridged } from '../shape.js';
+import { U, NOISE } from '../glsl.js';
+import { clamp, lerp, smooth, noise, fbm } from './shape.js';
+import { SKY } from './sky.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
+export const SPOT = { start: [3, 86], whale: [12, 34], light: [-76, -24], ship: [68, -46], door: [-58, 56], tree: [70, 50] };
+export const ROAM = 128; // how far out he can walk
+
+const LINES = [ // where, how wide, how deep
+  [[[0, 170], [7, 110], [-5, 55], [4, 0], [-3, -60], [3, -170]], 8, 2.2], // where one hand meets the other
+  [[[-24, -146], [-64, -88], [-80, -18], [-62, 52], [-20, 120]], 6.5, 1.9], [[[26, -146], [62, -92], [82, -28], [68, 46], [26, 118]], 6.5, 1.9],
+  [[[-150, -66], [-72, -96], [0, -70], [72, -94], [150, -62]], 6, 1.7], [[[-148, 12], [-68, -4], [0, 14], [68, -2], [148, 16]], 6, 1.5],
+].map(([p, w, d]) => ({ pts: new THREE.CatmullRomCurve3(p.map(([x, z]) => V(x, 0, z))).getPoints(60), w, d }));
+const creases = (x, z) => { let y = 0; for (const { pts, w, d } of LINES) { let best = 1e9; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], ex = b.x - a.x, ez = b.z - a.z, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez), 0, 1), q = (x - a.x - ex * t) ** 2 + (z - a.z - ez * t) ** 2; if (q < best) best = q; } y -= d * Math.exp(-best / (w * w)); } return y; };
+const raw = (x, z) => {
+  const r = Math.hypot(x, z) || 1, c = x / r, s = z / r, q = r + 24 * noise(c * 1.7 + 3, 5, s * 1.7) + 8 * noise(x * 0.03, 8, z * 0.03);
+  let y = 3.4 * fbm(x * 0.012 + 4, 1.7, z * 0.012, 4) + 0.8 * fbm(x * 0.06, 9, z * 0.06, 3);
+  y += smooth(126, 440, q) * (60 + 28 * noise(c * 2.6 + 9, 2, s * 2.6)) + smooth(135, 300, q) * 26 * (ridged(x * 0.0105, z * 0.0105, 4) - 0.32);
+  return y - smooth(455, 800, r) * 420;
+};
+const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) }));
+const height = (x, z) => { let y = raw(x, z); if (Math.hypot(x, z) < 200) y += creases(x, z); for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 2.4) y = lerp(f.y, y, smooth(f.r * 0.8, f.r * 2.4, d)); } return y; };
+
+// Snow on whatever faces up, rock where it is steep, warm pools round the lanterns
+export const snowfield = ({ steep = 0.5 } = {}) => {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }); mat.userData.under = true;
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uSteep: { value: steep }, uFoot: GROUND.uFoot, uGrass: GROUND.uGrass, uGrow: GROUND.uGrow, uDoor: GROUND.uDoor, tN: U.tN, uTime: U.uTime, uGust: U.uGust }, SKY);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vWN;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vW, vWN; uniform sampler2D tShade; uniform mat4 uShadeM; uniform vec3 uFoot; uniform float uSteep, uTime, uGust, uOut, uSunK, uGrow; uniform vec4 uLamp[12], uBeamAt, uBeamTo, uGrass, uDoor; float gRock, gSpark, gBlow, gGreen; vec3 gN;\n${NOISE}
+      float past(vec3 p){ if (uSunK < .001) return 1.; vec2 q = (uShadeM * vec4(p, 1.)).xy; return .2 * (texture2D(tShade, q).r + texture2D(tShade, q + vec2(.0012, .0005)).r + texture2D(tShade, q + vec2(-.0005, .0012)).r + texture2D(tShade, q + vec2(-.0012, -.0005)).r + texture2D(tShade, q + vec2(.0005, -.0012)).r); }`)
+      .replace('#include <normal_fragment_maps>', `
+        vec3 wn = normalize(vWN); float dist = length(vW - cameraPosition), n1 = N1(vW * .09), n2 = N1(vec3(vW.x * .47 + vW.z * .17, vW.y * .9, vW.z * .47 - vW.x * .17));
+        gRock = 1. - smoothstep(uSteep - .1, uSteep + .1, wn.y + (n1 - .47) * .75 + (n2 - .47) * .3); float near = exp(-dist * .02);
+        vec3 g = NG(vW * mix(vec3(1.6, 1.6, .9), vec3(1.1, 2.4, 1.1), gRock)), g2 = NG(vW * .22 + 3.1); wn = normalize(wn - g * near * mix(.10, .42, gRock) - g2 * exp(-dist * .0022) * mix(.10, .5, gRock));
+        gSpark = (1. - gRock) * step(.9982, h31(floor(vW * 90.))) * exp(-dist * .16);
+        gBlow = smoothstep(.5, .78, N1(vec3(vW.x * .42, vW.y * .2, vW.z * .07 + uTime * .55)) + (N1(vec3(vW.x * .1, 3., vW.z * .03 + uTime * .22)) - .47) * .7) * uGust * (1. - gRock) * exp(-dist * .016);
+        vec2 gp = vW.xz - uGrass.xy; float ga = dot(normalize(gp + 1e-4), vec2(sin(uGrass.z), cos(uGrass.z))), gr = length(gp); gGreen = uGrow > .001 ? smoothstep(1.2, -1.2, gr - uGrass.w * uGrow * (.55 + .45 * smoothstep(-.2, .8, ga)) + (n2 - .47) * 5. + (n1 - .47) * 7.) * step(gr, 60.) : 0.;
+        gN = wn; normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`)
+      .replace('#include <lights_physical_fragment>', `
+        diffuseColor.rgb = mix(vec3(.80,.86,.95), mix(vec3(.055,.068,.095), vec3(.14,.16,.2), n2), gRock);
+        if (gGreen > .001) { vec3 low = mix(vec3(.055,.13,.025), vec3(.17,.30,.06), n2) * (.7 + .6 * N1(vW * 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, low, gGreen); gSpark *= 1. - gGreen; gBlow *= 1. - gGreen; }
+        roughnessFactor = mix(.82, .95, gRock);\n#include <lights_physical_fragment>`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= past(vW);').replace('( NUM_POINT_LIGHTS > 0 )', '0'))
+      .replace('#include <opaque_fragment>', `
+        vec3 pool = vec3(0.); for (int i = 0; i < 12; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vW; float r2 = dot(q, q); pool += vec3(1., .45, .15) * uLamp[i].w * (.16 + .84 * max(dot(gN, q / sqrt(r2)), 0.)) / (.9 + r2 * .062) * smoothstep(2600., 200., r2); }
+        if (uBeamAt.w > .001) { vec3 e = vW - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), w = .7 + max(a, 0.) * uBeamTo.w * 1.5; pool += vec3(1., .74, .40) * uBeamAt.w * step(0., a) * exp(-r * r / (w * w)) * (.25 + .75 * max(dot(gN, -uBeamTo.xyz), 0.)) * 2.4; }
+        if (uDoor.w > .001) { vec2 e = vW.xz - uDoor.xy; float c = cos(uDoor.z), s = sin(uDoor.z), u = e.x * c - e.y * s, v = e.x * s + e.y * c; pool += vec3(1.25,1.06,.70) * uDoor.w * 1.7 * smoothstep(-.1, .4, v) * smoothstep(1.35 + v * 1.2, .55 + v * .5, abs(u)) / (1. + v * v * .012) * (.35 + .65 * max(dot(gN, normalize(vec3(-s, .4, -c))), 0.)); }
+        outgoingLight += diffuseColor.rgb * pool * .9 + gSpark * (reflectedLight.directDiffuse * 5. + pool * 2.) + gBlow * (vec3(.10,.145,.23) * (1. - uOut * .5) + reflectedLight.directDiffuse * .5) * .55;
+        vec2 ft = vW.xz - uFoot.xz; outgoingLight *= 1. - .55 * exp(-dot(ft, ft) * 5.);
+        #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'snowfield'; return mat;
+};
+// Shared by every patch of snow: where he stands, and the summer that comes out of the door (x, z, which way, how far)
+export const GROUND = { uFoot: { value: V(0, -99, 0) }, uGrass: { value: new THREE.Vector4(0, 0, 0, 22) }, uGrow: { value: 0 }, uDoor: { value: new THREE.Vector4(0, 0, 0, 0) } };
+
+export const makeGround = scene => {
+  const E = 156, n = E * 2 + 1, h = new Float32Array(n * n); for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) h[i + n * k] = height(i - E, k - E);
+  const cell = (i, k) => h[clamp(i, 0, n - 1) + n * clamp(k, 0, n - 1)];
+  const H = (x, z) => { const a = x + E, b = z + E; if (a < 0 || b < 0 || a > n - 1 || b > n - 1) return height(x, z); const i = Math.floor(a), k = Math.floor(b), u = a - i, v = b - k; return (cell(i, k) * (1 - u) + cell(i + 1, k) * u) * (1 - v) + (cell(i, k + 1) * (1 - u) + cell(i + 1, k + 1) * u) * v; };
+  const land = { H, N: (x, z, e = 0.35, out = V()) => out.set(land.H(x - e, z) - land.H(x + e, z), 2 * e, land.H(x, z - e) - land.H(x, z + e)).normalize(), meshes: [] }, mat = snowfield();
+  const add = g => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); land.meshes.push(m); return m; }, C = 52;
+  for (let kz = 0; kz < n - 1; kz += C) for (let kx = 0; kx < n - 1; kx += C) {
+    const pos = [], nor = [], idx = []; for (let k = 0; k <= C; k++) for (let i = 0; i <= C; i++) { const a = kx + i, b = kz + k, o = k * (C + 1) + i, v = V(cell(a - 1, b) - cell(a + 1, b), 2, cell(a, b - 1) - cell(a, b + 1)).normalize(); pos.push(a - E, cell(a, b), b - E); nor.push(v.x, v.y, v.z); if (i < C && k < C) idx.push(o, o + C + 1, o + 1, o + 1, o + C + 1, o + C + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); add(g);
+  }
+  { // everything further off, in rings
+    const nr = 74, ns = 300, pos = [], idx = []; for (let i = 0; i <= nr; i++) { const r = 140 * (960 / 140) ** (i / nr); for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, x = Math.sin(a) * r, z = Math.cos(a) * r; pos.push(x, height(x, z) - (Math.max(Math.abs(x), Math.abs(z)) < E + 2 ? 1.2 : 0), z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + ns + 1, o + 1, o + 1, o + ns + 1, o + ns + 2); } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g);
+  }
+  return land;
+};
