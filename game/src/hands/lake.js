@@ -5,7 +5,7 @@ import { snowfield } from './ground.js';
 import { SKY } from './sky.js';
 
 export const makeLake = (scene, land, [x, z]) => {
-  const whale = makeWhale(scene, land, [x, z], -0.16, { shore: snowfield({ steep: 0.2 }), hang: HANG * 1.25, post: false }), { top, at, uniforms: u } = whale, lantern = makeLantern(scene, at, { size: 1.25 }), P = (a, b, c) => V(x + a, top + b, z + c); let blink = 6;
+  const whale = makeWhale(scene, land, [x, z], -0.16, { shore: snowfield({ steep: 0.2 }), hang: HANG * 1.25, post: false }), { top, at, uniforms: u } = whale, lantern = makeLantern(scene, at, { size: 1.25 }), P = (a, b, c) => V(x + a, top + b, z + c); let blink = 6; u.uHand.value = SKY.uLamp.value[0]; u.uAur = SKY.uAur;
   const w = { name: 'whale', lantern, at, lit: 0, top, uniforms: u, block: [], eye: V(x + 0.4, top - 2.9, z + 3),
     shots: () => [[0, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 50], [1.6, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 50], [7.6, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [9.2, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [13.2, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 42], [17.5, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 40]],
     stand: P(-4.9, 0, 1.4), gaze: P(0.4, -1, 3), least: 14.2,

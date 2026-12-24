@@ -9,7 +9,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2
 
 const ICE = /* glsl */`
 precision highp float;
-varying vec3 vW; uniform vec3 uAt, uLamp, uMoon, uFoot; uniform vec2 uLook; uniform float uHeat, uMelt, uTime, uOpen, uTurn, uMoonK, uDay;
+#include <common>
+#include <bsdfs>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
+varying vec3 vW; uniform vec3 uAt, uLamp, uMoon, uFoot; uniform vec4 uHand, uAur; uniform vec2 uLook; uniform float uHeat, uMelt, uTime, uOpen, uTurn, uMoonK, uDay;
 ${NOISE}
 #define STEPS 56
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
@@ -77,6 +82,8 @@ void main(){
   vec3 I = normalize(vW - cameraPosition); float far = distance(vW, cameraPosition), toLamp = distance(vW.xz, uLamp.xz);
   vec2 P = vW.xz; float nn = N1(vec3(P * .30, 1.)), n2 = N1(vec3(P * 1.3, 2.)), edge = distance(P, uAt.xz);
   vec3 g = NG(vec3(P * .55, 3.)); vec3 N = normalize(vec3(g.x * .022, 1., g.z * .022));
+  // The light he carries, by the same rule as on the snow round the ice (snowfield), or it would stop dead at the shore. And what stands in the moonlight.
+  vec3 toH = uHand.xyz - vW; float h2 = dot(toH, toH), hand = uHand.w * (.16 + .84 * max(dot(normalize(vec3(g.x * .12, 1., g.z * .12)), toH / sqrt(h2 + 1e-4)), 0.)) / (.9 + h2 * .062) * smoothstep(2600., 200., h2), sh = getShadowMask();
 
   // Down through the ice
   vec3 rd = refract(I, N, 1. / 1.27), L = vec3(uLamp.x, uAt.y + .4, uLamp.z); float t = .02, d = 1.; vec3 q; bool hit = false;
@@ -95,16 +102,16 @@ void main(){
   col = col * T * (1. + 1.6 * uDay) + deep * (1. - T) + vec3(.95,.44,.15) * uHeat * glow * .034 + (vec3(.0015,.0085,.0125) * uMoonK + vec3(.016,.060,.080) * uDay) * uMelt * (1. - exp(-t * .08));
 
   // Cracks and frozen bubbles, at different depths so they slide over each other as you walk
-  float lampOn = uHeat * 3.4 / (1. + toLamp * toLamp * .11), clear = exp(-far * .03); vec3 lit = vec3(.12,.19,.31) * uMoonK + vec3(1., .55, .22) * lampOn; float cr = 0., bu = 0.;
+  float lampOn = uHeat * 3.4 / (1. + toLamp * toLamp * .11), handOn = uHand.w * 2.6 / (1. + h2 * .16), clear = exp(-far * .03); vec3 lit = vec3(.12,.19,.31) * uMoonK + vec3(1., .55, .22) * lampOn; float cr = 0., bu = 0.;
   for (int i = 0; i < 4; i++) { float h = float(i) * .34 + .02; vec2 u = P + rd.xz / max(-rd.y, .2) * h; if (i < 2) cr += veins(u * (.10 + .16 * float(i)), .0035 + .004 * float(i), float(i) * 3.1) * (.8 - .35 * float(i)); if (i > 0) bu += bubbles(u * (2.6 - .4 * float(i)) + float(i) * 7., float(i)) * (.6 - .12 * float(i)); }
-  col += (vec3(.10,.16,.24) * uMoonK + vec3(.55,.34,.17) * lampOn) * (cr * .42 + bu * .34) * clear * (.25 + .75 * uMelt);
+  col += (vec3(.10,.16,.24) * uMoonK + vec3(.55,.34,.17) * (lampOn + handOn)) * (cr * .42 + bu * .34) * clear * (.25 + .75 * uMelt);
 
   // What lies on top: sky, a little shine, and snow the warmth has not reached yet
   float F = .035 + .965 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); col = mix(col, sky(R), F * .75);
-  float mr = max(dot(R, uMoon), 0.); col += vec3(.80,.90,1.) * uMoonK * (1. - uDay) * (pow(mr, 4800.) * .60 + pow(mr, 300.) * .055); // the moon in the ice: a glint with a soft edge
+  float mr = max(dot(R, uMoon), 0.); col += vec3(.80,.90,1.) * uMoonK * sh * (1. - uDay) * (pow(mr, 4800.) * .60 + pow(mr, 300.) * .055); // the moon in the ice: a glint with a soft edge
   vec3 toL = uLamp - vW; col += vec3(1., .55, .2) * uHeat * pow(max(dot(R, normalize(toL)), 0.), 1400.) * 3. + vec3(1., .5, .18) * uHeat * pow(max(dot(R, normalize(toL)), 0.), 16.) * .10;
   float melt = smoothstep(-2.5, 2.5, uMelt * 34. - toLamp - (nn - .47) * 14.), frost = smoothstep(.30, .62, nn + (n2 - .47) * .35 + .16 * (1. - melt)) * mix(1., .10, melt); frost = max(frost, (1. - melt) * .72); frost = max(frost, smoothstep(15.5, 19., edge + (nn - .47) * 9.) );
-  float ndl = max(dot(normalize(vec3(g.x * .12, 1., g.z * .12)), uMoon), 0.); vec3 snow = vec3(.80,.86,.95) * (vec3(.34,.50,.89) * .32 * uMoonK * ndl + vec3(.010,.021,.052) + vec3(.62,.60,.66) * uDay * (.5 + .5 * ndl) + vec3(1., .52, .2) * lampOn * .32 * clamp(uLamp.y - vW.y, .2, 1.));
+  float ndl = max(dot(normalize(vec3(g.x * .12, 1., g.z * .12)), uMoon), 0.); vec3 snow = vec3(.80,.86,.95) * (vec3(.34,.50,.89) * .32 * uMoonK * ndl * sh + vec3(.010,.021,.052) + vec3(.002,.030,.007) * uAur.w + vec3(.62,.60,.66) * uDay * (.5 + .5 * ndl * sh) + vec3(1., .52, .2) * lampOn * .32 * clamp(uLamp.y - vW.y, .2, 1.) + vec3(1., .45, .15) * hand * .9);
   col = mix(col, snow, frost * .94); col *= 1. - .55 * exp(-dot(P - uFoot.xz, P - uFoot.xz) * 3.);
   gl_FragColor = vec4(col, 1.);
 }`;
@@ -116,10 +123,10 @@ export const makeWhale = (scene, land, [x, z], turn = -0.16, { shore = snowRock(
   land.H = (X, Z) => Math.hypot(X - x, Z - z) < R1 + 3 ? height(X, Z) : ground(X, Z); const N = land.N;
   land.N = (X, Z, e = 0.35, out = V()) => Math.hypot(X - x, Z - z) < R1 + 3 ? out.set(height(X - e, Z) - height(X + e, Z), 2 * e, height(X, Z - e) - height(X, Z + e)).normalize() : N(X, Z, e, out);
   const at = V(x, top, z), lamp = V(x - 3.2, top + hang, z + 0.4);
-  const uniforms = { ...U, uAt: { value: at }, uLamp: { value: lamp }, uFoot: { value: V(x, -99, z) }, uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 }, uDay: { value: 0 } };
-  const ice = new THREE.Mesh(new THREE.CircleGeometry(R0 + 2.5, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: ICE })); ice.position.copy(at).setY(top + 0.01); scene.add(ice);
-  { // the shore: a low bank of snow round the ice
-    const nr = 26, ns = 160, pos = [], idx = []; for (let i = 0; i <= nr; i++) for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, r = lerp(R0 - 3, R1 + 3, i / nr), X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = height(X, Z); pos.push(X, h <= top + 0.001 ? top - 0.08 : h + 0.03, Z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + 1, o + ns + 1, o + 1, o + ns + 2, o + ns + 1); } }
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...U, uAt: { value: at }, uLamp: { value: lamp }, uHand: { value: new THREE.Vector4() }, uAur: { value: new THREE.Vector4() }, uFoot: { value: V(x, -99, z) },uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 }, uDay: { value: 0 } };
+  const ice = new THREE.Mesh(new THREE.CircleGeometry(R0 + 2.5, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms, lights: true, vertexShader: 'varying vec3 vW;\n#include <common>\n#include <shadowmap_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <project_vertex>\n#include <worldpos_vertex>\n#include <shadowmap_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz; }', fragmentShader: ICE })); ice.position.copy(at).setY(top + 0.01); ice.receiveShadow = true; scene.add(ice);
+  { // the shore: a low bank of snow round the ice. It goes on down under the ice at an even slope, or the line where they meet would be a saw.
+    const nr = 26, ns = 160, pos = [], idx = []; for (let i = 0; i <= nr; i++) for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, r = lerp(R0 - 3, R1 + 3, i / nr), X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, inside = R0 - r - 2.2 * noise(X * 0.12, 7, Z * 0.12); pos.push(X, inside > 0 ? top + 0.03 - 0.12 * inside : height(X, Z) + 0.03, Z); if (i < nr && k < ns) { const o = i * (ns + 1) + k; idx.push(o, o + 1, o + ns + 1, o + 1, o + ns + 2, o + ns + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, shore); m.receiveShadow = true; scene.add(m);
   }
   if (!lantern) return { at: lamp, top, height, uniforms, ice };
