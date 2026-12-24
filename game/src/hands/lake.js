@@ -10,7 +10,7 @@ export const makeLake = (scene, land, [x, z]) => {
     shots: () => [[0, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 50], [1.6, P(3.2, 2.3, 9), P(-2.2, 0.1, 0.6), 50], [7.6, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [9.2, P(1.4, 12.5, 16.5), P(2.6, -2.5, -0.6), 54], [13.2, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 42], [17.5, P(1.8, 4.6, 9.4), P(0.5, -2, 2.9), 40]],
     stand: P(-4.9, 0, 1.4), gaze: P(0.4, -1, 3), least: 8.5,
     light(sound) { for (const [m, a] of [[38, 0.8], [45, 0.9], [50, 1.4], [57, 2.2], [62, 3]]) sound.note(m, { v: 0.15, warm: 1, long: 4, at: a }); },
-    call(sound) { const tone = (f, slideTo, at, d, v = 0.2) => { sound.tone({ f, slideTo, v, a: d * 0.4, d, at, wet: 1, dry: 0.3 }); sound.tone({ f: f * 2.01, slideTo: slideTo * 2.01, v: v * 0.3, a: d * 0.4, d, at, wet: 1, dry: 0.1 }); }; tone(104, 156, 0, 1.7); tone(156, 98, 1.6, 2.8); tone(196, 131, 5.2, 2.4, 0.13); },
+    call(sound) { const tone = (f, slideTo, at, d, v = 0.26) => { for (const [k, q, dry] of [[1, 1, 0.4], [2.01, 0.55, 0.3], [3.02, 0.2, 0.15]]) sound.tone({ f: f * k, slideTo: slideTo * k, v: v * q, a: d * 0.4, d, at, wet: 1, dry }); }; tone(104, 156, 0, 1.7); tone(156, 98, 1.6, 2.8); tone(196, 131, 5.2, 2.4, 0.17); },
     update(dt, T, cam, sparks, sound, lofi) {
       const t = w.lit, p = lofi.pos, shut = smooth(0.22, 0, Math.abs(t - blink + 0.4)); u.uHeat.value = lantern.power * 1.1; u.uMelt.value = smooth(0.4, 7.4, t); u.uFoot.value.copy(p); u.uMoonK.value = SKY.uMoonK.value * (1 - 0.93 * SKY.uLid.value) * (1 - SKY.uOut.value); u.uDay.value = SKY.uOut.value * (0.10 + 0.9 * SKY.uOpen.value);
       if (t > 8.4 && !w.called) { w.called = true; w.call(sound); } if (t > blink) blink = t + 5 + Math.random() * 6;
