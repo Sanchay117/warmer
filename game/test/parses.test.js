@@ -5,5 +5,5 @@ import { execFileSync } from 'node:child_process';
 
 test('every file the page loads can be read', () => {
   const dir = new URL('../src/', import.meta.url);
-  for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) execFileSync(process.execPath, ['--check', new URL(f, dir).pathname], { stdio: 'pipe' });
+  for (const f of fs.readdirSync(dir, { recursive: true })) if (f.endsWith('.js')) execFileSync(process.execPath, ['--check', new URL(f, dir).pathname], { stdio: 'pipe' });
 });

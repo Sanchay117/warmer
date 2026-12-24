@@ -1,0 +1,57 @@
+// Plays the whole game in a real Chrome, in real time, with real key presses, and says how smooth it was.
+// Usage: node test/play-hands.mjs [--url=http://127.0.0.1:5199/hands.html] [--level=3] [--goal=4] [--shots=name] [--size=1280x720] [--at=play] [--until=mirror] [--phone]
+// The game has to be running already (pnpm dev). A whole game takes four and a half minutes; --at and --until play one part of it (--until=2 stops after the second lantern). Pictures go to .shots/, which git ignores. They cost a few frames, so take them in a separate run from the timing.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const opt = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')).map(([k, ...v]) => [k, v.join('=') || true]));
+const [w, h] = (opt.size ?? (opt.phone ? '390x844' : '1280x720')).split('x').map(Number), goal = +(opt.goal ?? 4), wait = ms => new Promise(r => setTimeout(r, ms));
+const url = new URL(opt.url ?? 'http://127.0.0.1:5199/hands.html'); url.searchParams.set('fps', ''); for (const k of ['level', 'at', 'lit']) if (opt[k]) url.searchParams.set(k, opt[k]);
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-')), chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, `--window-size=${w},${h}`, '--use-angle=metal', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+process.on('exit', () => chrome.kill()); // also when this script itself fails
+const stop = code => { chrome.kill(); setTimeout(() => { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); process.exit(code); }, 600); };
+
+const socket = await new Promise((ok, no) => { let text = ''; chrome.stderr.on('data', d => { text += d; const m = text.match(/DevTools listening on (ws:\S+)/); if (m) ok(m[1]); }); setTimeout(() => no(new Error('Chrome did not start')), 15000); });
+const ws = new WebSocket(socket); await new Promise(r => { ws.onopen = r; });
+let id = 0, session; const waiting = new Map(), problems = [];
+ws.onmessage = e => {
+  const m = JSON.parse(e.data); if (m.id) { const { ok, no } = waiting.get(m.id); waiting.delete(m.id); return m.error ? no(new Error(m.error.message)) : ok(m.result); }
+  if (m.method === 'Runtime.exceptionThrown') problems.push('crash: ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
+  if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) problems.push(m.params.type + ': ' + m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 300));
+  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') problems.push('page: ' + m.params.entry.text);
+};
+const send = (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId: session })); });
+const { targetId } = await send('Target.createTarget', { url: 'about:blank' }); ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }));
+await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: opt.phone ? 3 : 2, mobile: !!opt.phone }); if (opt.phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+const ask = async expression => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
+
+const CODE = { w: ['KeyW', 'w', 87], a: ['KeyA', 'a', 65], s: ['KeyS', 's', 83], d: ['KeyD', 'd', 68], hold: ['Space', ' ', 32] }, down = new Set();
+const press = async want => { for (const k of Object.keys(CODE)) { const [code, key, n] = CODE[k]; if (want.includes(k) && !down.has(k)) { down.add(k); await send('Input.dispatchKeyEvent', { type: 'keyDown', code, key, windowsVirtualKeyCode: n }); } else if (!want.includes(k) && down.has(k)) { down.delete(k); await send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: n }); } } };
+let shots = 0; const shoot = async name => { if (!opt.shots) return; const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); fs.mkdirSync('.shots', { recursive: true }); fs.writeFileSync(`.shots/${opt.shots}-${String(++shots).padStart(2, '0')}-${name}.jpg`, Buffer.from(data, 'base64')); };
+
+const t0 = Date.now(), since = () => ((Date.now() - t0) / 1000).toFixed(1); await send('Page.navigate', { url: url.href });
+for (let i = 0; !(await ask('!!window.W?.ready').catch(() => false)); i++) { if (i > 300) { console.log('never got ready', problems); stop(1); } await wait(100); }
+console.log(`ready after ${since()} s, ${await ask("W.view.size.join(' x ') + ', level ' + W.view.level + ', ' + (() => { const g = W.view.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); })()")}`);
+// Every frame's length, kept by scene. The first frames of a scene are kept apart: that is where stutters hide.
+await ask(`{ const seen = window.seen = {}, now = () => { const g = W.G; return g.state === 'play' ? (g.glide ? 'at the ' + g.glide.w.name : 'walking') : g.state; }; let last = 0; const tick = t => { requestAnimationFrame(tick); if (last) (seen[now()] ??= []).push(t - last); last = t; }; requestAnimationFrame(tick); 0 }`);
+
+// What somebody new would do: hold when told to, walk to the nearest dark lantern, look around
+const LOOK = `(() => { const G = W.G, p = W.lofi.pos, near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), out = { state: G.state, t: G.t, n: G.n, glide: G.glide?.w.name ?? '', omen: G.omen?.n ?? 0, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '', keys: [], level: W.view.level };
+  if (G.state === 'shut') out.keys = G.t > 1.6 ? ['hold'] : []; else if (G.state === 'mirror') out.keys = G.t > 11 ? ['hold'] : G.t > 3 ? [Math.sin(G.t * 1.4) > 0 ? 'd' : 'a'] : [];
+  else if (G.state === 'play' && !G.glide && G.omen?.n !== 2) { const w = W.wonders.filter(q => !q.lit).sort((a, b) => near(a.at, p) - near(b.at, p))[0]; if (G.n >= ${goal} || !w || near(w.at, p) < 2.6) out.keys = ['hold']; else { const c = W.rig.yaw, dx = w.at.x - p.x, dz = w.at.z - p.z, l = near(w.at, p), x = (dx * Math.cos(c) - dz * Math.sin(c)) / l, y = (-dx * Math.sin(c) - dz * Math.cos(c)) / l; if (y > 0.38) out.keys.push('w'); if (y < -0.38) out.keys.push('s'); if (x > 0.38) out.keys.push('d'); if (x < -0.38) out.keys.push('a'); } }
+  return out; })()`;
+let scene = '', hint = '', stuck = 0, at = 0; const PICS = { shut: [1.4], wake: [1.2, 5.5, 8.2], play: [2.5, 6], look: [2.6, 5, 9, 12], sky: [4, 8, 12, 16, 20, 25, 30], mirror: [2, 6, 11, 14, 17], dark: [4], out: [2, 4.8, 6.2, 8, 13], end: [2.5] }, taken = new Set();
+for (;;) {
+  const s = await ask(LOOK), name = s.glide ? 'at the ' + s.glide : s.state; if (name !== scene) { console.log(`${since().padStart(6)} s  ${name}${s.n ? `, ${s.n} lit` : ''}, level ${s.level}`); scene = name; at = Date.now(); stuck = 0; }
+  if (s.hint !== hint) { hint = s.hint; if (hint) { console.log(`${since().padStart(6)} s    on screen: ${hint}`); if (opt.shots && s.state !== 'shut') { await wait(700); await shoot('hint'); } } }
+  await press(s.keys); for (const t of PICS[s.state] ?? []) if (s.t >= t && !taken.has(s.state + t)) { taken.add(s.state + t); if (!(s.state === 'play' && s.n)) await shoot(s.state); }
+  if (s.glide) for (const t of [2, 6, 11]) if ((Date.now() - at) / 1000 > t && !taken.has(s.glide + t)) { taken.add(s.glide + t); await shoot(s.glide); }
+  if ((s.state === 'end' && s.t > 3.5) || (opt.until && s.state === opt.until && s.t > 0.3) || (+opt.until === s.n && s.state === 'play' && !s.glide)) break; if ((Date.now() - at) / 1000 > 150) { stuck = 1; break; } if (problems.some(p => p.startsWith('crash'))) break; await wait(60);
+}
+await press([]); const seen = await ask('window.seen'), pick = (a, q) => a[Math.min(a.length - 1, Math.floor(a.length * q))];
+console.log(`\n${stuck ? 'STUCK in ' + scene : 'finished'} after ${since()} s\n`); let frames = 0, slow = 0;
+for (const [k, a] of Object.entries(seen)) { const s = [...a].sort((x, y) => x - y), sum = a.reduce((x, y) => x + y, 0); frames += a.length; slow += a.filter(x => x > 40).length; console.log(`${k.padEnd(14)} ${(1000 * a.length / sum).toFixed(0).padStart(4)} fps   middle ${pick(s, 0.5).toFixed(1)} ms, slowest 1 in 100 ${pick(s, 0.99).toFixed(1)} ms, worst ${s[s.length - 1].toFixed(0)} ms, over 40 ms: ${a.filter(x => x > 40).length} of ${a.length}`); }
+console.log(`\n${slow} of ${frames} frames took over 40 ms. ${problems.length ? 'Problems:\n' + [...new Set(problems)].join('\n') : 'No errors or warnings.'}`); stop(stuck || problems.some(p => p.startsWith('crash')) ? 1 : 0);
