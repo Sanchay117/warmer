@@ -22,9 +22,9 @@ const footMap = blur => { // a foot pressed into snow, drawn once. red and green
   const w = 96, h = 144, D = new Float32Array(w * h), R = new Float32Array(w * h), out = new Uint8Array(w * h * 4), toes = 1 - smooth(0.25, 0.75, blur);
   const pit = (u, v, cu, cv, ru, rv) => 1 - smooth(0.5 - blur * 0.35, 1.15 + blur * 0.35, Math.hypot((u - cu) / (ru + blur * 0.05), (v - cv) / (rv + blur * 0.05)));
   for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) {
-    const u = ((i + 0.5) / w - 0.5) * PW, v = ((k + 0.5) / h - 0.5) * PL, o = i + w * k; let clear = (1 - pit(u, v, 0, -0.13, 0.088, 0.115)) * (1 - 0.6 * pit(u, v, 0, -0.03, 0.08, 0.12)) * (1 - pit(u, v, 0, 0.055, 0.118, 0.125));
-    if (toes > 0) for (let t = 0; t < 4; t++) clear *= 1 - toes * 0.95 * pit(u, v, -0.09 + t * 0.06, 0.196 - Math.abs(t - 1.4) * 0.018, 0.031, 0.05);
-    D[o] = (1 - clear) * (1 - blur * 0.3); R[o] = Math.exp(-(((Math.hypot(u / 0.185, (v - 0.015) / 0.32) - 1.02) / 0.16) ** 2)) * 0.25 * clear;
+    const u = ((i + 0.5) / w - 0.5) * PW, v = ((k + 0.5) / h - 0.5) * PL, o = i + w * k; let clear = (1 - pit(u, v, 0, -0.165, 0.084, 0.105)) * (1 - 0.8 * pit(u, v, 0.004, -0.05, 0.076, 0.17)) * (1 - pit(u, v, 0, 0.065, 0.116, 0.112));
+    if (toes > 0) for (let t = 0; t < 4; t++) clear *= 1 - toes * 0.9 * pit(u, v, -0.085 + t * 0.057, 0.212 - (t - 1.1) ** 2 * 0.0095, 0.025 - Math.abs(t - 1) * 0.0015, 0.036);
+    D[o] = (1 - clear) * (1 - blur * 0.3); R[o] = Math.exp(-(((Math.hypot(u / 0.158, (v - 0.005) / 0.285) - 1.02) / 0.30) ** 2)) * 0.15 * clear * (0.75 + 0.5 * noise(u * 14, v * 14, 2)); // soft and uneven, or it looks drawn
   }
   const H = (a, b) => { const o = clamp(a, 0, w - 1) + w * clamp(b, 0, h - 1); return R[o] - D[o]; };
   for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) { const a = (H(i - 1, k) - H(i + 1, k)) * DEEP / (2 * PW / w), b = (H(i, k - 1) - H(i, k + 1)) * DEEP / (2 * PL / h), l = 127 / Math.hypot(a, b, 1), o = i + w * k; out.set([128 + a * l, 128 + b * l, 255 * D[o], 255 * R[o] * 3], o * 4); }

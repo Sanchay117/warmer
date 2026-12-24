@@ -26,11 +26,11 @@ export const worn = (color, { rough = 0.9, snow = 0.8, grain = [1.2, 0.35, 1.2],
     Object.assign(s.uniforms, own, { tN: U.tN, uTime: U.uTime }, more?.uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vWN; ${more?.vary ?? ''}`).replace('#include <fog_vertex>', `#include <fog_vertex>\nvP = position; vWN = normalize(mat3(modelMatrix) * objectNormal); ${more?.vertex ?? ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vWN; uniform float uSnowK, uDrift, uTime; uniform vec3 uGrain; ${n ? `uniform vec4 uGl[${n}];` : ''} ${more?.head ?? ''} float gSnow;\n${NOISE}`)
-      .replace('#include <color_fragment>', `float n1 = N1(vP * uGrain), n2 = N1(vP * 1.3 + 5.), n3 = vn(vP * uGrain * 11.); diffuseColor.rgb *= (.50 + .85 * n1) * (.80 + .40 * n3); vec3 wn = normalize(vWN); ${more?.color ?? ''}
+      .replace('#include <color_fragment>', `float n1 = N1(vP * uGrain), n2 = N1(vP * 1.3 + 5.), n3 = vn(vP * uGrain * 11.); diffuseColor.rgb *= (.50 + .85 * n1) * (.80 + .40 * n3); vec3 wn = normalize(vWN)${side === THREE.DoubleSide ? ' * (gl_FrontFacing ? 1. : -1.)' : ''}; ${more?.color ?? ''}
         gSnow = max(smoothstep(.40, .68, wn.y + (n2 - .47) * .7) * uSnowK, uDrift * smoothstep(-.30, .02, wn.y) * smoothstep(.42, .78, dot(wn, normalize(vec3(.35, .30, .9))) * .55 + (n2 - .47) * 1.3 + (n1 - .47) * .5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80,.86,.95), gSnow);`)
       .replace('#include <opaque_fragment>', `${n ? `vec3 near = vec3(0.); for (int i = 0; i < ${n}; i++) if (uGl[i].w > .001) { vec3 q = uGl[i].xyz - vP; near += vec3(1., .50, .19) * uGl[i].w / (.35 + dot(q, q) * .9); } outgoingLight += diffuseColor.rgb * near;` : ''} ${more?.light ?? ''}\n#include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `worn${n}${more?.key ?? ''}`; return mat;
+  mat.customProgramCacheKey = () => `worn${n}${side}${more?.key ?? ''}`; return mat;
 };
 export const solid = (parent, geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m; };
 
