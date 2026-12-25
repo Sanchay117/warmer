@@ -66,7 +66,7 @@ const lacquer = own => {
 const shadow = () => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.onBeforeCompile = s => { s.uniforms.uTime = U.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; ${POSE.head}`).replace('#include <begin_vertex>', `vec3 objectNormal = vec3(0.);\n${POSE.normal}\n#include <begin_vertex>\n${POSE.place}`); }; m.customProgramCacheKey = () => 'horse-shadow'; return m; };
 
 const R = 5.05, FLOOR = 1.5, EAVE = 6.3, PEAK = 8.3, OUT = 3.65, IN = 2.15; // metres
-const LEAP = 8.6, AIR = 1.55, FALL = 7, FAST = 1.7, SLOW = 0.35, V0 = FAST * OUT, RUN = 9, STRIDE = 4.3; // when the first one goes, how long it is in the air, how fast everything is
+const LEAP = 8.6, AIR = 1.55, FALL = 7, FAST = 1.7, SLOW = 0.35, RUN = 9, STRIDE = 4.3; // when the first one goes, how long it is in the air, how fast everything is
 // Once round the valley, clear of everything that stands in it
 const LOOP = [[46, 30], [43, 57], [17, 77], [-22, 67], [-44, 42], [-51, 12], [-50, -15], [-38, -38], [-10, -47], [18, -47], [41, -36], [52, -14], [54, 8]];
 
@@ -77,25 +77,42 @@ export const makeCarousel = (scene, land, geo, [x, z]) => {
   const spun = t => { if (t <= 0) return 0; const q = t / DT, i = Math.floor(q); return i >= turned.length - 1 ? turned[turned.length - 1] + SLOW * (t - (turned.length - 1) * DT) : lerp(turned[i], turned[i + 1], q - i); };
 
   // ---------- where the horses run ----------
-  const lead = [[x - OUT, z - 6], [x - OUT, z], [x - OUT, z + 7], [x - OUT + 0.3, z + 14], [x + 1.5, z + 25], [x + 10, z + 35]], pts = [...lead, ...LOOP, ...LOOP, LOOP[0], LOOP[1], LOOP[2]].map(([a, b]) => V(a, 0, b)), curve = new THREE.CatmullRomCurve3(pts), N = 9000, SX = [], SZ = [], STEP = 0.5; let S1 = 0, S2 = 0;
-  { const at = i => i / (pts.length - 1), u0 = at(1), u1 = at(lead.length + 1), u2 = at(lead.length + 1 + LOOP.length); let was = curve.getPoint(u0), L = 0, next = 0; for (let i = 0; i <= N; i++) { const u = lerp(u0, at(pts.length - 2), i / N), p = curve.getPoint(u), l = p.distanceTo(was); while (next <= L + l) { const k = l ? (next - L) / l : 0; SX.push(lerp(was.x, p.x, k)); SZ.push(lerp(was.z, p.z, k)); next += STEP; } L += l; was = p; if (u <= u1) S1 = L; if (u <= u2) S2 = L; } }
-  const spot = { x: 0, z: 0, tx: 0, tz: 1 }, lane = s => { if (s > S2) s = S1 + (s - S1) % (S2 - S1); const q = clamp(s / STEP, 0, SX.length - 4), i = Math.floor(q), f = q - i, a = Math.max(0, i - 1), b = i + 2; spot.x = lerp(SX[i], SX[i + 1], f); spot.z = lerp(SZ[i], SZ[i + 1], f); const tx = SX[b] - SX[a], tz = SZ[b] - SZ[a], l = Math.hypot(tx, tz) || 1; spot.tx = tx / l; spot.tz = tz / l; return spot; };
+  const lead = [[x - OUT, z - 6], [x - OUT, z], [x - OUT, z + 7], [x - OUT + 0.3, z + 14], [x + 1.5, z + 25], [x + 10, z + 35]], pts = [...lead, ...LOOP, ...LOOP, LOOP[0], LOOP[1], LOOP[2]].map(([a, b]) => V(a, 0, b)), curve = new THREE.CatmullRomCurve3(pts), N = 9000, STEP = 0.5, SOFT = 14;
+  // A table of the road, one point every STEP metres. Its bends are rounded off (SOFT: over how many points), or whoever runs beside it would have to speed up and slow down all of a sudden. S1, S2: from where to where it is once round.
+  const even = (P, marks) => { const X = [], Z = [], at = []; let L = 0, next = 0; P.forEach((p, i) => { const q = P[Math.max(0, i - 1)], l = Math.hypot(p[0] - q[0], p[1] - q[1]); while (next <= L + l) { const k = l ? (next - L) / l : 0; X.push(lerp(q[0], p[0], k)); Z.push(lerp(q[1], p[1], k)); next += STEP; } L += l; if (marks.includes(i)) at.push(L); }); return { X, Z, at }; };
+  const { X: SX, Z: SZ, at: [S1, S2] } = (() => {
+    const n = pts.length - 3, rough = even(Array.from({ length: N + 1 }, (_, i) => { const p = curve.getPoint((1 + n * i / N) / (pts.length - 1)); return [p.x, p.z]; }), [lead.length, lead.length + LOOP.length].map(k => Math.round(k / n * N))), { X, Z } = rough, end = X.length - 1;
+    const soft = X.map((_, i) => { const k = smooth(16, 60, i); let a = 0, b = 0, all = 0; for (let j = -SOFT; j <= SOFT; j++) { const m = clamp(i + j, 0, end), w = Math.cos(j / (SOFT + 1) * Math.PI / 2) ** 2; a += X[m] * w; b += Z[m] * w; all += w; } return [lerp(X[i], a / all, k), lerp(Z[i], b / all, k)]; });
+    return even(soft, rough.at.map(s => Math.round((s + 12) / STEP))); // 12 metres on, where the way out of the merry-go-round no longer counts
+  })();
+  // Where the road is after so many metres, and which way it goes there. Both have to change smoothly in between the points of the table: a horse runs up to five metres beside it, and every small step in its direction would throw it sideways.
+  const spot = { x: 0, z: 0, tx: 0, tz: 1 }, along = (S, i, f) => { const q = S[i], r = S[i + 1], p = i ? S[i - 1] : 2 * q - r, s = S[i + 2], b = r - p, c = 2 * p - 5 * q + 4 * r - s, d = 3 * q - p - 3 * r + s; return [q + (b + (c + d * f) * f) * f / 2, b + (2 * c + 3 * d * f) * f]; };
+  const lane = s => { if (s > S2) s = S1 + (s - S1) % (S2 - S1); const q = clamp(s / STEP, 0, SX.length - 4), i = Math.floor(q), f = q - i, [px, tx] = along(SX, i, f), [pz, tz] = along(SZ, i, f), l = Math.hypot(tx, tz) || 1; spot.x = px; spot.z = pz; spot.tx = tx / l; spot.tz = tz / l; return spot; };
 
   // ---------- the horses ----------
   const horses = Array.from({ length: 12 }, (_, i) => { const outer = i < 8, a = outer ? i / 8 * TAU : (i - 8) / 4 * TAU + 0.42; return { a, r: outer ? OUT : IN, size: outer ? 1.06 : 0.94, l0: outer ? 0 : OUT - IN, ph: rnd() * TAU, seed: rnd(), coat: [0, 3, 1, 2, 0, 4, 0, 2, 3, 0, 4, 1][i], cloth: i % 4, off: 0, gap: 0, l1: 0 }; });
-  for (const h of horses) { let t = h.r === OUT ? LEAP : LEAP + 0.35; const past = q => Math.floor((h.a + spun(q) + Math.PI / 2) / TAU); const k0 = past(t); while (past(t) === k0) t += 0.004; h.off = t; } // each leaves where the way out into the valley begins
-  { const order = [...horses].sort((a, b) => a.off - b.off); order.forEach((h, k) => { h.k = k; h.gap = h.off - order[0].off; h.l1 = [-1.2, 1.5, -3.6, 3.9, 0.2, -2.3, 2.7, -4.6, 4.9, -0.9, 1.9, -3.2][k]; }); }
-  const FIRST = Math.min(...horses.map(h => h.off)), LAST = Math.max(...horses.map(h => h.off)), LANDS = (V0 + RUN) / 2 * AIR; let pal = null, pull = 0; // pal: who they run past, so close that he can feel it
-  const ride = (h, t, o) => {
-    const u = t - h.off, up = 0.35 + 0.22 * Math.sin(3 * spun(Math.min(t, h.off)) + h.ph);
-    if (u < 0) { const a = h.a + spun(t); o.x = x + Math.sin(a) * h.r; o.z = z + Math.cos(a) * h.r; o.y = y0 + FLOOR + up; o.yaw = Math.atan2(-Math.cos(a), Math.sin(a)); o.pitch = -0.16 * smooth(-0.4, -0.08, u); o.roll = 0; o.phase = 0.5; o.fly = 1; o.flow = 0.45 * smooth(3, 8, t); return o; }
-    const s = (u < AIR ? V0 * u + (RUN - V0) / (2 * AIR) * u * u : LANDS + RUN * (u - AIR)) + RUN * h.gap * 0.55 * smooth(2, 15, u), q = lane(s), nx = q.tz, nz = -q.tx; let l = lerp(h.l0 * (1 - 0.45 * smooth(0, 0.8, u)), h.l1 + 0.5 * Math.sin(t * 0.6 + h.ph), smooth(AIR * 0.7, AIR + 4.5, u));
-    if (pal && u > AIR) { const dx = pal.x - q.x, dz = pal.z - q.z, across = dx * nx + dz * nz, along = dx * q.tx + dz * q.tz; l += across * pull * 0.85 * smooth(27, 13, Math.abs(across)) * Math.exp(-((along / 20) ** 2)); const rel = l - across; l = across + lerp(rel, (rel < 0 ? -1 : 1) * Math.max(Math.abs(rel), 1.9), smooth(9, 3, Math.abs(along))); } // they part round him
-    o.x = q.x + nx * l; o.z = q.z + nz * l; o.yaw = Math.atan2(-q.tx, -q.tz); const ground = land.H(o.x, o.z), p = 0.5 + (s - LANDS) / STRIDE; o.phase = p; o.roll = 0;
-    if (u < AIR) { const from = y0 + FLOOR + up, vy = (h.floor - from + FALL / 2 * AIR * AIR) / AIR; o.y = from + vy * u - FALL / 2 * u * u; o.pitch = 0.55 * Math.atan2(vy - FALL * u, V0) - 0.16 * smooth(0.2, 0, u); o.fly = 1 - smooth(AIR - 0.42, AIR - 0.05, u); o.flow = lerp(0.45, 1, smooth(0, 0.5, u)); return o; }
-    const rise = (land.H(o.x + q.tx * 1.2, o.z + q.tz * 1.2) - land.H(o.x - q.tx * 1.2, o.z - q.tz * 1.2)) / 2.4; o.y = ground - 0.05 + 0.10 * (1 + Math.sin(TAU * (p + 0.02))); o.pitch = Math.atan(rise) + 0.11 * Math.sin(TAU * (p + 0.30)); o.fly = 0; o.flow = 1; return o;
+  for (const h of horses) { let t = h.r === OUT ? LEAP : LEAP + 0.35; const past = q => Math.floor((h.a + spun(q) + Math.PI / 2) / TAU); const k0 = past(t); while (past(t) === k0) t += 5e-4; h.off = t; } // each leaves where the way out into the valley begins
+  { const order = [...horses].sort((a, b) => a.off - b.off); order.forEach((h, k) => { h.k = k; h.gap = h.off - order[0].off; h.l1 = [-1.2, 1.5, -3.6, 0.2, 3.9, -2.3, 2.7, 4.9, -4.6, -0.9, 1.9, -3.2][k]; }); } // l1: which side it keeps to. The four from the inner ring (1, 4, 7, 10) stay further in than the ones just before and after them, or they would run through each other
+  const FIRST = Math.min(...horses.map(h => h.off)), LAST = Math.max(...horses.map(h => h.off)); let pal = null, pull = 0; // pal: who they run past, so close that he can feel it
+  // From the pole into the leap, and from the leap into the run, without a jolt. It sinks down first (PUSH: for how long), stretches its front legs out before they touch the snow (REACH), goes down into it and comes up again. test/horses.mjs counts the jolts.
+  const PUSH = 0.42, REACH = 0.36, bounce = (h, t) => 0.35 + 0.22 * Math.sin(3 * spun(t) + h.ph), settle = (a, b, k, w) => (a + (b + k * a) * w) * Math.exp(-k * w); // settle: something that is off by a and moves by b a second comes to rest, quicker with a larger k
+  const nose = (h, u) => 0.55 * Math.atan2(h.vy - FALL * u, h.v0 + (RUN - h.v0) / AIR * u); // it points where it is flying, but only half as steep
+  const track = (h, t, o) => { // where it is over the ground once it has left, and how far into a stride
+    const u = t - h.off, w = u - AIR, s = (w < 0 ? h.v0 * u + (RUN - h.v0) / (2 * AIR) * u * u : h.lands + RUN * w) + RUN * h.gap * 0.55 * smooth(2, 15, u), q = lane(s), nx = q.tz, nz = -q.tx, shy = pal ? smooth(2.5, 5, u) : 0; let l = lerp(h.l0 * (1 - 0.45 * smooth(0, 0.8, u)), h.l1 + 0.5 * Math.sin(t * 0.6 + h.ph), smooth(AIR * 0.7, AIR + 4.5, u));
+    if (shy > 0) { const dx = pal.x - q.x, dz = pal.z - q.z, across = dx * nx + dz * nz, along = dx * q.tx + dz * q.tz, rel = l + across * pull * 0.85 * smooth(27, 13, Math.abs(across)) * Math.exp(-((along / 20) ** 2)) - across; l = lerp(l, across + lerp(rel, Math.abs(rel) > 1.9 ? rel : 1.9 * Math.tanh(3 * rel), smooth(9, 3, Math.abs(along))), shy); } // they part round him, but not while they are still landing: he stands right there
+    o.x = q.x + nx * l; o.z = q.z + nz * l; o.tx = q.tx; o.tz = q.tz; o.yaw = Math.atan2(-q.tx, -q.tz); o.roll = 0; o.phase = 0.5 + (w < 0 ? RUN * (w > -REACH ? w + w * w / (2 * REACH) : -REACH / 2) : s - h.lands) / STRIDE; return o;
   };
-  for (const h of horses) { const q = lane(LANDS); h.floor = land.H(q.x, q.z) + 0.02; }
+  const run = o => { const p = o.phase, rise = (land.H(o.x + o.tx * 1.2, o.z + o.tz * 1.2) - land.H(o.x - o.tx * 1.2, o.z - o.tz * 1.2)) / 2.4; o.y = land.H(o.x, o.z) - 0.05 + 0.10 * (1 + Math.sin(TAU * (p + 0.02))); o.pitch = Math.atan(rise) + 0.11 * Math.sin(TAU * (p + 0.30)); return o; };
+  for (const h of horses) { // what each leap has to begin and to end with
+    h.v0 = FAST * h.r; h.lands = (h.v0 + RUN) / 2 * AIR; const e = 2e-3, a = { ...run(track(h, h.off + AIR, {})) }, b = run(track(h, h.off + AIR + e, {})); h.from = y0 + FLOOR + bounce(h, h.off); h.vy = (a.y - h.from + FALL / 2 * AIR * AIR) / AIR; h.push = h.vy - (bounce(h, h.off) - bounce(h, h.off - e)) / e;
+    h.nose0 = nose(h, 0); h.nose1 = (nose(h, e) - h.nose0) / e; h.sinks = h.vy - FALL * AIR - (b.y - a.y) / e; h.tips = nose(h, AIR) - a.pitch; h.turns = (nose(h, AIR) - nose(h, AIR - e) - b.pitch + a.pitch) / e;
+  }
+  const ride = (h, t, o) => {
+    const u = t - h.off, w = u - AIR;
+    if (u < 0) { const a = h.a + spun(t), q = clamp(1 + u / PUSH, 0, 1), q2 = q * q; o.x = x + Math.sin(a) * h.r; o.z = z + Math.cos(a) * h.r; o.y = y0 + FLOOR + bounce(h, t) + h.push * PUSH * q2 * (q - 1); o.yaw = Math.atan2(-Math.cos(a), Math.sin(a)); o.pitch = h.nose0 * q2 * (3 - 2 * q) + h.nose1 * PUSH * q2 * (q - 1) - 0.10 * Math.sin(Math.PI * q) ** 2; o.roll = 0; o.phase = 0.5 - RUN * REACH / 2 / STRIDE; o.fly = 1; o.flow = 0.45 * smooth(3, 8, t); return o; }
+    track(h, t, o); if (w < 0) { o.y = h.from + h.vy * u - FALL / 2 * u * u; o.pitch = nose(h, u); o.fly = 1 - smooth(-0.62, -0.10, w); o.flow = lerp(0.45, 1, smooth(0, 0.5, u)); return o; }
+    run(o); o.y += settle(0, h.sinks, 11, w); o.pitch += settle(h.tips, h.turns, 7.5, w); o.fly = 0; o.flow = 1; return o;
+  };
   const own = { uMid: { value: new THREE.Vector4(x, y0 + 5.3, z, 0) }, uShed: { value: 0 }, uMoon: U.uMoon }, mesh = new THREE.InstancedMesh(tagged(geo), lacquer(own), 12), gait = new THREE.InstancedBufferAttribute(new Float32Array(48), 4); mesh.geometry.setAttribute('aGait', gait); mesh.geometry.setAttribute('aWho', new THREE.InstancedBufferAttribute(new Float32Array(horses.flatMap(h => [h.seed, h.coat, h.cloth, 0])), 4)); mesh.customDepthMaterial = shadow(); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
 
   // ---------- the machine ----------
