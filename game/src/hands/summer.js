@@ -6,7 +6,8 @@ const V4 = (...a) => new THREE.Vector4(...a);
 export const SUM = {
   uGate: { value: V4(0, 0, 0, 1) }, uGateBox: { value: V4(0, 0.95, 3.3, 0) }, // the doorway: x, z, and which way it faces (sine, cosine). Its floor, half its width, its height, and 1 while it is open
   uSide: { value: 0 },                                                          // which side the camera is on: 0 in winter, EVER in summer. While one runs out of the door over the other: how far it has got in metres, less than 0 when that is the winter
-  uThaw: { value: V4(0, 0, 0, 14) },                                            // where the snow has gone on this side, too: x, z, how far, and how wide the edge is
+  uThaw: { value: V4(0, 0, 0, 14) },                                            // where the snow has gone on this side, too: round him (x, z, how far: 0 nowhere, EVER everywhere), and how wide the edge gets
+  uRings: { value: Array.from({ length: 10 }, () => new THREE.Vector3(0, 0, -1)) }, // and round every lantern: x, z, how far
   uSunny: { value: new THREE.Vector3(0.4, 0.6, -0.7) },                         // the sun over there stands where the moon stands here
 };
 export const EVER = 1e5; // so far that nothing is further
@@ -19,7 +20,7 @@ export const GATE = /* glsl */`
 #endif
 #define SUNLIGHT vec3(3.9, 3.3, 2.35)
 #define SKYLIGHT vec3(.62, .80, 1.04)
-uniform vec4 uGate, uGateBox, uThaw; uniform vec3 uSunny; uniform float uSide;
+uniform vec4 uGate, uGateBox, uThaw; uniform vec3 uSunny, uRings[10]; uniform float uSide;
 float through(vec3 w){
   if (uGateBox.w < .5) return 0.; float a = dot(EYE.xz - uGate.xy, uGate.zw), b = dot(w.xz - uGate.xy, uGate.zw); if (a * b >= 0.) return 0.;
   vec3 h = mix(EYE, w, a / (a - b)); return step(abs(dot(h.xz - uGate.xy, vec2(uGate.w, -uGate.z))), uGateBox.y) * step(uGateBox.x, h.y) * step(h.y, uGateBox.x + uGateBox.z);
@@ -27,7 +28,11 @@ float through(vec3 w){
 // 1 for what belongs to the other side of the door
 float beyond(vec3 w){ if (uGateBox.w < .5 && uSide == 0.) return 0.; float r = abs(uSide), s = smoothstep(r, r * .92 - 3., length(w.xz - uGate.xy)); return abs((uSide < 0. ? 1. - s : s) - through(w)); }
 // 1 where there is no snow. b: what beyond() says
-float thawed(vec3 w, float b){ if (uThaw.z <= 0.) return b; return abs(smoothstep(uThaw.z, uThaw.z - uThaw.w, length(w.xz - uThaw.xy)) - b); }
+float melt(vec2 w, vec3 c, float rough){ return c.z <= 0. ? 0. : smoothstep(c.z, c.z - min(uThaw.w, .5 * c.z + .2), length(w - c.xy) + rough * min(1., c.z * .1)); }
+float thawed(vec3 w, float b){
+  if (uThaw.z <= 0.) return b; if (uThaw.z > 9e4) return 1. - b; float rough = 2.4 * sin(w.x * .31 + 2. * sin(w.z * .17)) * sin(w.z * .37 + 2. * sin(w.x * .13)) + .7 * sin(w.x * 1.3 + w.z * .7) * sin(w.z * 1.1 - w.x * .5), k = melt(w.xz, uThaw.xyz, rough);
+  for (int i = 0; i < 10; i++) k = max(k, melt(w.xz, uRings[i], rough)); return abs(k - b);
+}
 // How bright something small is that works out its own light. out1: how much daylight there is on this side
 vec3 plainly(float b, float out1){ return mix(vec3(.05,.075,.13) + out1 * vec3(1.05,.95,.80), vec3(1.0,.92,.80), b); }`;
 

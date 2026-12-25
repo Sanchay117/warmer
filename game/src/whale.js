@@ -81,6 +81,8 @@ float veins(vec2 p, float w, float k){
 float bubbles(vec2 p, float k){ vec2 i = floor(p), f = fract(p); float r = h31(vec3(i, k)), herd = smoothstep(.50, .66, N1(vec3(p * .16, k * .2))); if (r > .55 * herd) return 0.; vec2 o = .5 + .5 * (vec2(h31(vec3(i, k + 1.)), h31(vec3(i, k + 2.))) - .5); float R = .05 + .20 * pow(fract(r * 137.), 2.), d = length(f - o); return smoothstep(R, R * .8, d) * (.35 + .65 * smoothstep(R * .3, R, d)); }
 vec3 sky(vec3 d){ float h = max(d.y, 0.), m = max(dot(d, uMoon), 0.), e = max(dot(normalize(d.xz + 1e-5), vec2(.05, -1.)), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55)) + vec3(.10,.15,.24) * (pow(m, 6.) * .32 + pow(m, 40.) * .5) * uMoonK; return mix(night, mix(vec3(.80,.62,.50), vec3(.20,.36,.70), smoothstep(0., .7, h)), uDay); }
 
+// What the open lake shows of the sky on this side. By day that is mostly him, in the north
+vec3 above(vec3 r){ vec3 c = sky(r); if (uDay < .01) return c; float n = max(dot(normalize(r.xz + 1e-5), vec2(0., -1.)), 0.); c = mix(c, mix(vec3(.50,.58,.74), vec3(.17,.33,.72), smoothstep(0., .55, r.y)), .75 * uDay); return mix(c, vec3(.15,.26,.62), .8 * uDay * smoothstep(.72, .92, n) * smoothstep(.10, .18, r.y) * smoothstep(.85, .6, r.y)); }
 // Open water. b: 1 beyond the door, where the sun is; 0 on this side, where the light is what the hands let in
 vec3 lake(vec3 I, float far, float edge, float b, float sh){
   vec3 g = NG(vec3(vW.x * .5 + uTime * .16, vW.z * .5, uTime * .11)) * .6 + NG(vec3(vW.x * 1.7, vW.z * 1.7 + uTime * .3, uTime * .25 + 5.)) * .4; float soft = .085 / (1. + far * .03); vec3 N = normalize(vec3(g.x * soft, 1., g.z * soft));
@@ -91,7 +93,7 @@ vec3 lake(vec3 I, float far, float edge, float b, float sh){
   if (hit) { vec3 n = bump(q); float eye, lid; vec3 alb = skin(q, eye, lid) * 1.9; float nl = max(dot(n, normalize(own(p + dir * .05) - q)), 0.); col = alb * (sun * nl * (.30 + .5 * web) * exp(-down * K * .8) + air * .34 * exp(-down * K)); }
   else { vec3 sand = mix(vec3(.16,.20,.10), vec3(.46,.40,.25), N1(vec3(p.xz * .45, 3.)) * .7 + .3 * smoothstep(3.5, 0., bed)); col = sand * (sun * (.22 + .55 * web) + air * .3) * exp(-down * K); }
   vec3 T = exp(-t * K); col = col * T + vec3(.014,.092,.115) * (dot(sun, vec3(.13)) + dot(air, vec3(.12))) * (1. - T);
-  float F = .02 + .98 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); R.y = abs(R.y); float ridge = .10 + .11 * N1(vec3(normalize(R.xz) * 1.3, 2.)) + .012 * vn(vec3(normalize(R.xz) * 60., 1.)); vec3 up1 = b > .5 ? mix(mix(vec3(.10,.17,.085), vec3(.34,.42,.22), smoothstep(.0, .10, R.y)), summerSky(R), smoothstep(ridge - .008, ridge + .008, R.y)) : sky(R); col = mix(col, up1, F); return col + sun * (pow(max(dot(R, dir), 0.), 1400.) * 6. + pow(max(dot(R, dir), 0.), 90.) * .10);
+  float F = .02 + .98 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); R.y = abs(R.y); float ridge = .10 + .11 * N1(vec3(normalize(R.xz) * 1.3, 2.)) + .012 * vn(vec3(normalize(R.xz) * 60., 1.)); vec3 up1 = b > .5 ? mix(mix(vec3(.10,.17,.085), vec3(.34,.42,.22), smoothstep(.0, .10, R.y)), summerSky(R), smoothstep(ridge - .008, ridge + .008, R.y)) : mix(mix(vec3(.008,.018,.012), mix(vec3(.10,.16,.07), vec3(.26,.34,.17), smoothstep(0., .10, R.y)), uDay), above(R), smoothstep(ridge - .008, ridge + .008, R.y)); col = mix(col, up1, F); return col + sun * (pow(max(dot(R, dir), 0.), 1400.) * 6. + pow(max(dot(R, dir), 0.), 90.) * .10);
 }
 
 void main(){

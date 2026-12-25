@@ -11,6 +11,11 @@ const SHUT = Object.fromEntries(Object.entries({
   seam: [[0.52, 0], [0.74, 1.3], [0.92, 0.9], [1, 0.34]], real: [[0.5, 1], [0.86, 0.75], [1, 0.26]], out: [[0.5, 1], [0.72, 0.62], [0.88, 0.5], [1, 0]], day: [[0.84, 1], [1, 0]], part: [[0, 0.2], [0.5, 0.17], [0.62, 0.24], [0.76, 0.24], [1, 0]], block: [[0.48, 0], [0.62, 1]], open: [[0.08, 1], [0.62, 0]], lift: [[0, 1], [0.58, 0]], fan: [[0, 0.05], [0.5, 0]], sun: [[0, 1], [0.55, 0]], peek: [[0.36, 0], [0.6, 1]], cut: [[0.34, 700], [0.5, 0]],
 }).map(([k, v]) => [k, track(v)]));
 
+// The last time. No eye at the gap: he has seen them already, and he only opens his hands.
+const WARM = Object.fromEntries(Object.entries({
+  seam: [[0, 0], [3.4, 1.5], [6, 1.1], [9.5, 0]], real: [[0, 0.26], [3.4, 0.85], [6.5, 1]], out: [[0.2, 0], [3.6, 1]], day: [[0.4, 0], [3.6, 1]], part: [[1.6, 0], [4.6, 0.13], [7, 0.17], [12, 0.2]], block: [[0, 0]], open: [[3.8, 0], [9.8, 1]], lift: [[3.8, 0], [11.6, 1]], fan: [[5, 0], [11, 0.05]], sun: [[4.2, 0], [10.8, 1]], cut: [[0, 700]], smile: [[8.5, 0.05], [12.5, 0.11]], wide: [[9, 0], [10.5, 0.4], [12.5, 0.12], [15, 0.06]], choir: [[0.4, 0], [5, 0.9], [22, 0.45]],
+}).map(([k, v]) => [k, track(v)])), KNOBS = ['seam', 'real', 'out', 'day', 'part', 'block', 'open', 'lift', 'fan', 'sun'];
+
 export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, sparks }) => {
   const crack = sky.line(2.5, 0.742), eyeAt = V(), full = V(), at = V(), was = []; let rise = 0;
   // How much higher he has to be so that the hills don't hide his mouth
@@ -25,10 +30,10 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
     view(keys) { const right = V(Math.cos(o.az), 0, -Math.sin(o.az)), back = V(Math.sin(o.az), 0, Math.cos(o.az)), w = ([a, b, c]) => { const p = lofi.pos.clone().addScaledVector(right, a).addScaledVector(back, c); p.y = lofi.pos.y + b; return p; }; return keys.map(([t, p, l, f]) => { const q = w(p); q.y = Math.max(q.y, land.H(q.x, q.z) + 0.45); return [t, q, w(l), f]; }); },
     // Put his face in the sky. peek: 0 far off with both eyes on the valley, 1 one eye against the gap.
     face(dt, peek, big) {
-      giant.root.visible = true; giant.g.update(dt, big); full.copy(FULL); full.y += rise; full.x += lofi.pos.x * 0.7; full.z += (lofi.pos.z - 30) * 0.7;
-      if (peek > 0.001) { giant.place(V()); eyeAt.copy(crack).sub(cam.position).normalize().multiplyScalar(1085).add(cam.position); eyeAt.x += 1500 * (1 - smooth(0, 0.8, peek)) * (o.t < 14 && o.shut == null ? 1 : 0); at.copy(eyeAt).sub(giant.eye(1)); giant.place(at.lerpVectors(full, at, o.shut == null && o.t < 14 ? 1 : smooth(0, 1, peek))); } else giant.place(full); { const need = clamp(rise + clear(), 0, 420); rise = o.shut == null && o.t < 20 ? need : lerp(rise, need, 1 - Math.exp(-dt * 0.8)); }
+      const first = !giant.root.visible; giant.root.visible = true; giant.g.update(dt, big); full.copy(FULL); full.y += rise; full.x += lofi.pos.x * 0.7; full.z += (lofi.pos.z - 30) * 0.7;
+      if (peek > 0.001) { giant.place(V()); eyeAt.copy(crack).sub(cam.position).normalize().multiplyScalar(1085).add(cam.position); eyeAt.x += 1500 * (1 - smooth(0, 0.8, peek)) * (o.t < 14 && o.shut == null ? 1 : 0); at.copy(eyeAt).sub(giant.eye(1)); giant.place(at.lerpVectors(full, at, o.shut == null && o.t < 14 ? 1 : smooth(0, 1, peek))); } else giant.place(full); { const need = clamp(rise + clear(), 0, 420); rise = first || (o.shut == null && o.t < 20) ? need : lerp(rise, need, 1 - Math.exp(-dt * 0.8)); }
     },
-    knobs(k, x) { for (const n of ['seam', 'real', 'out', 'day', 'part', 'block', 'open', 'lift', 'fan', 'sun']) S[n] = k[n](x); giant.own.uCut.value.w = k.cut(x); },
+    knobs(k, x) { for (const n of KNOBS) S[n] = k[n](x); giant.own.uCut.value.w = k.cut(x); },
     // t: seconds since the camera came down behind him
     play(t, dt) {
       o.t = t; o.shut = null; o.knobs(OPEN, t); SKY.uLid.value = Math.max(SKY.uLid.value, OPEN.lid(t)); o.choir = OPEN.choir(t); o.fallen = t > 16.8 ? t - 16.8 : 0; const f = giant.face, once = (n, at, fn) => { if (t > at && was[n] !== o.run) { was[n] = o.run; fn(); } };
@@ -45,6 +50,14 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
       o.t = 99; o.shut = p; o.knobs(SHUT, p); o.choir = 0.5 * (1 - p); const f = giant.face, peek = SHUT.peek(p); if (p >= 1) { giant.root.visible = false; return; }
       o.face(dt, peek, { carry: true, lift: 1, bow: 0.35, ...big }); giant.watch(lofi.cup, peek > 0.5 ? 1 : 0); f.lid = lerp(lerp(1.4, 1.25, peek), 0.0, smooth(0.86, 0.98, p)); f.kind = lerp(0.36, 0.16, peek); f.open = 0; f.smile = 0.09; f.shared.uPupil.value = 0.56; f.shared.uBowl.value = 1 - smooth(0.2, 0.7, p);
     },
+    // t: seconds since the light came. quiet: straight to how it is afterwards, without a sound
+    warm(t, dt, quiet) {
+      o.t = 99; o.shut = 0; o.knobs(WARM, t); o.choir = WARM.choir(t); o.fallen = Math.max(0, t - 4.6); const f = giant.face, once = (n, at, fn) => { if (!quiet && t > at && was[n] !== o.run) { was[n] = o.run; fn(); } };
+      once(0, 0.3, () => { sound.rumble(0.7, 4); rig.shake = 0.05; }); once(1, 3.0, () => { sound.crack(1); rig.shake = 0.10; }); once(2, 4.2, () => { sound.rumble(0.9, 7); rig.shake = 0.08; }); once(3, 5.4, () => { sound.glitter(0.05, 9); }); once(4, 9.4, () => { sound.breathe(0.35, 2.4); });
+      if (t < 1.4) { giant.root.visible = false; return; }
+      o.face(dt, 0, { carry: true, lift: 1, bow: 0.35 }); giant.watch(lofi.cup); f.lid = lerp(1.2, 1.5, smooth(5, 9, t)); f.kind = 0.36; f.open = WARM.wide(t); f.smile = WARM.smile(t); f.shared.uPupil.value = 0.54; f.shared.uBowl.value = smooth(4.5, 10, t);
+    },
+    stay: dt => o.warm(99, dt, true), opened: Object.fromEntries(KNOBS.map(n => [n, WARM[n](99)])),
     SHOTS: [[0, [0.8, 1.6, 5.4], [0, 2.0, -4], 62], [2.6, [0.8, 1.6, 5.4], [0, 2.0, -4], 62], [5.4, [0.9, 1.0, 4.9], [0.3, 4.1, -0.2], 66], [16.5, [0.8, 0.9, 5.0], [0.25, 4.3, -0.2], 67], [25, [1.9, 1.1, 5.4], [1.1, 3.9, 0], 66], [31, [1.8, 1.2, 5.8], [1.0, 3.8, 0], 64]],
     run: 0,
   };

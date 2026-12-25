@@ -156,7 +156,7 @@ export const makeLofi = (geo, land, opts) => {
       y.vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() > y.vel.lengthSq() ? 5 : 9))); if (y.vel.lengthSq() < 1e-4) y.vel.set(0, 0, 0);
       const speed = Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)); y.yaw += off * (1 - Math.exp(-dt * 8));
       // Each foot lands and stays put while he passes over it, then swings on to its next spot
-      const run = smooth(0.9, 2, speed), stride = lerp(0.42, STRIDE, smooth(0.2, 1.6, speed)) * lerp(1, 1.25, smooth(2.2, 4, speed)) * lerp(1, 1.14, smooth(4.5, 5.9, speed)), duty = lerp(0.64, 0.42, run), ahead = speed > 0.15 ? duty * stride : 0, phase = i => (y.cycle + i * 0.5) % 1, astray = i => y.stand(i, V()).distanceTo(y.feet[i].p) > 0.16;
+      const run = smooth(0.9, 2, speed), stride = lerp(0.42, STRIDE, smooth(0.2, 1.6, speed)) * lerp(1, 1.25, smooth(2.2, 4, speed)) * lerp(1, 1.14, smooth(4.5, 5.9, speed)) * lerp(1, 1.22, smooth(5.9, 8.2, speed)), duty = lerp(0.64, 0.42, run), ahead = speed > 0.15 ? duty * stride : 0, phase = i => (y.cycle + i * 0.5) % 1, astray = i => y.stand(i, V()).distanceTo(y.feet[i].p) > 0.16;
       if (!y.going && (speed > 0.15 || astray(0) || astray(1))) { const lead = i => (y.feet[i].p.x - y.pos.x) * dx + (y.feet[i].p.z - y.pos.z) * dz; y.going = true; y.cycle = (duty + (lead(0) <= lead(1) ? 0 : 0.5)) % 1; }
       if (y.going) {
         const pace = Math.max(speed, 1.1) / (2 * stride); y.cycle = (y.cycle + pace * dt) % 1;
