@@ -5,13 +5,14 @@ import { U, NOISE } from '../glsl.js';
 import { SUM, GATE, SUMMER, only } from './summer.js';
 import { SPOT, GROUND } from './ground.js';
 import { SKY, seeded } from './sky.js';
-import { toTown, HOUSES, CHAPEL, hollow } from './plan.js';
+import { toTown, HOUSES, CHAPEL, hollow, ODD } from './plan.js';
+import { star, POOL } from './flake.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const WIDE = 46, CLOSE = 10, E = 156, N = E * 2 + 1, BLADES = 7;
 // Where grass can't grow, as circles: x, z, how far. The ship's hull is a row of them.
 const [SX, SZ] = SPOT.ship, BARE = [[...SPOT.whale, 22.5], [...SPOT.light, 6.4], [...SPOT.carousel, 6.6], [...SPOT.water, 6.6], [...SPOT.phone, 1.1], ...[-14, -10, -6, -2, 2, 6, 10, 14].map(q => [SX - q * 0.56, SZ - q * 0.83, 4.4])];
-export const grows = (x, z) => { let k = 1; for (const [a, b, r] of BARE) k = Math.min(k, smooth(r, r + 1.6, Math.hypot(x - a, z - b))); if (hollow(x, z) > 0) { const [u, v] = toTown(x, z), street = Math.min(Math.max(Math.abs(v) - 1.7, (Math.abs(u) - 14.5) * -1 < 0 ? 1 : -1), 9); if (Math.abs(u) < 14.5) k = Math.min(k, smooth(0, 0.8, street)); if (Math.abs(u - 0.6) < 1.5 && v > -8.4 && v < 12) k = 0; for (const h of [...HOUSES, CHAPEL]) { const a = Math.abs(u - h.u), b = Math.abs(v - h.v), [p, q] = h.turn ? [b, a] : [a, b]; if (p < h.w / 2 + 0.25 && q < h.d / 2 + 0.25) k = 0; } } return k; };
+const [PX, PZ] = POOL(ODD.flake); export const grows = (x, z) => { let k = Math.abs(x - PX) < 7 && Math.abs(z - PZ) < 7 ? smooth(0, 0.8, star(x - PX, z - PZ)) : 1; for (const [a, b, r] of BARE) k = Math.min(k, smooth(r, r + 1.6, Math.hypot(x - a, z - b))); if (hollow(x, z) > 0) { const [u, v] = toTown(x, z), street = Math.min(Math.max(Math.abs(v) - 1.7, (Math.abs(u) - 14.5) * -1 < 0 ? 1 : -1), 9); if (Math.abs(u) < 14.5) k = Math.min(k, smooth(0, 0.8, street)); if (Math.abs(u - 0.6) < 1.5 && v > -8.4 && v < 12) k = 0; for (const h of [...HOUSES, CHAPEL]) { const a = Math.abs(u - h.u), b = Math.abs(v - h.v), [p, q] = h.turn ? [b, a] : [a, b]; if (p < h.w / 2 + 0.25 && q < h.d / 2 + 0.25) k = 0; } } return k; };
 
 const PLACE = /* glsl */`
 uniform sampler2D tLand; uniform vec3 uAt, uFoot, uPatch; uniform float uH; uniform vec4 uCup; // uPatch: how wide the square is, how much of that its edge takes, how tall the grass is in it

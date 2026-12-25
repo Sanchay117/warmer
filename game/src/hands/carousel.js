@@ -68,7 +68,7 @@ const shadow = () => { const m = new THREE.MeshDepthMaterial({ depthPacking: THR
 const R = 5.05, FLOOR = 1.5, EAVE = 6.3, PEAK = 8.3, OUT = 3.65, IN = 2.15; // metres
 const LEAP = 8.6, AIR = 1.55, FALL = 7, FAST = 1.7, SLOW = 0.35, V0 = FAST * OUT, RUN = 9, STRIDE = 4.3; // when the first one goes, how long it is in the air, how fast everything is
 // Once round the valley, clear of everything that stands in it
-const LOOP = [[46, 30], [42, 56], [14, 72], [-22, 66], [-44, 42], [-51, 12], [-50, -15], [-38, -38], [-10, -47], [18, -47], [41, -36], [52, -14], [54, 8]];
+const LOOP = [[46, 30], [43, 57], [17, 77], [-22, 67], [-44, 42], [-51, 12], [-50, -15], [-38, -38], [-10, -47], [18, -47], [41, -36], [52, -14], [54, 8]];
 
 export const makeCarousel = (scene, land, geo, [x, z]) => {
   const y0 = land.H(x, z), P = (a, b, c) => V(x + a, y0 + b, z + c), g = new THREE.Group(), still = new THREE.Group(), rnd = seeded(8); g.position.set(x, y0, z); still.position.copy(g.position); scene.add(g, still);
