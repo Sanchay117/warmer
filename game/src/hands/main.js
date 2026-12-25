@@ -326,5 +326,5 @@ const frame = now => {
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
 step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await view.warm(); view.cost(3);
 { const want = params.get('level'); if (want != null) view.level = +want; else { let ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; if (view.cost(5) > 8) view.level = 3; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } } }
-rehearse(); view.cost(1);
+view.settle(); rehearse(); view.cost(1);
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });

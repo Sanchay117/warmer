@@ -30,14 +30,15 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
   const grade = mat(GRADE, { tN: U.tN, tCol: { value: null }, tGlow: { value: null }, uExp: { value: 1.25 }, uAspect: { value: 1 }, uTime: U.uTime, uFade: { value: 1 }, uFrost: { value: 0 }, uIce: { value: 0 }, uIceGlow: { value: 0 }, uCrack: { value: Array.from({ length: 4 }, () => v3(0, 0, 0)) }, uBreak: { value: 0 } });
   const quad = new FullScreenQuad(), pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
 
-  let main, hdr, low, chain = [], level = 3, W = 0, H = 0;
+  let main, hdr, low, chain = [], level = 3, W = 0, H = 0, held = null;
+  const samples = () => held ? Math.max(2, Math.min(held, LEVELS[level].msaa)) : held ?? LEVELS[level].msaa;
   const half = { type: THREE.HalfFloatType, depthBuffer: false };
   const build = () => {
     const q = LEVELS[level], box = canvas.getBoundingClientRect(), cw = Math.max(2, box.width || innerWidth), ch = Math.max(2, box.height || innerHeight);
     const k = Math.min(devicePixelRatio || 1, Math.sqrt(q.mp * 1e6 / (cw * ch)));
     W = Math.max(2, Math.round(cw * k)); H = Math.max(2, Math.round(ch * k));
     renderer.setSize(W, H, false); for (const t of [main, hdr, low, ...chain]) { t?.depthTexture?.dispose(); t?.dispose(); }
-    main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.msaa, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
+    main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: samples(), depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
     hdr = new THREE.WebGLRenderTarget(W, H, half); low = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half); chain = [];
     for (let i = 1; i < 6; i++) chain.push(new THREE.WebGLRenderTarget(Math.max(1, W >> i), Math.max(1, H >> i), half));
     depth.value = main.depthTexture; col.value = main.texture; join.uniforms.tAir.value = low.texture; join.uniforms.uLow.value.set(low.width, low.height);
@@ -46,7 +47,7 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     if (moon.shadow.mapSize.x !== q.shadow) { moon.shadow.mapSize.set(q.shadow, q.shadow); moon.shadow.map?.dispose(); moon.shadow.map = null; }
     cam.aspect = W / H;
   };
-  let two = null; const second = k => { const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)); if (two?.hdr.width === w && two.hdr.height === h) return two; if (two) { two.main.depthTexture.dispose(); two.main.dispose(); two.low.dispose(); two.hdr.dispose(); } return two = { main: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(2, LEVELS[level].msaa), depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }), low: new THREE.WebGLRenderTarget(w >> 1, h >> 1, half), hdr: new THREE.WebGLRenderTarget(w, h, half) }; };
+  let two = null; const second = k => { const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)); if (two?.hdr.width === w && two.hdr.height === h) return two; if (two) { two.main.depthTexture.dispose(); two.main.dispose(); two.low.dispose(); two.hdr.dispose(); } return two = { main: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(2, samples()), depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }), low: new THREE.WebGLRenderTarget(w >> 1, h >> 1, half), hdr: new THREE.WebGLRenderTarget(w, h, half) }; };
   const view = {
     // The same scene through another camera, as a texture: the valley as it looks from far above. k: how sharp.
     peep(other, k = 0.6) {
@@ -74,6 +75,8 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     },
     // Build every shader now, the ones for later scenes too, so nothing stutters the first time it appears
     async warm() { renderer.setRenderTarget(main); await renderer.compileAsync(scene, cam); },
+    // From here on a plainer picture has fewer pixels, and never fewer than two samples if it had any. For a number of samples it hasn't seen yet, the graphics driver of a Mac or an iPhone builds every shader again, and the picture stands still for a second or more. Two it has seen: peep() uses them.
+    settle() { held = LEVELS[level].msaa; },
     // Wait for the graphics card and say how long a frame really takes
     cost(n = 6) { const gl = renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let best = 1e9; this.draw(); wait(); for (let i = 0; i < n; i++) { const t = performance.now(); this.draw(); wait(); best = Math.min(best, performance.now() - t); } return best; },
   };
