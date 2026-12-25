@@ -26,18 +26,21 @@ const HANDY = /* glsl */`
     }
   }`;
 export const furry = (shell, own, hand = null) => {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, alphaToCoverage: true }); // each hair may cover a part of a point
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uShell: { value: shell }, ...own, ...hand }, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind, fluff; varying vec3 vKs, vP, vB, vWn, vWp; uniform float uShell, uLong; uniform vec3 uBlow;')
       .replace('#include <begin_vertex>', `vec3 transformed = position; vKs = vec3(step(.5, kind) * step(kind, 1.5), step(1.5, kind) * step(kind, 4.5), step(4.5, kind)); vP = position; vB = normal; float len = uLong * step(kind, .5) * fluff; transformed += normalize(normal + (vec3(0., -.5, 0.) + uBlow) * uShell) * len * uShell;`)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWn = normalize(mat3(modelMatrix) * objectNormal); vWp = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKs, vP, vB, vWn, vWp; float vK = 0., gFur = 0.; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}\n${hand ? HANDY : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKs, vP, vB, vWn, vWp; float vK = 0., gFur = 0.; uniform float uShell, uFine, uSelf, uFrost, uAlbedo, uBig, uSoft; uniform vec4 uWarm, uCut, uLeak; uniform vec3 uFill;\n${NOISE}\n${hand ? HANDY : ''}`)
       .replace('#include <color_fragment>', `
         if (uCut.w > 0. && (uShell > 0. || uBig > 1.) && distance(vWp, uCut.xyz) < uCut.w) discard; float bare = vKs.x + vKs.y + vKs.z; vK = 1. - bare > max(vKs.x, max(vKs.y, vKs.z)) ? 0. : vKs.x > max(vKs.y, vKs.z) ? 1. : vKs.y > vKs.z ? 2. : 5.;
         float vHair = 0., isFur = 1. - smoothstep(.2, .6, bare), clump = vn(vP * vec3(17., 6., 17.) + 3.);
-        if (uShell > 0.) { if (isFur < .5) discard; vec3 q = vP * uFine;
-          float hair = (N1(vec3(q.x * 215., q.y * 38., q.z * 215.)) - .47) * 1.35 + (N1(vec3(q.x * 62., q.y * 14., q.z * 62.) + 4.) - .47) * .95 + (clump - .5) * .30; vHair = hair; float slant = smoothstep(.5, 1., 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)))), grit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uShell * 145.3, vec2(.06711056, .00583715)))) - .5; if (hair + .5 + grit * .11 * slant < uShell * (.84 + .55 * slant) + .08) discard; } // thinner at the outline, or the layers show as steps
+        if (uShell > 0.) { vec3 q = vP * uFine;
+          float hair = (N1(vec3(q.x * 215., q.y * 38., q.z * 215.)) - .47) * 1.35 + (N1(vec3(q.x * 62., q.y * 14., q.z * 62.) + 4.) - .47) * .95 + (clump - .5) * .30; vHair = hair; float slant = smoothstep(.5, 1., 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)))), over = hair + .42 - uShell * (.84 + .55 * slant), wide = fwidth(hair); // over: how far the hair reaches through this layer. Less at the outline, or the layers show as steps
+          if (slant > .02) over += slant * (N1(vec3(q.x * 430., q.y * 90., q.z * 430.) + uShell * 23.) - .47); // and there no two hairs are equally long, or the layers show as stripes
+          if (uSoft > .5) { over = over / (max(wide, .02) + .11 * slant) + .5; if (isFur < .5 || over < .06) discard; diffuseColor.a = min(over, 1.); } // the edge of a hair, soft across one point
+          else if (isFur < .5 || over + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uShell * 145.3, vec2(.06711056, .00583715)))) - .5) * .11 * slant < 0.) discard; }
         vec3 col = mix(vec3(.55,.61,.75), vec3(.97,.975,1.), .06 + .94 * pow(uShell, .8)) * (.90 + .12 * clump + .20 * vHair);
         float mottled = vn(vP * 30.) * .6 + vn(vP * 90.) * .4;
         if (vK > .5) { col = vec3(.125,.265,.60) * (.80 + .40 * mottled); if (uBig > 1.) col = mix(col, vec3(.72,.83,.97), smoothstep(.52, .70, N1(vP * 15. + 2.) * .55 + N1(vP * 60.) * .30 + .17 * normalize(vWn).y) * .7); }

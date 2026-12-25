@@ -29,6 +29,7 @@ export const U = {
   uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uPalm: { value: new THREE.Vector4(0, 16, 0, 0) },                  // the first fire, as the giant sees it
   uFar: { value: 0 },                                                // and how much it fills his hand, seen from far off
+  uSoft: { value: 1 },                                               // whether a point has several samples, so that something thin can cover a part of it
 };
 
 export const NOISE = /* glsl */`
