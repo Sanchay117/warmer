@@ -4,17 +4,17 @@ import { lookAt, track } from './rig.js';
 
 const UP = V(0, 1, 0), FULL = V(0, -170, -450);
 const OPEN = Object.fromEntries(Object.entries({
-  lid: [[4.2, 0], [4.8, 1]], seam: [[5.4, 0], [8.6, 1.4], [16.2, 1.2], [19, 1], [24, 0]], real: [[5.4, 0], [8.8, 0.8], [11, 0.8], [11.8, 0.55], [16.2, 0.55], [18.4, 1]], out: [[5.4, 0], [8.8, 1], [11, 1], [11.8, 0.6], [16.4, 0.6], [18.4, 1]], day: [[5.4, 0], [8.6, 1]],
+  lid: [[4.2, 0], [4.8, 0.7], [5.6, 0.7], [7.2, 0]], from: [[5.4, 0], [7.4, 620], [8.6, 3000]], seam: [[5.4, 0], [8.6, 1.4], [16.2, 1.2], [19, 1], [24, 0]], real: [[5.4, 0], [8.8, 0.8], [11, 0.8], [11.8, 0.55], [16.2, 0.55], [18.4, 1]], out: [[5.4, 0], [8.8, 1], [11, 1], [11.8, 0.6], [16.4, 0.6], [18.4, 1]], day: [[5.4, 0], [8.6, 1]],
   part: [[7, 0], [9.6, 0.13], [11, 0.17], [12.4, 0.30], [16.4, 0.30], [18.6, 0.17], [25, 0.2]], block: [[10.9, 0], [11.7, 1], [16.4, 1], [17.8, 0]], open: [[16.8, 0], [23.5, 1]], lift: [[17, 0], [25.5, 1]], fan: [[18, 0], [25, 0.05]], sun: [[17.2, 0], [24, 1]], peek: [[10.6, 0], [11.9, 1], [16.2, 1], [21, 0]], cut: [[18, 0], [21, 700]], wide: [[24.5, 0], [26, 0.55], [28.2, 0.5], [29.8, 0.2]], smile: [[27.6, 0.045], [30.2, 0.10]], choir: [[5.6, 0], [9.4, 0.55], [11.4, 0], [16.6, 0], [21, 0.9], [34, 0.5]], bow: [[2.4, 1], [4, 0]], up: [[2.6, 0], [4.2, 0.62], [17, 0.62], [24, 0.34]],
 }).map(([k, v]) => [k, track(v)]));
 const SHUT = Object.fromEntries(Object.entries({
-  seam: [[0.52, 0], [0.74, 1.3], [0.92, 0.9], [1, 0.34]], real: [[0.5, 1], [0.86, 0.75], [1, 0.26]], out: [[0.5, 1], [0.72, 0.62], [0.88, 0.5], [1, 0]], day: [[0.84, 1], [1, 0]], part: [[0, 0.2], [0.5, 0.17], [0.62, 0.24], [0.76, 0.24], [1, 0]], block: [[0.48, 0], [0.62, 1]], open: [[0.08, 1], [0.62, 0]], lift: [[0, 1], [0.58, 0]], fan: [[0, 0.05], [0.5, 0]], sun: [[0, 1], [0.55, 0]], peek: [[0.36, 0], [0.6, 1]], cut: [[0.34, 700], [0.5, 0]],
+  from: [[0, 3000]], seam: [[0.52, 0], [0.74, 1.3], [0.92, 0.9], [1, 0.34]], real: [[0.5, 1], [0.86, 0.75], [1, 0.26]], out: [[0.5, 1], [0.72, 0.62], [0.88, 0.5], [1, 0]], day: [[0.84, 1], [1, 0]], part: [[0, 0.2], [0.5, 0.17], [0.62, 0.24], [0.76, 0.24], [1, 0]], block: [[0.48, 0], [0.62, 1]], open: [[0.08, 1], [0.62, 0]], lift: [[0, 1], [0.58, 0]], fan: [[0, 0.05], [0.5, 0]], sun: [[0, 1], [0.55, 0]], peek: [[0.36, 0], [0.6, 1]], cut: [[0.34, 700], [0.5, 0]],
 }).map(([k, v]) => [k, track(v)]));
 
 // The last time. No eye at the gap: he has seen them already, and he only opens his hands.
 const WARM = Object.fromEntries(Object.entries({
-  seam: [[0, 0], [3.4, 1.5], [6, 1.1], [9.5, 0]], real: [[0, 0.26], [3.4, 0.85], [6.5, 1]], out: [[0.2, 0], [3.6, 1]], day: [[0.4, 0], [3.6, 1]], part: [[1.6, 0], [4.6, 0.13], [7, 0.17], [12, 0.2]], block: [[0, 0]], open: [[3.8, 0], [9.8, 1]], lift: [[3.8, 0], [11.6, 1]], fan: [[5, 0], [11, 0.05]], sun: [[4.2, 0], [10.8, 1]], cut: [[0, 700]], smile: [[8.5, 0.05], [12.5, 0.11]], wide: [[9, 0], [10.5, 0.4], [12.5, 0.12], [15, 0.06]], choir: [[0.4, 0], [5, 0.9], [22, 0.45]],
-}).map(([k, v]) => [k, track(v)])), KNOBS = ['seam', 'real', 'out', 'day', 'part', 'block', 'open', 'lift', 'fan', 'sun'];
+  from: [[0, 0], [2.8, 620], [4, 3000]], seam: [[0, 0], [3.4, 1.5], [6, 1.1], [9.5, 0]], real: [[0, 0.26], [3.4, 0.85], [6.5, 1]], out: [[0.2, 0], [3.6, 1]], day: [[0.4, 0], [3.6, 1]], part: [[1.6, 0], [4.6, 0.13], [7, 0.17], [12, 0.2]], block: [[0, 0]], open: [[3.8, 0], [9.8, 1]], lift: [[3.8, 0], [11.6, 1]], fan: [[5, 0], [11, 0.05]], sun: [[4.2, 0], [10.8, 1]], cut: [[0, 700]], smile: [[8.5, 0.05], [12.5, 0.11]], wide: [[9, 0], [10.5, 0.4], [12.5, 0.12], [15, 0.06]], choir: [[0.4, 0], [5, 0.9], [22, 0.45]],
+}).map(([k, v]) => [k, track(v)])), KNOBS = ['from', 'seam', 'real', 'out', 'day', 'part', 'block', 'open', 'lift', 'fan', 'sun'];
 
 export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, sparks }) => {
   const crack = sky.line(2.5, 0.742), eyeAt = V(), full = V(), at = V(), was = []; let rise = 0;
@@ -36,7 +36,7 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
     knobs(k, x) { for (const n of KNOBS) S[n] = k[n](x); giant.own.uCut.value.w = k.cut(x); },
     // t: seconds since the camera came down behind him
     play(t, dt) {
-      o.t = t; o.shut = null; o.knobs(OPEN, t); SKY.uLid.value = Math.max(SKY.uLid.value, OPEN.lid(t)); o.choir = OPEN.choir(t); o.fallen = t > 16.8 ? t - 16.8 : 0; const f = giant.face, once = (n, at, fn) => { if (t > at && was[n] !== o.run) { was[n] = o.run; fn(); } };
+      o.t = t; o.shut = null; o.knobs(OPEN, t); SKY.uLid.value = OPEN.lid(t); o.choir = OPEN.choir(t); o.fallen = t > 16.8 ? t - 16.8 : 0; const f = giant.face, once = (n, at, fn) => { if (t > at && was[n] !== o.run) { was[n] = o.run; fn(); } };
       once(0, 1.7, () => { sound.rumble(0.45, 4.5); rig.shake = 0.05; }); once(1, 3.6, () => { sound.rumble(0.8, 3); rig.shake = 0.09; }); once(2, 4.6, () => { sound.thud(0.4); }); once(3, 7.2, () => { sound.rumble(0.7, 4); rig.shake = 0.05; }); once(4, 8.9, () => { sound.crack(1); rig.shake = 0.12; [50, 57, 62, 66, 69, 74].forEach((m, i) => sound.note(m, { v: 0.15, warm: 1, long: 3, at: i * 0.09 })); });
       once(5, 11, () => { sound.whoosh(0.5, 1.2); sound.thud(0.6); }); for (let i = 0; i < 4; i++) once(6 + i, 12.4 + i * 1.05, () => { sound.tone({ f: 54, slideTo: 38, v: 0.34, a: 0.01, d: 0.3, wet: 0.3 }); sound.tone({ f: 48, slideTo: 36, v: 0.24, a: 0.01, d: 0.3, at: 0.26, wet: 0.3 }); }); once(10, 14.3, () => { f.blink = 1; });
       once(11, 16.7, () => { sound.rumble(0.9, 6); rig.shake = 0.10; [38, 45, 50, 57, 62, 66, 69, 74, 78, 81].forEach((m, i) => sound.note(m, { v: 0.15, warm: 1, long: 4, at: 0.3 + i * 0.34 })); }); once(12, 18.6, () => { sound.glitter(0.05, 8); }); once(13, 24.6, () => { sound.breathe(0.35, 1.6, false); }); once(14, 27.8, () => { [50, 57, 62, 66, 74, 78].forEach((m, i) => sound.note(m, { v: 0.16, warm: 1, long: 4, at: i * 0.14 })); });

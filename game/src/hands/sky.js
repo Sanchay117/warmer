@@ -7,12 +7,13 @@ import { SUM, GATE, SUMMER, LEAVE } from './summer.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4(), Q = () => new THREE.Quaternion(), RAD = Math.PI / 180, AXZ = V(0, 0, 1);
 export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
-const N = 6, NB = 10, NS = 140, NA = 52, RX = 450, RY = 430, RZ = 470, JOINT = [0.36, 0.67], PAD = [0.17, 0.515, 0.868];
+const N = 6, NB = 10, NS = 140, NA = 52, RX = 450, RY = 430, RZ = 470, JOINT = [0.36, 0.67], PAD = [0.17, 0.515, 0.868], MOON = 0.735; // MOON: how far along the fingers it is
 
 // What everything shares about the light that comes from outside, and the light in here. LAMPS: how many warm lights the snow, the air and the sky know about.
 export const LAMPS = 16, SKY = {
   uOut: { value: 0 }, uSun: { value: V(-0.16, 0.74, -0.65).normalize() }, uSunK: { value: 0 }, tShade: { value: null }, uShadeM: { value: M4() }, uFog: { value: V(0.66, 0.50, 0.42) }, // outside: how bright, where from, what the fingers keep out
   uReal: { value: 0 }, uSeam: { value: 0 }, uOpen: { value: 0 }, uFeel: { value: 0 }, uTrail: { value: 1 }, uRidge: { value: 0 },       // the skin: 0 passes for a night sky, light leaking in at the seams, how open, how warm the valley is. uRidge: whether the lines of the fingerprints show in weak light, too. Before anybody knows what they are, they look like a fault in the picture.
+  uFrom: { value: 3000 }, uGapAt: { value: V() }, // the light in the cracks begins at the moon and runs along his fingers from there: how far it has come, and where the moon's gap is while they move
   uMoonAt: { value: V() }, uMoonK: { value: 1 }, uLid: { value: 0 }, uScope: { value: 0 },
   uBank: { value: 0 }, uThin: { value: 0.00022 }, uFar: { value: 0.00004 }, uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 0)) }, uBeamAt: { value: new THREE.Vector4(0, -999, 0, 0) }, uBeamTo: { value: new THREE.Vector4(1, 0, 0, 0.035) },
   uAur: { value: new THREE.Vector4(0, 0, 0, 0) }, // the northern lights: where they come up (x, z), how far they have spread, how bright
@@ -65,7 +66,7 @@ export const makeSky = (view, scene) => {
     Object.assign(s.uniforms, SKY, SUM, { uPad, tN: U.tN, uTime: U.uTime });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 info; attribute float seam; varying vec4 vI; varying float vSeam; varying vec3 vW, vWn;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvI = info; vSeam = seam; vW = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uSun; uniform float uTime, uReal, uSeam, uOpen, uFeel, uTrail, uRidge, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uAur; float gLine, gRidge, gFrost, gCrease, gArc;\n${NOISE}${GATE}${SUMMER}
+      varying vec4 vI; varying float vSeam; varying vec3 vW, vWn; uniform vec3 uPad[6], uMoonAt, uGapAt, uSun; uniform float uTime, uFrom, uReal, uSeam, uOpen, uFeel, uTrail, uRidge, uMoonK, uLid, uScope, uOut; uniform vec4 uLamp[${LAMPS}], uBeamAt, uBeamTo, uAur; float gLine, gRidge, gFrost, gCrease, gArc;\n${NOISE}${GATE}${SUMMER}
       float ring(vec2 p, float k, float w, out float arcs){ // the lines of a fingerprint. At night only a few of them glint, in arcs, like stars turning.
         float f = length(p * vec2(.78, 1.)) + (N1(vec3(p * .030, k * 3.)) - .47) * 13. + (N1(vec3(p * .010, k * 5. + 2.)) - .47) * 26., q = f / w, id = floor(q), e = abs(fract(q) - .5) * 2., aa = fwidth(q) * 1.6, line = smoothstep(.62 + aa, .30 - aa * .3, e);
         float a = atan(p.y, p.x), a0 = h31(vec3(id, k, 1.)) * 6.2832, len = mix(.35, 2.1, h31(vec3(id, k, 2.))), da = abs(mod(a - a0 + 3.14159, 6.2832) - 3.14159); arcs = smoothstep(.34 + aa, .10 - aa * .3, e) * smoothstep(len * .5, len * .40, da) * (.12 + pow(h31(vec3(id, k, 3.)), 3.) * 1.5) * smoothstep(2., 9., f) * smoothstep(98., 55., f); return mix(line, .5, clamp(aa * 1.4 - .35, 0., 1.)); }`)
@@ -81,14 +82,14 @@ export const makeSky = (view, scene) => {
         vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55)) + vec3(.10,.15,.24) * ((pow(md, 6.) * .32 + pow(md, 40.) * .5) * mix(1., .42, uScope) + pow(md, 1100.) * .9 * uScope) * shine;
         night += vec3(.030,.038,.062) * smoothstep(.36, .8, N1(vW * .011 + 3.)) * .55 * uTrail + vec3(.075,.115,.185) * gArc * uTrail * (.8 + .2 * sin(uTime * .7 + vI.x * .05));
         for (int c = 0; c < 2; c++) { float g = c == 0 ? 5.2 : 9.; vec2 q = vI.xy / g + k * 31., i = floor(q); float r = h31(vec3(i, 3. + float(c))); vec2 o = vec2(h31(vec3(i, 5.)), h31(vec3(i, 7.))) * .7 + .15; float px = max(fwidth(q.x), fwidth(q.y)); night += mix(vec3(.75,.86,1.), vec3(1.,.88,.74), step(.72, h31(vec3(i, 9.)))) * step(c == 0 ? .955 : .94, r) * smoothstep(px * 1.5 + .02, 0., length(fract(q) - o)) * (c == 0 ? .16 : .42) * (.6 + .4 * sin(uTime * (1. + 3. * o.x) + r * 90.)) * uTrail * smoothstep(-.02, .22, d.y) * inner; }
-        night += (vec3(1.55,1.72,2.) * (.80 + .32 * N1(vec3(vW * .16)))) * smoothstep(14.2, 13.6, off) * smoothstep(0., .5, md) * mix(1., .012, lid) * uMoonK;
+        night += (vec3(1.55,1.72,2.) * (.80 + .32 * N1(vec3(vW * .16)))) * smoothstep(14.2, 13.6, off) * smoothstep(0., .5, md) * mix(1., .012, lid) * uMoonK * smoothstep(.5, .1, uOut); // by day the gap shows as the widest place of a crack (blood)
         // Warm light from the lanterns shows there is something up there
         vec3 wn = normalize(vWn), seen = vec3(0.); for (int i = 0; i < ${LAMPS}; i++) if (uLamp[i].w > .001) { vec3 q = uLamp[i].xyz - vW; seen += vec3(1., .46, .17) * uLamp[i].w * max(dot(wn, normalize(q)), 0.) / (dot(q, q) * .00002 + 1.4); }
         vec3 skin = vec3(.105,.225,.55) * (.55 + .8 * gRidge) * (1. - .7 * gCrease) + gFrost * .28; night += skin * seen * .010 * uFeel;
         if (uAur.w > .001) { float on = smoothstep(uAur.z, uAur.z - 170., length(vW.xz - uAur.xy)); if (on > 0.) night += skin * mix(vec3(.10,.95,.46), vec3(.36,.34,1.), smoothstep(.36, .60, N1(vec3(vW.z * .0042, 7. + uTime * .022, vW.x * .0042)))) * uAur.w * on * (.012 + .19 * smoothstep(.44, .68, N1(vec3(vW.x * .0062 + uTime * .012, uTime * .035, vW.z * .0062)))); } // and so do the northern lights
         if (uBeamAt.w > .001) { vec3 e = vW - uBeamAt.xyz; float a = dot(e, uBeamTo.xyz), r = length(e - uBeamTo.xyz * a), w = .7 + max(a, 0.) * uBeamTo.w * 3.4; night += ((vec3(.105,.225,.55) * (.55 + .8 * gLine) * (1. - .7 * gCrease) + gFrost * .28) * vec3(1.5, 1.15, .85) + vec3(.05,.05,.06) * gLine) * vec3(1., .80, .52) * uBeamAt.w * step(0., a) * (exp(-r * r / (w * w)) * .75 + exp(-r * r / (w * w) * 5.) * .7); }
         // Daylight behind thin skin: it glows where the fingers meet, red first, then gold
-        float edge = 1. - abs(dot(normalize(cameraPosition - vW), wn)), leak = smoothstep(.55, 1., edge); float gap = max(vSeam, 0.) * (1. + .5 * (N1(vW * .06) - .47)), thin = exp(-gap * gap * .30) * 2.2 + exp(-gap * .30) * .30 + exp(-gap * .07) * .045; vec3 blood = mix(vec3(1.5,.20,.05), vec3(3.6,1.75,.62), clamp(uSeam - .35, 0., 1.)) * thin * uSeam * (.55 + .9 * smoothstep(.25, .7, N1(vW * .02 + 11.)));
+        float edge = 1. - abs(dot(normalize(cameraPosition - vW), wn)), leak = smoothstep(.55, 1., edge); float far = distance(vW, uGapAt), gap = max(max(vSeam, 0.) * (1. + .5 * (N1(vW * .06) - .47)) - 9. * smoothstep(34., 8., far), 0.), thin = exp(-gap * gap * .30) * 2.2 + exp(-gap * .30) * .30 + exp(-gap * .07) * .045; vec3 blood = mix(vec3(1.5,.20,.05), vec3(3.6,1.75,.62), clamp(uSeam - .35, 0., 1.)) * thin * uSeam * (.55 + .9 * smoothstep(.25, .7, N1(vW * .02 + 11.))) * smoothstep(uFrom, uFrom * .84 - 12., far);
         vec3 lit = reflectedLight.directDiffuse * uOpen + reflectedLight.indirectDiffuse + diffuseColor.rgb * vec3(.80,.80,.86) * uOut * (.035 + .34 * uOpen) * (.6 + .4 * max(-wn.y, 0.)) + vec3(1.,.40,.18) * pow(leak, 3.) * uOut * .5;
         outgoingLight = mix(night * (1. - .8 * uSeam * uReal), lit, uReal) + blood * (1. - uOpen);
         { float b = beyond(vW); if (b > .001) outgoingLight = mix(outgoingLight, summerSky(d), b); } // nobody's hands are over it there
@@ -98,6 +99,7 @@ export const makeSky = (view, scene) => {
   const bones = Array.from({ length: N * NB }, () => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), skeleton = new THREE.Skeleton(bones, bones.map(M4));
   const skinned = m => { const o = new THREE.SkinnedMesh(g, m); o.bindMode = THREE.DetachedBindMode; o.bind(skeleton, M4()); o.frustumCulled = false; o.castShadow = o.receiveShadow = false; return o; }, mesh = skinned(mat); scene.add(mesh);
 
+  const mouth = [3, 4].map(k => k * NB + Math.floor(MOON * NB - 0.5)), m0 = V(), m1 = V(); // the two fingers the moon is between
   // How each finger straightens: every joint gives back part of the bend it was made with
   const J = Array.from({ length: N }, (_, k) => Array.from({ length: NB + 1 }, (_, j) => line(k, j / NB))), bend = J.map(js => js.map((p, j) => { if (j === 0 || j === NB) return null; const a = p.clone().sub(js[j - 1]).normalize(), b = js[j + 1].clone().sub(p).normalize(); return { axis: a.clone().cross(b).normalize(), angle: a.angleTo(b) }; }));
   const around = (p, q) => M4().makeTranslation(p).multiply(M4().makeRotationFromQuaternion(q)).multiply(M4().makeTranslation(p.clone().negate()));
@@ -109,6 +111,7 @@ export const makeSky = (view, scene) => {
       const turn = Q().setFromAxisAngle(AXZ, side * (part + fan * far)).multiply(Q().identity()); let m = M4().makeRotationFromQuaternion(turn).multiply(around(J[k][0], Q().setFromEuler(new THREE.Euler(lean * 0.26, 0, side * lean * (0.05 + 0.17 * far)))));
       m.toArray(bones[k * NB].matrixWorld.elements); for (let j = 1; j < NB; j++) { const b = bend[k][j], u = smooth(0, 1, clamp(e * 1.5 - (j / NB) * 0.5, 0, 1)) * 0.80; m = m.clone().multiply(around(J[k][j], Q().setFromAxisAngle(b.axis, -b.angle * u))); m.toArray(bones[k * NB + j].matrixWorld.elements); }
     }
+    SKY.uGapAt.value.set(0, 0, 0); for (const b of mouth) SKY.uGapAt.value.addScaledVector(m0.copy(SKY.uMoonAt.value).applyMatrix4(bones[b].matrixWorld).lerp(m1.copy(SKY.uMoonAt.value).applyMatrix4(bones[b + 1].matrixWorld), (MOON * NB - 0.5) % 1), 0.5);
     return true;
   };
 
@@ -132,7 +135,7 @@ export const makeSky = (view, scene) => {
   const refreeze = () => { stars.forEach((q, i) => { q.fall = 0; tw[i * 2 + 1] = 0; q.at.copy(q.home); q.home.toArray(sp, i * 3); }); sg.attributes.position.needsUpdate = sg.attributes.aTw.needsUpdate = true; falling = 0; };
 
   // The moon sits in the crease between the fourth and fifth finger
-  { const f3 = frame(3, 0.735), f4 = frame(4, 0.735); SKY.uMoonAt.value.addVectors(f3.p, f4.p).multiplyScalar(0.5).multiplyScalar(0.93); SUM.uSunny.value.copy(SKY.uMoonAt.value).normalize(); }
+  { const f3 = frame(3, MOON), f4 = frame(4, MOON); SKY.uMoonAt.value.addVectors(f3.p, f4.p).multiplyScalar(0.5).multiplyScalar(0.93).add(V(8.2, -2.2, 0.4)); /* the crease isn't quite halfway, and the crack has to run right through the moon */ SUM.uSunny.value.copy(SKY.uMoonAt.value).normalize(); }
   pose({});
   return { mesh, pts, pose, shade, frost, refreeze, line, bones, stars, now, get falling() { return falling; }, tip: k => line(k, 0.97).applyMatrix4(bones[k * NB + NB - 1].matrixWorld) };
 };

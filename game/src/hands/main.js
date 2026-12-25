@@ -55,11 +55,11 @@ const LAKE = { x: SPOT.whale[0], z: SPOT.whale[1], r: 20.2 }, blocks = always =>
 const rig = makeRig(cam, lofi, land, blocks), door = makeCrossing({ lofi, cam, rig });
 
 // ---------- light ----------
-// S says how the light stands: out, day: what comes from outside. part, lift, fan, open: his fingers. seam, real: how they glow. block: his face in the way.
-const S = { block: 0, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0, real: 0, open: 0, out: 0 }, SIDE = V(-0.66, 0.50, -0.50).normalize();
+// S says how the light stands: out, day: what comes from outside. part, lift, fan, open: his fingers. seam, real: how they glow. from: how far the glow has come from the moon, where it begins. block: his face in the way.
+const S = { from: 3000, block: 0, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0, real: 0, open: 0, out: 0 }, SIDE = V(-0.66, 0.50, -0.50).normalize();
 const opening = makeOpening({ S, SKY, sky, giant, lofi, land, cam, sound, rig, sparks }), dive = makeDive(view, scene, lofi, land, [sky.mesh, sky.pts, giant.root, snow.m, sparks.m, prints.mesh, by.tree.birds.m, meadow.grass, meadow.fine, meadow.flowers], wonders);
 const light = () => {
-  const k = smooth(0, 1, S.day) * (1 - 0.94 * S.block), night = SKY.uMoonK.value * (1 - 0.93 * SKY.uLid.value), fog = SKY.uFog.value, near = Math.max(S.open, S.block); SKY.uOut.value = S.out; SKY.uSunK.value = k; SKY.uReal.value = S.real; SKY.uSeam.value = S.seam; SKY.uOpen.value = SKY.uBank.value = S.open;
+  const k = smooth(0, 1, S.day) * (1 - 0.94 * S.block), night = SKY.uMoonK.value * (1 - 0.93 * SKY.uLid.value), fog = SKY.uFog.value, near = Math.max(S.open, S.block); SKY.uOut.value = S.out; SKY.uSunK.value = k; SKY.uReal.value = S.real; SKY.uSeam.value = S.seam; SKY.uFrom.value = S.from; SKY.uOpen.value = SKY.uBank.value = S.open;
   SKY.uThin.value = lerp(0.00022, lerp(0.0009, 0.00002, near), S.day); view.air.uHaze.value.x = lerp(0.0042, 0.0007, S.out * near); view.cut = lerp(lerp(0.8, 1.75, G.scope), 1.9, S.out * S.open); view.back.setRGB(fog.x, fog.y, fog.z).multiplyScalar(S.out); SKY.uSun.value.copy(opening.sun).lerp(SIDE, S.sun).normalize(); grade.uExp.value = lerp(1.25, 0.95, S.out * S.open) * G.expo * (1 - 0.56 * G.scope);
   if (k > 0.001) { U.uMoon.value.copy(SKY.uSun.value); view.moon.color.setRGB(1, 0.80, 0.56); view.moon.intensity = 2.7 * k; } else { U.uMoon.value.copy(SKY.uMoonAt.value).normalize(); view.moon.color.setHex(0x9dbcf2); view.moon.intensity = 0.8 * night; }
   view.hemi.color.setRGB(lerp(0.10, 0.36, S.out), lerp(0.21, 0.56, S.out), lerp(0.53, 1.0, S.out)); view.hemi.intensity = lerp(0.2 * (0.35 + 0.65 * night), 0.62 * S.open + 0.05, S.out); { const a = SKY.uAur.value.w; view.hemi.color.g += 0.24 * a; view.hemi.color.b -= 0.05 * a; view.hemi.intensity += 0.06 * a; } // the northern lights on the snow
@@ -68,7 +68,7 @@ const light = () => {
 
 // ---------- seasons ----------
 // It is winter in everybody's valley, with his hands closed over it, but not where all ten lanterns burn.
-const CLOSED = { block: 1, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0.12, real: 0.26, open: 0, out: 0 };
+const CLOSED = { from: 3000, block: 1, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0.12, real: 0.26, open: 0, out: 0 };
 const season = on => { G.summer = on; SUM.uThaw.value.z = on ? EVER : 0; if (on) opening.stay(0); else { Object.assign(S, CLOSED); giant.root.visible = false; if (sky.falling) sky.refreeze(); } };
 const leaves = on => { by.tree.green.visible = shade.leaves.visible = shade.wood.visible = on; for (const o of woods.all) o.visible = on; };
 // Only for one picture: the light and the snow of the other season. Gives back the way to undo it
@@ -291,7 +291,7 @@ const omen = (dt, i) => {
       const a = yawTo(m), p0 = from(o.side), p1 = near(o.side), low = p => { p.y = Math.max(p.y, land.H(p.x, p.z) + 0.42); return p; }, to = Math.sign(o.side) * (tall ? -0.06 : -0.55), [down, fov] = tall ? [0.95, 27] : [0.55, 19]; o.face = a; G.free = false; hint('', false);
       rig.show(t => { const e = smooth(0.3, 2.6, t), p = low(p0.clone().lerp(p1, e)), l = p.clone().addScaledVector(V(m.x, m.y, m.z).sub(p).normalize(), 10); return { p, q: lookAt(p, l.add(V(Math.cos(a) * to * e, -lerp(2.3, down, e), -Math.sin(a) * to * e))), fov: lerp(58, fov, e) }; }, 1.5); });
     if (o.a) { pose.face = o.face; pose.want.set(0, 0, 0); } G.lookUp = 0.55 * smooth(1.4, 2.2, t) * smooth(8.4, 7.6, t); G.calm = smooth(1.6, 2.4, t) * smooth(8, 6.5, t); SKY.uLid.value = Math.max(wink(t, 4.1, 1.9), wink(t, 5.9, 1.5)); once('b', 4.2, () => { sound.tone({ f: 62, slideTo: 41, v: 0.3, a: 0.02, d: 0.6, wet: 0.7 }); }); once('c', 5.98, () => { sound.tone({ f: 66, slideTo: 43, v: 0.24, a: 0.02, d: 0.5, wet: 0.7 }); }); if (t > 7.8 || (t > 6.9 && (i.x || i.y))) { SKY.uLid.value = 0; G.lookUp = 0; G.free = true; const w = ahead(); if (w) rig.behind(yawTo(w.at)); rig.follow(1.8); G.omen = null; } }
-  else if (o.n === 3) { once('a', 1.2, () => { sound.rumble(0.6, 5); rig.shake = 0.07; }); S.seam = 0.42 * smooth(1.6, 3.4, t) * smooth(8.5, 5.5, t); G.lookUp = 0.5 * smooth(1.6, 2.4, t) * smooth(6, 5, t); if (t > 8.6) { S.seam = 0; G.omen = null; } }
+  else if (o.n === 3) { once('a', 1.2, () => { sound.rumble(0.6, 5); rig.shake = 0.07; }); S.seam = 0.42 * smooth(1.6, 2.6, t) * smooth(8.5, 5.5, t); S.from = 640 * smooth(1.5, 4.8, t); G.lookUp = 0.5 * smooth(1.6, 2.4, t) * smooth(6, 5, t); if (t > 8.6) { S.seam = 0; S.from = 3000; G.omen = null; } }
   else { S.seam = 0; once('a', 0.8, () => { sound.breathe(0.35, 2.6); }); if (t > 2.4) G.omen = null; }
 };
 
