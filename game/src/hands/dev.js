@@ -10,10 +10,10 @@ export const makeDev = W => {
       if (G.n >= (D.goal ?? 4)) return { hold: true }; const w = W.wonders.filter(q => !q.lit && (D.seek || !q.hidden)).sort((a, b) => near(a.at, W.lofi.pos) - near(b.at, W.lofi.pos))[0]; if (!w) return { hold: true }; if (near(w.at, W.lofi.pos) < 2.6) return { hold: true };
       const c = W.rig.yaw, dx = w.at.x - W.lofi.pos.x, dz = w.at.z - W.lofi.pos.z, l = Math.hypot(dx, dz); return { x: (dx * Math.cos(c) - dz * Math.sin(c)) / l, y: (-dx * Math.sin(c) - dz * Math.cos(c)) / l };
     },
-    // Pictures in a grid. Each entry is a function that gets the game to where the picture should be taken.
-    async sheet(name, shots, { cols = 4, w = 600 } = {}) {
+    // Pictures in a grid. Each entry is a function that gets the game to where the picture should be taken. label: write in the corner where that is
+    async sheet(name, shots, { cols = 4, w = 600, label = true } = {}) {
       const h = Math.round(w / cam.aspect), s = document.createElement('canvas'); s.width = cols * w; s.height = Math.ceil(shots.length / cols) * h; const c = s.getContext('2d');
-      shots.forEach((f, k) => { f(); view.draw(); c.drawImage(view.renderer.domElement, (k % cols) * w, Math.floor(k / cols) * h, w, h); c.fillStyle = '#fff'; c.font = '15px sans-serif'; c.fillText(`${G.state} ${G.t.toFixed(1)}  n${G.n}`, (k % cols) * w + 8, Math.floor(k / cols) * h + 20); });
+      shots.forEach((f, k) => { f(); view.draw(); c.drawImage(view.renderer.domElement, (k % cols) * w, Math.floor(k / cols) * h, w, h); if (!label) return; c.fillStyle = '#fff'; c.font = '15px sans-serif'; c.fillText(`${G.state} ${G.t.toFixed(1)}  n${G.n}`, (k % cols) * w + 8, Math.floor(k / cols) * h + 20); });
       const b = await new Promise(r => s.toBlob(r, 'image/jpeg', 0.9)); return (await fetch('/__save?name=' + name, { method: 'POST', body: b })).text();
     },
     // One picture every so many seconds while something plays
