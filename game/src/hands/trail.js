@@ -7,7 +7,7 @@ import { unpack, soften, passes } from './path.js';
 const LAST = 0.7; // when it has reached the last lantern. The rest of the time it takes to come to his feet
 
 export const makeTrails = (scene, land, wonders, time) => {
-  const two = [0, 1].map(() => Object.assign(makeThread(scene, { wide: 0.07, thin: 0.0017, lift: 0.5 }), { of: '', when: [], at: [], end: 0, to: 0, shown: false }));
+  const two = [0, 1].map(() => Object.assign(makeThread(scene, { wide: 0.018, thin: 0.0017, lift: 0.5 }), { of: '', when: [], at: [], end: 0, to: 0, shown: false }));
   const lay = (T, b, at, summer) => {
     const p = unpack(b.path); T.when = []; T.at = []; T.long = T.end = 0; if (p.length < 2) return; const pts = soften([...p, [at.x, at.z]], 1.25, 4), H = summer ? land.summerH : land.winterH, { when } = passes(pts, b.lanterns, wonders.map(w => [w.at.x, w.at.z]));
     T.lay(pts.map(([x, z]) => V(x, H(x, z) + 0.05, z))); T.when = when; T.end = Math.max(0, ...when.filter(v => v != null)); T.own.uMeadow.value = summer ? 1 : 0;
