@@ -46,7 +46,7 @@ export const makeLantern = (scene, at, { size = 1, turn = 0 } = {}) => {
   const pane = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.4, 6, 1, true), glass); g.add(pane);
   const flame = makeFlame(scene, 0.3 * size), halo = makeHalo(scene), low = V(at.x, at.y - 0.2 * size, at.z);
   return { at, group: g, heat: 0, power: 0, seed: at.x * 1.7,
-    // k: how bright. Far off, the glow round it grows, so it can be found from the other end of the valley. ember: what is left in one that has gone out.
-    set(k, cam, lean = 0, ember = 0) { const T = U.uTime.value + this.seed, f = k * (1 + 0.08 * Math.sin(T * 11) * Math.sin(T * 6.3)), d = at.distanceTo(cam.position); this.heat = k; this.power = f; flame.set(low, f, cam, lean * 0.2); glass.color.setRGB(1.2 * f, 0.5 * f, 0.13 * f); halo.set(at, Math.max(f * (0.35 + 0.65 * smooth(12, 60, d)), ember * (1 - k) * (0.30 + 0.22 * Math.sin(T * 1.9))), lerp(0.5 + d * 0.026, 0.7 + d * 0.035, k)); } };
+    // k: how bright. Far off, the glow round it grows, so it can be found from the other end of the valley. ember: what is left in one that has gone out. coal: how red that is, and how large, so that nobody takes it for one that burns
+    set(k, cam, lean = 0, ember = 0, coal = 0) { const T = U.uTime.value + this.seed, f = k * (1 + 0.08 * Math.sin(T * 11) * Math.sin(T * 6.3)), d = at.distanceTo(cam.position); this.heat = k; this.power = f; flame.set(low, f, cam, lean * 0.2); glass.color.setRGB(1.2 * f, 0.5 * f, 0.13 * f); halo.set(at, Math.max(f * (0.35 + 0.65 * smooth(12, 60, d)), ember * (1 - k) * (0.30 + 0.22 * Math.sin(T * 1.9))), lerp((0.5 + d * 0.026) * (1 + 0.7 * coal), 0.7 + d * 0.035, k), coal * (1 - k)); } };
 };
 export { clamp, lerp, smooth, noise, makeHalo };

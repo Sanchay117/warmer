@@ -18,12 +18,17 @@ export const makeDive = (view, scene, lofi, land, hide, wonders) => {
   const veil = { tFar: own.tFar, uPx: own.uPx, uGain: own.uGain, uK: { value: 0 } }, over = new THREE.Mesh(disc.geometry, disc.material.clone()); over.material.uniforms = veil; over.material.depthTest = false; over.visible = false; over.frustumCulled = false; over.renderOrder = 10; scene.add(over);
 
   // From further off it is only a glow, with a few sparks in it: one for whoever stands in there, and one for every lantern that burns
-  const halo = makeHalo(scene), you = makeHalo(scene), n = wonders.length + 1, pos = new Float32Array(n * 3), on = new Float32Array(n), g = new THREE.BufferGeometry(), dots = { uH: { value: 720 }, uK: { value: 1 } }; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aOn', new THREE.BufferAttribute(on, 1));
+  const halo = makeHalo(scene), n = wonders.length + 1, pos = new Float32Array(n * 3), on = new Float32Array(n), g = new THREE.BufferGeometry(), dots = { uH: { value: 720 }, uK: { value: 1 } }; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aOn', new THREE.BufferAttribute(on, 1));
   const sparks = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: dots, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aOn; uniform float uH; varying float vK; void main(){ vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; vK = aOn; gl_PointSize = max(.011 * uH / max(-v.z, .05), 2.) * step(.001, aOn); }', fragmentShader: 'varying float vK; uniform float uK; void main(){ float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4((vec3(1., .85, .6) * exp(-r * r * 26.) * 5. + vec3(1., .5, .18) * exp(-r * 4.5) * .6) * vK * uK * smoothstep(1., .7, r), 1.); }' })); sparks.frustumCulled = false; sparks.renderOrder = 9; scene.add(sparks);
   const t0 = V(), t1 = V();
 
+  // Where he is, when the valley he looks into is his own: rings of light that go out from him over the snow, one after the other
+  const here = { uT: { value: 0 }, uK: { value: 0 } }, rings = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: here, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vQ; void main(){ vQ = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 vQ; uniform float uT, uK;
+    float ring(float r, float a){ float d = (r - a * .94) / (.03 + .04 * a); return exp(-d * d) * (1. - a) * smoothstep(0., .12, a); }
+    void main(){ float r = length(vQ), k = ring(r, fract(uT)) + ring(r, fract(uT + .5)) + exp(-r * r * 220.) * 2.4 + exp(-r * 9.) * .5; gl_FragColor = vec4(mix(vec3(1., .62, .26), vec3(1., .86, .62), exp(-r * r * 200.)) * k * uK * smoothstep(1., .9, r), 1.); }` })); rings.visible = false; rings.frustumCulled = false; rings.renderOrder = 7; scene.add(rings);
+
   const D = {
-    disc, halo, sparks, you, deep: false, same: false, // you: where he is, when the valley he looks into is his own (main.js). deep: past the point where the small valley has become the real one
+    disc, halo, sparks, deep: false, same: false, // same: he looks into his own valley (main.js). deep: past the point where the small valley has become the real one
     // small: the valley in his hands. at: where somebody stands in it, lit: which lanterns burn. null: nobody was here before, there is only the light.
     held(k, dt, small) { // k: how bright
       const e = clamp(1 - own.uK.value, 0, 1); halo.set(lofi.cup, k * lerp(0.25, 1, e), 0.42); dots.uK.value = k * e; dots.uH.value = view.size[1];
@@ -45,11 +50,12 @@ export const makeDive = (view, scene, lofi, land, hide, wonders) => {
     above(d, yaw, tip) { return { p: V(Math.sin(yaw) * Math.cos(tip), Math.sin(tip), Math.cos(yaw) * Math.cos(tip)).multiplyScalar(d), q: lookAt(V(Math.sin(yaw) * Math.cos(tip), Math.sin(tip), Math.cos(yaw) * Math.cos(tip)), V()), fov: 52, d }; },
     // The same view from the small side
     small(s) { return { p: shrink(s.p), q: Q().setFromAxisAngle(UP, -turn()).multiply(s.q), fov: s.fov }; },
-    // Draw the valley as it looks from the hole in his hands. k: how much of it shows, d: how far down. dress: makes the valley out here look like that one, and gives back a way to undo it. framed: his fingers stay round it, however close it is
-    draw(k, d, gain, dress, framed) {
-      own.uK.value = k; own.uGain.value = gain; veil.uK.value = framed ? 0 : smooth(640, 400, d); over.visible = veil.uK.value > 0.002; disc.visible = k > 0.002; if (!disc.visible) return; far.position.copy(grow(cam.position)); far.quaternion.setFromAxisAngle(UP, turn()).multiply(cam.quaternion); far.fov = cam.fov; far.aspect = cam.aspect; far.filmOffset = cam.filmOffset; far.view = cam.view; far.near = Math.max(4, d * 0.03); disc.position.copy(lofi.cup).y -= 0.002; disc.scale.setScalar(0.108); over.position.copy(disc.position); over.scale.setScalar(0.5);
+    // Draw the valley as it looks from the hole in his hands. k: how much of it shows, d: how far down. dress: makes the valley out here look like that one, and gives back a way to undo it. cover: how much of it lies over his fingers, too
+    draw(k, d, gain, dress, cover = smooth(640, 400, d)) {
+      own.uK.value = k; own.uGain.value = gain; veil.uK.value = cover; over.visible = veil.uK.value > 0.002; disc.visible = k > 0.002; if (!disc.visible) return; far.position.copy(grow(cam.position)); far.quaternion.setFromAxisAngle(UP, turn()).multiply(cam.quaternion); far.fov = cam.fov; far.aspect = cam.aspect; far.filmOffset = cam.filmOffset; far.view = cam.view; far.near = Math.max(4, d * 0.03); disc.position.copy(lofi.cup).y -= 0.002; disc.scale.setScalar(0.108); over.position.copy(disc.position); over.scale.setScalar(0.5);
       const was = hide.map(m => m.visible), off = [disc, over, halo.m, sparks], seen = off.map(m => m.visible), undo = dress?.(far); hide.forEach(m => { m.visible = false; }); off.forEach(m => { m.visible = false; }); own.tFar.value = view.peep(far, d < 700 ? 0.8 : 0.6); undo?.(); hide.forEach((m, i) => { m.visible = was[i]; }); off.forEach((m, i) => { m.visible = seen[i]; }); own.uPx.value.set(...view.size);
     },
+    you(at, k, size, t) { rings.visible = k > 0.002; rings.position.copy(at); rings.scale.setScalar(size); here.uK.value = k; here.uT.value = t; },
     stop() { own.uK.value = 0; disc.visible = over.visible = false; },
   };
   return D;

@@ -111,8 +111,8 @@ const LONG_AGO = () => 60 + U.uTime.value; // how long a lantern has burned that
 // Makes the valley out here look like the one in his hands, for as long as it takes to draw it, and gives back the way to undo that
 const dress = small => camera => {
   if (small.own) { // your own stays as it is, only its lights have to be seen from up there: the lanterns you lit, embers where they are dark, and you
-    const side = SUM.uSide.value, up = smooth(262, 440, camera.position.length()); SUM.uSide.value = 0; G.glow /= G.dim; trails.view(true); lamps(0, camera, lofi.cup, lerp(0.4, 2.4, up)); view.shade(V(), 150, 900, 0.06); dive.you.set(V(lofi.pos.x, lofi.pos.y + 4, lofi.pos.z), up * (1.15 + 0.55 * Math.sin(U.uTime.value * 3.2)), 0.045 * camera.position.length());
-    return () => { trails.view(false); G.glow *= G.dim; SUM.uSide.value = side; lamps(0, cam); dive.you.set(lofi.pos, 0, 1); };
+    const side = SUM.uSide.value, up = smooth(262, 400, camera.position.length()); SUM.uSide.value = 0; G.glow /= G.dim; trails.view(true); lamps(0, camera, lofi.cup, lerp(0.4, 2.8, up), up); view.shade(V(), 150, 900, 0.06); dive.you(V(lofi.pos.x, lofi.pos.y + 2, lofi.pos.z), up, 26, U.uTime.value * 0.42);
+    return () => { trails.view(false); G.glow *= G.dim; SUM.uSide.value = side; lamps(0, cam); dive.you(lofi.pos, 0, 1, 0); };
   }
   const was = wonders.map(w => [w.lit, w.called, w.cracked]), g = lofi.group, p = g.position.clone(), q = g.quaternion.clone(); wonders.forEach((w, k) => { w.lit = small.lit[k] && (small.mine?.[k] || trails.since(k) >= 0) ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; }); trails.view(true); const back = !!small.summer !== G.summer && turnTo(!!small.summer, small.at); const bug = odd.bug.as(!!small.summer); G.glow /= G.dim; const side = SUM.uSide.value; SUM.uSide.value = 0; lamps(0, camera, cupOf(small.at, small.yaw)); G.glow *= G.dim; if (!small.mine?.[7]) { const e = smooth(-0.1, 1.4, trails.since(7)); SKY.uAur.value.z *= e; SKY.uAur.value.w *= e; } g.position.copy(small.at); g.quaternion.setFromAxisAngle(V(0, 1, 0), small.yaw);
   return () => { trails.view(false); bug(); wonders.forEach((w, k) => { [w.lit, w.called, w.cracked] = was[k]; }); SUM.uSide.value = side; if (back) back(); lamps(0, cam); g.position.copy(p); g.quaternion.copy(q); };
@@ -138,15 +138,15 @@ const falling = () => { const F = G.fall, n = Math.floor(F.p), s = F.p - n, b = 
 
 // ---------- the map ----------
 // After the ending. He looks into his hands, and what he sees in there is the valley he stands in, the way he faces: whoever holds him looks into theirs just then. on: he is holding it up. k: how far the camera is on its way in, 0 to 1.
-const HIGH = () => cam.aspect < 1 ? 700 : 500, TIP = 1.04, own = () => ({ own: true, number: `own ${way.pts.length}`, path: way.packed, lanterns: G.order, at: lofi.pos.clone(), yaw: lofi.yaw, lit: wonders.map(w => w.lit > 0), summer: G.summer });
-const overHands = () => { const e = smooth(0, 1, G.map?.k ?? 0), u = 1 - e, to = dive.small(dive.above(HIGH(), lofi.yaw, TIP)), p = beside(0.95, 1.95, -0.7).multiplyScalar(u * u).addScaledVector(beside(0.95, 2.1, 0.45), 2 * u * e).addScaledVector(to.p, e * e); return { p, q: lookAt(p, lofi.cup), fov: lerp(62, to.fov, e) }; }; // over his right shoulder, and in between his face and his hands
+const HIGH = () => cam.aspect < 1 ? 480 : 430, TIP = 1.04, own = () => ({ own: true, number: `own ${way.pts.length}`, path: way.packed, lanterns: G.order, at: lofi.pos.clone(), yaw: lofi.yaw, lit: wonders.map(w => w.lit > 0), summer: G.summer });
+const overHands = () => { const e = smooth(0, 1, G.map?.k ?? 0), u = 1 - e, to = dive.small(dive.above(HIGH(), lofi.yaw, TIP)), p = beside(1.05, 1.95, -0.7).multiplyScalar(u * u).addScaledVector(beside(1.15, 2.12, 0.6), 2 * u * e).addScaledVector(to.p, e * e); return { p, q: lookAt(p, lofi.cup), fov: lerp(62, to.fov, e) }; }; // over his right shoulder, and in between his face and his hands
 const lookIn = (dt, i) => {
-  let M = G.map; if (!M) { M = G.map = { k: 0, t: 0, run: 0, small: own() }; suit(); rig.show(overHands, 0.9); sound.breathe(0.2, 1.4, false); G.order.forEach((_, j) => sound.note([50, 57, 62, 66, 69, 74, 78, 81, 86, 90][j], { v: 0.05, warm: 0.6, long: 1.6, at: 0.7 + j * 0.09 })); } else if (!M.on) { rig.kTo = 1; rig.speed = 1 / 0.9; }
+  let M = G.map; if (!M) { M = G.map = { k: 0, t: 0, run: 0, small: own() }; suit(); rig.show(overHands, 0.9); sound.breathe(0.2, 1.4, false); G.order.forEach((_, j) => sound.note([50, 57, 62, 66, 69, 74, 78, 81, 86, 90][j], { v: 0.05, warm: 0.6, long: 1.6, at: 0.7 + j * 0.09 })); } else if (!M.on && M.back) { M.back = false; rig.kTo = 1; rig.speed = 1 / 0.9; }
   M.on = M.held = G.mapped = true; M.t += dt; G.tend = G.reach = 0; if (rig.k >= 0.6) rig.yaw -= i.dx * 0.0028; rig.yaw -= i.x * dt * 1.5 * M.k; pose.want.set(0, 0, 0); pose.face = rig.yaw; pose.lift = pose.offer = 1; pose.bow = 0.6; G.gaze = lofi.cup; // turning round turns the valley, so what is ahead of him is always up
   if (i.y < 0.3) M.free = true; M.push = M.free && M.k >= 1 && i.y > 0.5 ? (M.push ?? 0) + dt : 0; const on = !!valleys.below; hint(input.touch ? `Left thumb up to ${on ? 'look closer' : 'close your hands'}` : `<b>W</b> to ${on ? 'look closer' : 'close your hands'}`, M.t > 1.6); if (M.push > 0.2) { if (on) return go('fall'); rig.show(restAt, 2); go('end'); }
 };
-const mapping = dt => { // every frame, whatever else happens
-  const M = G.map; if (!M) return; if (M.on && !M.held) { M.on = false; if (G.state === 'play') rig.follow(0.8); } M.held = false; M.k = clamp(M.k + (M.on ? dt / 1.3 : -dt / 0.8), 0, 1); if (M.k > 0.6) M.run = Math.min(1, M.run + dt / 1.5); const e = smooth(0.15, 0.85, M.k); G.dim = lerp(1, 0.09, e); G.expo = lerp(1, 0.5, e); if (!M.on && M.k <= 0) { G.map = null; suit(); }
+const mapping = dt => { // every frame, whatever else happens. The camera leaves again the way it came, only faster.
+  const M = G.map; if (!M) return; M.on = M.held; M.held = false; M.k = clamp(M.k + (M.on ? dt / 1.3 : -dt / 0.8), 0, 1); if (!M.on && !M.back && M.k < 0.69) { M.back = true; if (G.state === 'play') rig.follow(0.55); } if (M.k > 0.6) M.run = Math.min(1, M.run + dt / 1.5); const e = smooth(0.15, 0.85, M.k); G.dim = lerp(1, 0.09, e); G.expo = lerp(1, 0.5, e); if (!M.on && M.k <= 0) { G.map = null; suit(); }
 };
 
 // The tune, when nobody is walking it. from, to: which of its notes. beat: seconds for each.
@@ -220,7 +220,7 @@ const beats = {
     }
     // Then the light in his own hands. After the ending it is his map. Whoever holds Space on the way to a lantern close by means the lantern.
     const now = i.hold && G.fresh, offer = G.after || G.n >= ENOUGH; G.reach = 0; if (G.after) {
-      const to = w && d < 14 && pose.want.lengthSq() > 0.1 && Math.abs(angle(yawTo(w.at) - Math.atan2(-pose.want.x, -pose.want.z))) < 0.8; if (!i.hold) G.meant = !to; G.idle = i.x || i.y ? 0 : (G.idle ?? 0) + dt; if (now && G.meant && !G.omen) return lookIn(dt, i); return hint(HOLD('look into your hands'), !G.omen && (!G.mapped || G.idle > 9)); }
+      const to = w && !w.hidden && d < 14 && pose.want.lengthSq() > 0.1 && Math.abs(angle(yawTo(w.at) - Math.atan2(-pose.want.x, -pose.want.z))) < 0.8; if (!i.hold) G.meant = !to; G.idle = i.x || i.y ? 0 : (G.idle ?? 0) + dt; if (now && G.meant && !G.omen) return lookIn(dt, i); return hint(HOLD('look into your hands'), !G.omen && (!G.mapped || G.idle > 9)); }
     G.tend = now && offer && !G.omen ? G.tend + dt : 0; pose.lift = now ? 0.9 : 0; pose.bow = now ? 0.5 : 0; if (now) { pose.want.multiplyScalar(0.3); G.gaze = lofi.cup; } if (G.tend > 1) return go('look');
     if (!G.n) { if (G.t < 6 || (!G.walked && G.t < 14)) hint(WALK(), G.t > 0.4); else if (G.t < 40 && (G.t < 13 || (G.walked ?? 0) < 26)) hint('Ten lanterns are down to their embers. Light the ones you find.', true); else hint('', false); }
     else if (offer) hint(HOLD('look into your hands'), !G.omen); else hint('', false);
@@ -251,7 +251,7 @@ const beats = {
     else { F.speed = ease(F.speed, -1.1, dt, 2.5); F.p = Math.max(IN, F.p + F.speed * dt); }
     n = Math.floor(F.p); s = F.p - n; const r = Math.max(0, s < JOIN_AT ? n - 1 : n), mine = F.p < JOIN_AT; if (r !== F.real) { if (r > 8 && F.go < 0) { F.p = 9 + s; settle(8); } else settle(r); } // on the way up nobody wants to pass all of them again
     F.d = s < JOIN_AT ? dive.deepAt(s) / K : dive.deepAt(s); F.small = mine ? F.first : list[F.real] ? placeOf(list[F.real]) : null; const inside = F.small ? smooth(2.4, 0.6, F.d) : 0; G.dim = lerp(1, 0.09, inside); G.expo = lerp(1, 0.5, inside);
-    pose.want.set(0, 0, 0); pose.face = lofi.yaw; pose.shut = F.go > 0 ? smooth(3.2, 9, F.d) : 0; pose.offer = 1; pose.lift = 0.6; pose.bow = 0.35; G.gaze = F.d < 45 && F.d > 5 ? cam.position : lofi.cup; // each of them looks up as you come, and opens his hands
+    pose.want.set(0, 0, 0); pose.face = lofi.yaw; pose.shut = F.go > 0 ? smooth(3.2, 9, F.d) : 0; pose.offer = 1; pose.lift = mine ? 1 : 0.6; pose.bow = mine ? 0.6 : 0.35; G.gaze = F.d < 45 && F.d > 5 ? cam.position : lofi.cup; // each of them looks up as you come, and opens his hands
     who(F.go > 0 && ((s > 0.13 && s < 0.95) || F.speed > 0.4) ? list[n - 1] : null); hint(HOLD('come back up'), F.go > 0 && G.t > 4 && F.p > IN + 0.1); if (F.go < 0 && F.p <= IN) { G.dim = G.expo = 1; settle(0); rig.show(restAt, 2); go('end'); }
   },
 };
@@ -298,9 +298,9 @@ lofi.onStep = s => { const onIce = lake.lit > 3 && Math.hypot(s.x - SPOT.whale[0
 
 // ---------- lanterns ----------
 // All of them, and the light in his hands, as they look from one camera. Gives back the one he stands closest to.
-const lamps = (dt, camera, cup = lofi.cup, coal = G.state === 'play' ? 1 : 0.4) => { // coal: how bright the embers of the dark ones are
+const lamps = (dt, camera, cup = lofi.cup, ember = G.state === 'play' ? 1 : 0.4, coal = 0) => { // ember: how bright the dark ones still are. coal: and how red
   const T = U.uTime.value, L = SKY.uLamp.value, cold = G.gutter ?? 0, s = by.ship, l = by.light, t = by.tree; let best = null;
-  wonders.forEach((w, k) => { if (w.lit > 0) w.lit += dt; const low = 1 - cold * (0.55 + 0.35 * Math.sin(T * 13 + k * 3)); w.lantern.set(w.lit > 0 ? smooth(0, 1.2, w.lit) * low * (w.soft ?? 1) : 0, camera, 0.2, coal * (w.hidden ? smooth(26, 9, w.at.distanceTo(camera.position)) : 1)); w.update(dt, T, camera, sparks, sound, lofi); L[k < 8 ? k + 1 : k + 6].set(w.at.x, w.at.y, w.at.z, w.lantern.power * 1.6); const q = w.lantern.power / (6 + w.at.distanceToSquared(lofi.pos)); if (!best || q > best.q) best = { q, w }; });
+  wonders.forEach((w, k) => { if (w.lit > 0) w.lit += dt; const low = 1 - cold * (0.55 + 0.35 * Math.sin(T * 13 + k * 3)); w.lantern.set(w.lit > 0 ? smooth(0, 1.2, w.lit) * low * (w.soft ?? 1) : 0, camera, 0.2, ember * (w.hidden ? smooth(26, 9, w.at.distanceTo(camera.position)) : 1), coal); w.update(dt, T, camera, sparks, sound, lofi); L[k < 8 ? k + 1 : k + 6].set(w.at.x, w.at.y, w.at.z, w.lantern.power * 1.6); const q = w.lantern.power / (6 + w.at.distanceToSquared(lofi.pos)); if (!best || q > best.q) best = { q, w }; });
   L[0].set(cup.x, cup.y, cup.z, 0.42 * G.glow * (1 - 0.8 * lofi.shut)); L[9].set(s.under?.x ?? 0, s.under?.y ?? 0, s.under?.z ?? 0, (s.warm ?? 0) * 5); L[10].set(l.top.x, l.top.y, l.top.z, l.beam * 3); L[11].set(t.crown.x, t.crown.y, t.crown.z, 2.6 * smooth(3, 7, t.lit)); const c = by.carousel; L[12].set(c.top.x, c.top.y, c.top.z, 3.6 * c.warm); L[13].set(c.herd.x, c.herd.y + 2.6, c.herd.z, 1.7 * c.running); return best;
 };
 
@@ -333,7 +333,7 @@ const step = (dt, i = input.read()) => {
   by.carousel.friendly = G.state === 'play'; // the horses run where he is
   { const b = by.tree.birds; b.az = opening.az; b.crowd = G.state === 'sky' ? (G.t > 17.5 ? 2 : G.t > 4.3 ? 1 : 0) : G.state === 'mirror' ? (G.shut < 0.42 ? 2 : 0.5) : (G.state === 'thaw' && G.t > LIGHT + 6) || (G.state === 'end' && G.warm) ? 2 : 0; if (by.tree.lit > 12 && !G.glide) b.guest = crown; }
   // Lanterns, and the light in his hands
-  const flick = 1 + 0.06 * Math.sin(T * 9) * Math.sin(T * 5.1), pulse = G.n >= ENOUGH && G.state === 'play' && !G.after ? 0.5 + 0.5 * Math.sin(T * 3.2) : 0, much = Math.min(G.n, 5), glow = G.glow = (0.55 + 0.08 * much + 0.45 * pulse) * flick * (1 - 0.35 * cold * Math.random()) * G.dim, best = lamps(dt, cam);
+  const flick = 1 + 0.06 * Math.sin(T * 9) * Math.sin(T * 5.1), pulse = G.n >= ENOUGH && G.state === 'play' && !(G.after && G.mapped) ? 0.5 + 0.5 * Math.sin(T * 3.2) : 0, much = Math.min(G.n, 5), glow = G.glow = (0.55 + 0.08 * much + 0.45 * pulse) * flick * (1 - 0.35 * cold * Math.random()) * G.dim, best = lamps(dt, cam);
   lampLight.position.copy(best.w.at); lampLight.intensity = best.w.lantern.power * 5.5 * (1 - (G.over ?? 0)); const leak = 1 - 0.8 * lofi.shut; cupLight.position.copy(lofi.cup).add(V(0, 0.03, 0)); cupLight.intensity = 0.8 * glow * leak; lofi.own.uWarm.value.set(0, -0.72, -0.69, 0.62 * glow * leak); lofi.own.uLeak.value.set(lofi.cup.x, lofi.cup.y, lofi.cup.z, glow * (0.12 + 1.1 * lofi.shut));
   SKY.uFeel.value = ease(SKY.uFeel.value, G.after ? 1.2 : much * 0.16, dt, 0.4); SKY.uRidge.value = ease(SKY.uRidge.value, G.after ? 1 : by.light.lit > 9 || tel.lit > 13 ? 0.35 : 0, dt, tel.gale ? 1.2 : 0.4); GROUND.uFoot.value.copy(lofi.pos); sparks.update(dt, view.size[1]);
 
@@ -349,7 +349,7 @@ const step = (dt, i = input.read()) => {
     else if (G.map) { const M = G.map; trails.off('out'); trails.set('in', M.small, M.small.at, M.run, 1, HIGH(), M.small.summer); }
     else if (F) { const s = F.small, o = F.real ? valleys.list[F.real - 1] : s === F.first ? null : F.first; if (o) trails.set('out', o, o.at, o.own ? 1 : there(F.d), smooth(3.5, 16, F.d), F.d, !!o.summer); else trails.off('out'); if (s && F.d < 3) trails.set('in', s, s.at, s.own ? 1 : there(F.d * K), 1, F.d * K, !!s.summer); else trails.off('in'); } else if (trails.out || trails.in) trails.off(); }
   dive.held(glow * lerp(0.9, 0.7, lofi.shut), dt, inHands()); sky.mesh.visible = sky.pts.visible = high < 190; if (high >= 190) giant.root.visible = false;
-  if (G.state === 'look' && !inside) dive.draw(smooth(1.4, 3.6, G.t), G.dive.d, 1 / G.expo, dress(G.dive.small)); else if (F?.small && F.d < 3) dive.draw(smooth(3, 1, F.d), F.d * K, 1 / G.expo, dress(F.small)); else if (G.map) dive.draw(smooth(0.42, 0.8, G.map.k), cam.position.distanceTo(lofi.cup) * K, 1 / G.expo, dress(G.map.small), true); else if (dive.disc.visible) dive.stop();
+  if (G.state === 'look' && !inside) dive.draw(smooth(1.4, 3.6, G.t), G.dive.d, 1 / G.expo, dress(G.dive.small)); else if (F?.small && F.d < 3) dive.draw(smooth(3, 1, F.d), F.d * K, 1 / G.expo, dress(F.small), F.small.own ? smooth(0.96, 0.66, F.d * K / HIGH()) : undefined); else if (G.map) dive.draw(smooth(0.42, 0.8, G.map.k), cam.position.distanceTo(lofi.cup) * K, 1 / G.expo, dress(G.map.small), 0); else if (dive.disc.visible) dive.stop();
   lofi.own.uCut.value.set(lofi.cup.x, lofi.cup.y, lofi.cup.z, dive.disc.visible ? 0.118 : 0); // no fur of his arms standing in the valley
   SKY.uScope.value = G.scope = G.glide || G.omen ? smooth(3.3, 2.5, Math.log(rig.last)) : ease(G.scope, 0, dt, 3);
   const from = cam.position.distanceTo(lofi.pos), every = view.fur * (from > 40 ? 8 : from > 14 ? 4 : from > 2.6 ? 2 : 1); lofi.thin(every); giant.g.thin(view.level < 2 ? 3 : view.fur); view.shade(G.glide ? G.glide.w.at : lofi.pos, G.glide ? 62 : high > 40 || inside || odd.seed.air > 0.05 ? 90 : 34, 900, 0.06); sky.pts.material.uniforms.uPx.value = view.size[1] / 720; grade.uFade.value = G.fade;
