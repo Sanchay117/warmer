@@ -7,7 +7,7 @@ import { angle, lookAt, track } from './rig.js';
 
 const UP = V(0, 1, 0), Q = () => new THREE.Quaternion(), HIGH = 2500, SEEN = 262; // SEEN: from here down the small valley fills the picture, so the real one can take its place
 export const makeDive = (view, scene, lofi, land, hide, wonders) => {
-  const { cam } = view, far = new THREE.PerspectiveCamera(60, 1, 5, 9000), turn = () => Math.PI - lofi.yaw;
+  const { cam } = view, far = new THREE.PerspectiveCamera(60, 1, 5, 9000), turn = () => D.same ? 0 : Math.PI - lofi.yaw; // the way it lies in his hands: right for whoever looks at him from in front, or the same way as the valley he stands in
   const grow = (p, to = V()) => to.copy(p).sub(lofi.cup).applyAxisAngle(UP, turn()).multiplyScalar(K); // from here to the same place in the valley he is holding
   const shrink = (p, to = V()) => to.copy(p).multiplyScalar(1 / K).applyAxisAngle(UP, -turn()).add(lofi.cup);
 
@@ -18,12 +18,12 @@ export const makeDive = (view, scene, lofi, land, hide, wonders) => {
   const veil = { tFar: own.tFar, uPx: own.uPx, uGain: own.uGain, uK: { value: 0 } }, over = new THREE.Mesh(disc.geometry, disc.material.clone()); over.material.uniforms = veil; over.material.depthTest = false; over.visible = false; over.frustumCulled = false; over.renderOrder = 10; scene.add(over);
 
   // From further off it is only a glow, with a few sparks in it: one for whoever stands in there, and one for every lantern that burns
-  const halo = makeHalo(scene), n = wonders.length + 1, pos = new Float32Array(n * 3), on = new Float32Array(n), g = new THREE.BufferGeometry(), dots = { uH: { value: 720 }, uK: { value: 1 } }; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aOn', new THREE.BufferAttribute(on, 1));
+  const halo = makeHalo(scene), you = makeHalo(scene), n = wonders.length + 1, pos = new Float32Array(n * 3), on = new Float32Array(n), g = new THREE.BufferGeometry(), dots = { uH: { value: 720 }, uK: { value: 1 } }; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aOn', new THREE.BufferAttribute(on, 1));
   const sparks = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: dots, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aOn; uniform float uH; varying float vK; void main(){ vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; vK = aOn; gl_PointSize = max(.011 * uH / max(-v.z, .05), 2.) * step(.001, aOn); }', fragmentShader: 'varying float vK; uniform float uK; void main(){ float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4((vec3(1., .85, .6) * exp(-r * r * 26.) * 5. + vec3(1., .5, .18) * exp(-r * 4.5) * .6) * vK * uK * smoothstep(1., .7, r), 1.); }' })); sparks.frustumCulled = false; sparks.renderOrder = 9; scene.add(sparks);
   const t0 = V(), t1 = V();
 
   const D = {
-    disc, halo, sparks, deep: false, // deep: past the point where the small valley has become the real one
+    disc, halo, sparks, you, deep: false, same: false, // you: where he is, when the valley he looks into is his own (main.js). deep: past the point where the small valley has become the real one
     // small: the valley in his hands. at: where somebody stands in it, lit: which lanterns burn. null: nobody was here before, there is only the light.
     held(k, dt, small) { // k: how bright
       const e = clamp(1 - own.uK.value, 0, 1); halo.set(lofi.cup, k * lerp(0.25, 1, e), 0.42); dots.uK.value = k * e; dots.uH.value = view.size[1];
@@ -39,12 +39,15 @@ export const makeDive = (view, scene, lofi, land, hide, wonders) => {
     },
     // The way down through everybody's valley, one inside the other. s: 0 high above one of them, 1 right in front of the hands of whoever stands in it. That is 0 again for the one he is holding.
     deepAt: s => HIGH * K ** -s, sAt: d => Math.log(HIGH / d) / Math.log(K), tip: track([[0, 0.72], [0.28, 1.02], [0.78, 0.20], [1, 0.72]]), near: track([[0.06, 0], [0.52, 1]]), round: track([[0.10, 0], [0.74, 1]]),
-    fall(s, cup, yaw) { const d = D.deepAt(s), e = D.tip(s), y = angle(yaw + Math.PI) * D.round(s), at = V().lerp(cup, D.near(s)), p = V(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)).multiplyScalar(d).add(at); if (d < 200) p.y = Math.max(p.y, land.H(p.x, p.z) + 0.5); return { p, q: lookAt(p, at), fov: 52, d }; },
+    // from: it doesn't start high above, but from where he looks at it himself. Then it goes half round him on the way down, to come at him from in front.
+    fall(s, cup, yaw, from) { const d = D.deepAt(s), e = from ? lerp(from.tip, D.tip(s), smooth(from.s, from.s + 0.16, s)) : D.tip(s), y = from ? from.yaw + (Math.PI + angle(yaw - from.yaw)) * smooth(from.s, 0.76, s) : angle(yaw + Math.PI) * D.round(s), at = V().lerp(cup, D.near(s)), p = V(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)).multiplyScalar(d).add(at); if (d < 200) p.y = Math.max(p.y, land.H(p.x, p.z) + 0.5); return { p, q: lookAt(p, at), fov: 52, d }; },
+    // What he sees himself when he looks into his hands. Up is the way he faces. d: from how high
+    above(d, yaw, tip) { return { p: V(Math.sin(yaw) * Math.cos(tip), Math.sin(tip), Math.cos(yaw) * Math.cos(tip)).multiplyScalar(d), q: lookAt(V(Math.sin(yaw) * Math.cos(tip), Math.sin(tip), Math.cos(yaw) * Math.cos(tip)), V()), fov: 52, d }; },
     // The same view from the small side
     small(s) { return { p: shrink(s.p), q: Q().setFromAxisAngle(UP, -turn()).multiply(s.q), fov: s.fov }; },
-    // Draw the valley as it looks from the hole in his hands. k: how much of it shows, d: how far down. dress: makes the valley out here look like that one, and gives back a way to undo it.
-    draw(k, d, gain, dress) {
-      own.uK.value = k; own.uGain.value = gain; veil.uK.value = smooth(640, 400, d); over.visible = veil.uK.value > 0.002; disc.visible = k > 0.002; if (!disc.visible) return; far.position.copy(grow(cam.position)); far.quaternion.setFromAxisAngle(UP, turn()).multiply(cam.quaternion); far.fov = cam.fov; far.aspect = cam.aspect; far.filmOffset = cam.filmOffset; far.view = cam.view; far.near = Math.max(4, d * 0.03); disc.position.copy(lofi.cup).y -= 0.002; disc.scale.setScalar(0.108); over.position.copy(disc.position); over.scale.setScalar(0.5);
+    // Draw the valley as it looks from the hole in his hands. k: how much of it shows, d: how far down. dress: makes the valley out here look like that one, and gives back a way to undo it. framed: his fingers stay round it, however close it is
+    draw(k, d, gain, dress, framed) {
+      own.uK.value = k; own.uGain.value = gain; veil.uK.value = framed ? 0 : smooth(640, 400, d); over.visible = veil.uK.value > 0.002; disc.visible = k > 0.002; if (!disc.visible) return; far.position.copy(grow(cam.position)); far.quaternion.setFromAxisAngle(UP, turn()).multiply(cam.quaternion); far.fov = cam.fov; far.aspect = cam.aspect; far.filmOffset = cam.filmOffset; far.view = cam.view; far.near = Math.max(4, d * 0.03); disc.position.copy(lofi.cup).y -= 0.002; disc.scale.setScalar(0.108); over.position.copy(disc.position); over.scale.setScalar(0.5);
       const was = hide.map(m => m.visible), off = [disc, over, halo.m, sparks], seen = off.map(m => m.visible), undo = dress?.(far); hide.forEach(m => { m.visible = false; }); off.forEach(m => { m.visible = false; }); own.tFar.value = view.peep(far, d < 700 ? 0.8 : 0.6); undo?.(); hide.forEach((m, i) => { m.visible = was[i]; }); off.forEach((m, i) => { m.visible = seen[i]; }); own.uPx.value.set(...view.size);
     },
     stop() { own.uK.value = 0; disc.visible = over.visible = false; },
