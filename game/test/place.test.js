@@ -2,7 +2,7 @@
 // blinks, in front of him when the sky opens, or between him and the camera in the last picture.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openSpot, lastPlace, keepOut, goRound, between, sees, inFront } from '../src/hands/place.js';
+import { openSpot, openSide, lastPlace, keepOut, goRound, between, sees, inFront } from '../src/hands/place.js';
 import { SPOT, ROAM } from '../src/hands/ground.js';
 import { ODD } from '../src/hands/plan.js';
 
@@ -53,6 +53,18 @@ test('the sky opens with nothing big in front of him', () => {
     const from = anywhere(), gone = seed() < 0.5 ? ['ship'] : [], p = openSpot(from, { way, blocks, gone }), w = way(p); assert.ok(Math.hypot(p.x, p.z) < ROAM, 'he is still in the valley');
     for (const [k, wide] of [['tree', 13], ['light', 5], ['water', 7], ['ship', 15], ['bug', 10], ['flake', 6.5]]) if (!gone.includes(k)) { const [x, z] = SPOT[k] ?? ODD[k], dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < 45) assert.ok(off(Math.atan2(-dx, -dz) - w) > 26 || d < wide * 0.2, `${k} is ${d.toFixed(0)} m away, right in front of him, from ${from.x.toFixed(0)}, ${from.z.toFixed(0)}`); }
   }
+});
+
+test('he looks into his hands, and nothing stands between them and the camera', () => {
+  // The box of the telephone with its door open: a thing with corners and a thin one beside it, and he stands right in the angle between the two
+  const box = { x: 0, z: 0, w: 1.12, d: 0.62, yaw: 0, r: 1.05 }, leaf = { x: 0.9, z: 0.9, w: 0.87, d: 0.06, yaw: 2.86 }, all = [...blocks, box, leaf]; let turned = 0, n = 0;
+  const clear = (p, yaw) => { for (let t = 0.35; t <= 1.1; t += 0.05) for (const b of all) { const dx = p.x - Math.sin(yaw) * t - b.x, dz = p.z - Math.cos(yaw) * t - b.z, c = Math.cos(b.yaw ?? 0), s = Math.sin(b.yaw ?? 0); if (b.w ? Math.abs(dx * c - dz * s) < b.w / 2 && Math.abs(dx * s + dz * c) < b.d / 2 : Math.hypot(dx, dz) < b.r) return false; } return true; };
+  for (let i = 0; i < 600; i++) {
+    const b = i % 3 ? all[Math.floor(seed() * all.length)] : box, a = seed() * 7, r = (b.w ? 0.75 : b.r + 0.36) + seed() * 0.9, p = { x: b.x + Math.sin(a) * r, z: b.z + Math.cos(a) * r }, q = { ...p }; keepOut(q, all); if (Math.hypot(p.x - q.x, p.z - q.z) > 0.01) continue; n++;
+    const c = seed() * 7, from = { x: p.x + Math.sin(c) * 5.1, z: p.z + Math.cos(c) * 5.1 }, yaw = openSide(p, from, way(p), all); assert.ok(clear(p, yaw), `something is in front of him at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); if (off(yaw - way(p)) > 1) turned++;
+  }
+  assert.ok(n > 150 && turned > 5, `${turned} of ${n}`); let open = 0;
+  for (let i = 0; i < 400; i++) { const p = anywhere(), c = seed() * 7; if (all.some(b => Math.hypot(b.x - p.x, b.z - p.z) < (b.r ?? b.w) + 5.6)) continue; open++; assert.equal(openSide(p, { x: p.x + Math.sin(c) * 5.1, z: p.z + Math.cos(c) * 5.1 }, way(p), all), way(p), 'out in the open he looks where the sky will open'); } assert.ok(open > 100);
 });
 
 test('in the last picture nothing stands between him and the camera', () => {

@@ -43,6 +43,17 @@ export const sees = (c, moon, { posts, H, gone = [] }) => {
 // How many things stand between the camera at c and him at p
 export const inFront = (c, p, blocks) => { const dx = p.x - c.x, dz = p.z - c.z, dd = dx * dx + dz * dz; return blocks.filter(b => { const t = clamp(((b.x - c.x) * dx + (b.z - c.z) * dz) / dd, 0, 0.9); return Math.hypot(b.x - c.x - dx * t, b.z - c.z - dz * t) < b.r + 0.5; }).length; };
 
+// He looks into his hands, and the camera comes round in front of him. Which way does he turn for that? As near as he can to yaw, with nothing between the two of them.
+// from: where the camera is now. end: how far off it is when it gets there, that is where it stays the longest.
+const crosses = (b, p, dx, dz, more = 0.15) => { if (b.w) return meets(b, p.x, p.z, dx, dz, more) <= 1; const t = clamp(((b.x - p.x) * dx + (b.z - p.z) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(p.x + dx * t - b.x, p.z + dz * t - b.z) < b.r + more; };
+export const openSide = (p, from, yaw, blocks, end = 1.1) => {
+  const a0 = Math.atan2(from.x - p.x, from.z - p.z), r0 = Math.hypot(from.x - p.x, from.z - p.z), near = blocks.filter(b => Math.hypot(b.x - p.x, b.z - p.z) < r0 + (b.r ?? b.w) + 1); let best = null;
+  for (let k = 0; k < 21; k++) { const off = Math.ceil(k / 2) * (k % 2 ? 0.3 : -0.3), side = angle(yaw + off + Math.PI - a0); let bad = Math.abs(off) * 0.4;
+    for (let i = 1; i <= 10; i++) { const a = a0 + side * i / 10, r = r0 + (end - r0) * i / 10; if (near.some(b => crosses(b, p, Math.sin(a) * r, Math.cos(a) * r))) bad += i < 10 ? i / 5 : 10; }
+    if (!best || bad < best.bad) best = { yaw: yaw + off, bad }; }
+  return best.yaw;
+};
+
 // The sky opens. way(p): the direction in which it does, seen from p. gone: things that have flown away.
 export const openSpot = (from, { way, blocks, gone = [] }) => {
   let best = { ...from, bad: Infinity };

@@ -14,7 +14,7 @@ import { loadLofi, makeLofi, makeGiant, K } from './lofi.js';
 import { makeRig, path, track, lookAt, angle, ease } from './rig.js';
 import { makeDive } from './dive.js';
 import { makeOpening } from './opening.js';
-import { openSpot, lastPlace, keepOut, goRound, between, sees, inFront } from './place.js';
+import { openSpot, openSide, lastPlace, keepOut, goRound, between, sees, inFront } from './place.js';
 import { makeLake } from './lake.js';
 import { makeLighthouse } from './lighthouse.js';
 import { makeShip } from './ship.js';
@@ -178,7 +178,7 @@ const enter = {
     const run = curve(f, l, 10.5, 38, 62, (a, b, t) => { const u = clamp(t / 10.5, 0, 1); return u < 0.28 ? 0.2 * smooth(0, 1, u / 0.28) : 0.2 + 0.8 * smooth(0, 1, (u - 0.28) / 0.72); }); rig.show(run, 0.6); sound.breathe(0.4, 2.4); },
   play() { if (G.after) hush(); G.rest = null; G.free = true; rig.rest = 0.02; rig.swing = 1; rig.fov = 62; const w = G.after && ahead(); rig.behind(w ? yawTo(w.at) : G.warm ? opening.aim() : rig.yaw); rig.follow(2.4); }, // after the ending: turned to what is still dark
   look() { // he lifts it up and looks into it, and the camera comes round in front of him. What he holds is the valley of whoever played last, so that is where it comes down.
-    G.free = false; hint('', false); const b = valleys.below && placeOf(valleys.below), to = skySpot(b?.at ?? lofi.pos, b), az = opening.aim(to), yaw = opening.aim(); G.here = { x: lofi.pos.x, z: lofi.pos.z, yaw }; G.lent = wonders.map((w, k) => k).filter(k => b?.lit[k] && !wonders[k].lit); G.dive = { yaw, in: false, d: 2500, small: { at: to, yaw: az, lit: wonders.map((w, k) => w.lit > 0 || !!b?.lit[k]), mine: wonders.map(w => w.lit > 0) } };
+    G.free = false; hint('', false); const b = valleys.below && placeOf(valleys.below), to = skySpot(b?.at ?? lofi.pos, b), az = opening.aim(to), yaw = openSide(lofi.pos, cam.position, opening.aim(), [...blocks(), by.phone.leaf]); G.here = { x: lofi.pos.x, z: lofi.pos.z, yaw }; G.lent = wonders.map((w, k) => k).filter(k => b?.lit[k] && !wonders[k].lit); G.dive = { yaw, in: false, d: 2500, small: { at: to, yaw: az, lit: wonders.map((w, k) => w.lit > 0 || !!b?.lit[k]), mine: wonders.map(w => w.lit > 0) } };
     rig.show(comeRound(yaw, 3.3, () => { const s = dive.pose(Math.max(0, G.t - 3.3), az, to); G.dive.d = s.d; return G.dive.in ? s : dive.small(s); }), 0.8);
     sound.breathe(0.3, 2, false); sound.chord(CHORDS[0], 1); [62, 66, 69].forEach((m, i) => sound.note(m, { v: 0.08, warm: 0.3, long: 2, at: 0.5 + i * 0.6 })); [90, 86, 81, 78, 74, 78, 74, 69, 66, 69, 66, 62, 57, 62, 57, 50, 45, 38].forEach((m, i) => sound.note(m, { v: 0.05 + 0.005 * i, warm: i / 17, long: 2, at: 3.4 + i * 0.55 })); }, // the further down, the warmer
   sky() { G.free = false; opening.run++; opening.aim(); rig.show(path(opening.view(opening.SHOTS)), 1); },
