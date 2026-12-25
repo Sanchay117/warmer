@@ -27,7 +27,7 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
   const join = mat(joinCode, { ...extra, tN: U.tN, uTime: U.uTime, tCol: col, tDepth: depth, tAir: { value: null }, uLow: { value: new THREE.Vector2() }, uInv: inv, uCam: eye, uMoon: U.uMoon, uStars: { value: 1 }, uDawn: U.uDawn, uFirst: U.uFirst, uNear: { value: cam.near }, uFar: { value: cam.far } });
   const down = mat(DOWN, { tCol: { value: null }, uPx: { value: new THREE.Vector2() }, uCut: { value: 0 } });
   const up = mat(UP, { tCol: { value: null }, uPx: { value: new THREE.Vector2() }, uGain: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-  const grade = mat(GRADE, { tN: U.tN, tCol: { value: null }, tGlow: { value: null }, uExp: { value: 1.25 }, uAspect: { value: 1 }, uTime: U.uTime, uFade: { value: 1 }, uFrost: { value: 0 }, uIce: { value: 0 }, uIceGlow: { value: 0 }, uCrack: { value: Array.from({ length: 4 }, () => v3(0, 0, 0)) }, uBreak: { value: 0 } });
+  const grade = mat(GRADE, { tN: U.tN, tCol: { value: null }, uPx: { value: new THREE.Vector2() }, tGlow: { value: null }, uExp: { value: 1.25 }, uAspect: { value: 1 }, uTime: U.uTime, uFade: { value: 1 }, uFrost: { value: 0 }, uIce: { value: 0 }, uIceGlow: { value: 0 }, uCrack: { value: Array.from({ length: 4 }, () => v3(0, 0, 0)) }, uBreak: { value: 0 } });
   const quad = new FullScreenQuad(), pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
 
   let main, hdr, low, chain = [], level = 3, W = 0, H = 0, held = null;
@@ -42,7 +42,7 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     hdr = new THREE.WebGLRenderTarget(W, H, half); low = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half); chain = [];
     for (let i = 1; i < 6; i++) chain.push(new THREE.WebGLRenderTarget(Math.max(1, W >> i), Math.max(1, H >> i), half));
     depth.value = main.depthTexture; col.value = main.texture; join.uniforms.tAir.value = low.texture; join.uniforms.uLow.value.set(low.width, low.height);
-    grade.uniforms.tCol.value = hdr.texture; grade.uniforms.tGlow.value = chain[0].texture; grade.uniforms.uAspect.value = W / H;
+    grade.uniforms.tCol.value = hdr.texture; grade.uniforms.tGlow.value = chain[0].texture; grade.uniforms.uAspect.value = W / H; grade.uniforms.uPx.value.set(1 / W, 1 / H);
     air.uniforms.uSteps.value = q.steps;
     if (moon.shadow.mapSize.x !== q.shadow) { moon.shadow.mapSize.set(q.shadow, q.shadow); moon.shadow.map?.dispose(); moon.shadow.map = null; }
     cam.aspect = W / H;

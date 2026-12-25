@@ -205,11 +205,22 @@ void main(){ vec3 c = texture2D(tCol, vUv).rgb * 4.; for (int j = -1; j < 2; j++
 
 // Last step: glow, colour, frost at the edges, and the ice he wakes up in
 export const GRADE = /* glsl */`
-precision highp float; varying vec2 vUv; uniform sampler2D tCol, tGlow; uniform float uExp, uAspect, uTime, uFade, uFrost, uIce, uIceGlow; uniform vec3 uCrack[4]; uniform float uBreak;
+precision highp float; varying vec2 vUv; uniform sampler2D tCol, tGlow; uniform vec2 uPx; uniform float uExp, uAspect, uTime, uFade, uFrost, uIce, uIceGlow; uniform vec3 uCrack[4]; uniform float uBreak;
 ${NOISE}
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 vec2 h2(vec2 p){ return vec2(h(p), h(p + 7.7)); }
+// Takes the steps out of every edge (after Timothy Lottes, FXAA). The sky goes in pixel by pixel once the samples are already put together, so without this everything in front of it has a jagged outline. T: a colour, squeezed so that something very bright doesn't grow
+vec3 T(vec2 p){ vec3 c = texture2D(tCol, p).rgb * uExp; return c / (1. + max(c.r, max(c.g, c.b))); }
+float Y(vec3 c){ return sqrt(dot(c, vec3(.299, .587, .114))); }
+vec3 soft(vec2 p){
+  vec3 m = T(p); float M = Y(m), a = Y(T(p - uPx)), b = Y(T(p + vec2(uPx.x, -uPx.y))), c = Y(T(p + vec2(-uPx.x, uPx.y))), d = Y(T(p + uPx)), lo = min(M, min(min(a, b), min(c, d))), hi = max(M, max(max(a, b), max(c, d)));
+  if (hi - lo > max(.03, hi * .09)) {
+    vec2 e = vec2(c + d - a - b, a + c - b - d); e = clamp(e / (min(abs(e.x), abs(e.y)) + max((a + b + c + d) / 32., 1. / 128.)), -8., 8.) * uPx;
+    vec3 s = T(p - e * .5), t = T(p + e * .5), A = (T(p - e / 6.) + T(p + e / 6.)) * .5, B = A * .5 + (s + t) * .25; float y = Y(B); if (M < max(Y(s), Y(t)) + .35 * (hi - lo)) m = y < lo || y > hi ? A : B; // brighter than whatever lies on both sides of it: a star, not an edge
+  }
+  return m / max(1. - max(m.r, max(m.g, m.b)), 1e-3) / uExp;
+}
 vec3 cells(vec2 p){ vec2 i = floor(p), f = fract(p), id = vec2(0.); float a = 9., b = 9.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(x, y), o = g + h2(i + g) - f; float d = dot(o, o); if (d < a) { b = a; a = d; id = i + g; } else if (d < b) b = d; } return vec3(sqrt(b) - sqrt(a), id); }
 void main(){
   vec2 q = (vUv - .5) * vec2(uAspect, 1.), uv = vUv;
@@ -224,7 +235,7 @@ void main(){
     pane += vec3(.35,.55,.8) * line * (.25 + warm * uIceGlow * 2.5);
     pane *= smoothstep(1.15, .25, length(q));
   }
-  vec3 c = texture2D(tCol, uv).rgb + texture2D(tGlow, uv).rgb * .5;
+  vec3 c = soft(uv) + texture2D(tGlow, uv).rgb * .5;
   c *= uExp; c *= 1. - .5 * smoothstep(.25, .95, length((vUv - .5) * vec2(uAspect * .72, 1.)));
   float fr = uFrost * smoothstep(.30, .62, length((vUv - .5) * vec2(1.25, 1.)) + (N1(vec3(q * 6., 3.)) - .5) * .35); c = mix(c, vec3(.10,.17,.27) * (.6 + N1(vec3(q * 22., 5.))), fr * .75);
   c = mix(c, pane, uIce * (1. - gone)); c += line * gone * uIce * .02;
