@@ -191,7 +191,7 @@ const enter = {
   end() {
     document.exitPointerLock?.(); input.lock = false; const left = wonders.length - G.n, leave = s => () => { $('end').classList.remove('on'); document.activeElement?.blur(); input.lock = s === 'play'; go(s); };
     const held = 'Somebody is holding all of this.<br>Somebody is holding them, too.'; $('end').classList.toggle('warm', G.warm);
-    $('end').innerHTML = `${G.warm ? `${G.told ? '' : `<p>${held}</p>`}<h2>It is warm enough now.<br>He can keep his hands open.</h2>` : `<h1>Warmer</h1><p>${held}</p>`}<p id="mine"></p><div><button id="deeper">Look closer</button><button id="on">Walk on${left ? `. ${left === 1 ? 'One<em> lantern is</em>' : `${left}<em> lanterns are</em>`} still dark` : ''}</button><button id="send">Send it to somebody</button><button id="again">Start again</button></div><small id="kept"></small>`;
+    $('end').innerHTML = `${G.warm ? `${G.told ? '' : `<p>${held}</p>`}<h2>It is warm enough now.<br>He can keep his hands open.</h2>` : `<h1>Warmer</h1><p>${held}<br>It is still too cold for open hands.</p>`}<p id="mine"></p><div><button id="deeper">Look closer</button><button id="on">Walk on${left ? `. ${left === 1 ? 'One<em> lantern is</em>' : `${left}<em> lanterns are</em>`} still dark` : ''}</button><button id="send">Send it to somebody</button><button id="again">Start again</button></div><small id="kept"></small>`;
     $('on').onclick = leave('play'); $('deeper').onclick = leave('fall'); $('again').onclick = () => location.reload(); $('send').onclick = send; G.told = true; if (G.warm) opening.aim(); tell(); $('end').classList.add('on'); G.focus = $('deeper').hidden ? '#on' : '#deeper';
   },
   fall() { // down through everybody's valley, for as long as you like
@@ -229,7 +229,7 @@ const beats = {
     const now = i.hold && G.fresh, offer = G.after || G.n >= ENOUGH; G.reach = 0; if (G.after) {
       const to = w && !w.hidden && d < 14 && pose.want.lengthSq() > 0.1 && Math.abs(angle(yawTo(w.at) - Math.atan2(-pose.want.x, -pose.want.z))) < 0.8; if (!i.hold) G.meant = !to; G.idle = i.x || i.y ? 0 : (G.idle ?? 0) + dt; if (((now && G.meant) || G.map?.wants) && !G.omen) return lookIn(dt, i); return hint(HOLD('look into your hands'), !G.omen && (!G.mapped || G.idle > 9)); }
     G.tend = now && offer && !G.omen ? G.tend + dt : 0; pose.lift = now ? 0.9 : 0; pose.bow = now ? 0.5 : 0; if (now) { pose.want.multiplyScalar(0.3); G.gaze = lofi.cup; } if (G.tend > 1) return go('look');
-    if (!G.n) { if (G.t < 6 || (!G.walked && G.t < 14)) hint(WALK(), G.t > 0.4); else if (G.t < 40 && (G.t < 13 || (G.walked ?? 0) < 26)) hint('Ten lanterns are down to their embers. Light the ones you find.', true); else hint('', false); }
+    if (!G.n) { if (G.t < 6 || (!G.walked && G.t < 14)) hint(WALK(), G.t > 0.4); else if (G.t < 40 && (G.t < 13 || (G.walked ?? 0) < 26)) hint('Everything here froze asleep. Ten lanterns can wake it.', true); else hint('', false); }
     else if (offer) hint(HOLD('look into your hands'), !G.omen); else hint('', false);
   },
   look(dt) { if (!G.dive.in && G.t > 3.3 && dive.dist(G.t - 3.3) < Math.log(dive.seen)) { const { at, yaw } = G.dive.small; G.dive.in = true; lofi.put(at.x, at.z, yaw); G.dive.yaw = yaw; lend(true); } const inside = G.dive.in; G.dim = inside ? 1 : lerp(1, 0.09, smooth(1.2, 4.6, G.t)); G.expo = inside ? 1 : lerp(1, 0.5, smooth(1.4, 4.4, G.t)); pose.want.set(0, 0, 0); pose.face = G.dive.yaw; pose.lift = pose.offer = 1; pose.bow = 0.6; pose.shut = 0; G.gaze = lofi.cup; if (G.t > 3.3 + dive.long) { dive.stop(); go('sky'); } },
