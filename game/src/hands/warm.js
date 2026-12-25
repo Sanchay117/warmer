@@ -1,5 +1,5 @@
 // The first time a thing is drawn, the graphics driver stops for about a twentieth of a second to finish its shader, and there are a hundred of them. A computer that has seen the game has kept them all. A new visitor's has none, and would wait ten seconds for the title.
-// So the title gets its own few first. Everything else stays out of the picture until it has been drawn once where nobody sees it, one thing at a time, behind the title and the first steps.
+// So the title gets its own few first. Everything else stays out of the picture until it has been drawn once where nobody sees it, one thing at a time, behind the title and whenever he stands still.
 import * as THREE from 'three';
 
 const SEEN = 0, WAITS = 29, NOW = 30; // layers: in the picture, not ready for it yet, being drawn aside
@@ -27,7 +27,8 @@ export const makeWarm = (view, scene) => {
   };
   const known = q => { if (!done.has(q.kind)) { done.add(q.kind); models.push(q); } q.o.layers.set(SEEN); };
   const warm = {
-    get left() { return queue.length; }, jobs: [], second: false, // jobs: what else has to happen once. second: it has come to the part that only the scenes with two valleys need
+    get left() { return queue.length; }, get need() { return warm.second ? 0 : queue.reduce((n, q) => n + (q.soon !== false), 0); }, most: 0, get share() { return 1 - warm.need / Math.max(1, warm.most); }, // need: how many of those are missing that the first look over the valley shows. share: how far it has come with them, up to 1
+    kinds: models, kindOf: kind, jobs: [], second: false, // kinds: one thing of each, in the order they were drawn. jobs: what else has to happen once. second: it has come to the part that only the scenes with two valleys need
     // first: what the title shows. Resolves when it can be drawn.
     async begin(first) {
       scene.traverse(o => { if (o.isLight) o.layers.enable(NOW); }); const mine = new Set(first.flatMap(things)); for (const o of things(scene)) if (!mine.has(o)) o.layers.set(WAITS);
@@ -39,7 +40,7 @@ export const makeWarm = (view, scene) => {
     // from: where he stands. samples: of the picture, and of the one with two valleys in it
     rest(from, samples, small) {
       to = tiny(samples); if (small !== samples) second = tiny(small); const seen = new Set(queue.map(q => q.o)), late = o => all(o).some(m => m.userData.only === 'summer' || m.userData.only === 'beyond');
-      queue.push(...things(scene).filter(o => o.layers.mask === 1 << WAITS && !seen.has(o)).map(o => ({ o, at: (shown(o) ? 0 : 10) + (late(o) ? 20 : 0) - Math.min(9, size(o, from)) })).sort((a, b) => a.at - b.at)); warm.unlinked = queue.filter(q => !q.kind);
+      queue.push(...things(scene).filter(o => o.layers.mask === 1 << WAITS && !seen.has(o)).map(o => ({ o, soon: shown(o) && !late(o), at: (shown(o) ? 0 : 10) + (late(o) ? 20 : 0) - Math.min(9, size(o, from)) })).sort((a, b) => a.at - b.at)); warm.unlinked = queue.filter(q => !q.kind); warm.most = warm.need;
     },
     // One thing. True if it has drawn something. ms: how long it may prepare others.
     next(ms = 4) {
