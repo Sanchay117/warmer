@@ -388,9 +388,9 @@ const frame = now => {
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
-step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); if (params.has('bare')) { W.ready = true; await new Promise(() => {}); } await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m], k => far(0.55 + 0.45 * k)); view.cost(3);
+step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m], k => far(0.55 + 0.45 * k)); view.cost(3);
 { let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
   LEVEL.one = LEVEL.two = view.level; view.settle(); warm.rest(lofi.pos, ...view.samples); warm.jobs.push(sky.shade); if (whole) { await warm.all(); two(); } suit(); view.cost(1); }
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });
 // Opened in a tab behind another one it isn't drawn at all, so it uses that time to get everything ready
-const unseen = new MessageChannel(), prepare = () => { if (document.hidden && (warm.left || !warm.second) && !W.paused) unseen.port2.postMessage(0); }; unseen.port1.onmessage = () => { if (document.hidden) behind(); prepare(); }; document.addEventListener('visibilitychange', prepare); prepare();
+const unseen = new MessageChannel(), prepare = () => { if (document.hidden && (warm.left || !warm.second) && !W.paused) unseen.port2.postMessage(0); }; unseen.port1.onmessage = () => { if (!document.hidden) return; if (warm.next(50)) prepare(); else setTimeout(prepare, 30); }; document.addEventListener('visibilitychange', prepare); prepare();
