@@ -1,7 +1,7 @@
 // The way he walked, on its way to Sui and back
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STEPS, makePath, pack, unpack, soften, straighten } from '../src/hands/path.js';
+import { STEPS, makePath, pack, unpack, soften, straighten, passes } from '../src/hands/path.js';
 
 // How far p is from a line of points
 const off = (p, line) => Math.min(...line.slice(1).map((b, k) => { const a = line[k], dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1, t = Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l)); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); }));
@@ -28,6 +28,13 @@ test('standing still, one step and no step at all', () => {
 });
 
 test('the very edge of the valley still fits into a byte', () => { assert.deepEqual(unpack(pack([[128.4, 0], [-128.4, 0], [0, 127.9]])), [[127, 0], [-128, 0], [0, 127]]); });
+
+test('along the thread every lantern has its place, in the order they were lit', () => {
+  const at = [[10, 0], [50, 0], [50, 40], [10, 3]], line = soften([[0, 1], [52, 1], [52, 42], [10, 42], [10, -20]], 1, 0.01), { when, long } = passes(line, [0, 1, 2, 3], at);
+  assert.ok(Math.abs(when[0] - 10) < 1.1, `${when[0]}`); // the first time he passes it, and not when he comes by again at the end
+  assert.ok(when[0] < when[1] && when[1] < when[2] && when[2] < when[3] && when[3] < long, `${when.map(Math.round)} of ${Math.round(long)}`); assert.ok(Math.abs(when[3] - 174) < 3);
+  assert.deepEqual(passes([], [], at), { when: [], long: 0 }); assert.equal(passes([[0, 0], [1, 0]], [2], at).when[2], 1);
+});
 
 test('soft corners do not swing out next to a short piece', () => {
   const back = soften([[0, 0], [100, 0], [101, 0], [101, 100]], 0.5); for (const [x, z] of back) assert.ok(x > -1 && x < 103 && z > -2 && z < 101, `${x}, ${z}`); assert.deepEqual(straighten([[0, 0], [1, 0], [2, 0]], 0.1), [[0, 0], [2, 0]]);

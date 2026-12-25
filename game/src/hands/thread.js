@@ -9,10 +9,10 @@ export const makeThread = (scene, { wide = 0.02, thin = 0.0011, lift = 0, order 
     uWide: { value: wide }, uThin: { value: thin }, uLift: { value: lift }, uK: { value: 0 }, // how bright
     uFrom: { value: 0 }, uTo: { value: 0 }, uSoft: { value: 4 },                                // the part of it that shows, in metres from its start, and how softly that ends
     uBead: { value: 0 }, uLong: { value: 3 },                                                 // the bright place at its far end: how bright, how long
-    uBase: { value: 0 }, uWarm: { value: V(1, 0.52, 0.2) }, ...SUM };                         // uBase: the thread itself in the moonlight, near its start
+    uBase: { value: 0 }, uWarm: { value: V(1, 0.52, 0.2) }, uMeadow: { value: 0 }, ...SUM };  // uBase: the thread itself in the moonlight, near its start. uMeadow: 1 when it lies where it is summer
   const mat = new THREE.ShaderMaterial({ uniforms: own, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `attribute vec3 aDir; attribute vec2 aE; varying vec2 vE; varying float vHere; uniform float uWide, uThin, uLift, uTo, uBead, uLong; ${GATE}
-      void main(){ vec3 w = (modelMatrix * vec4(position, 1.)).xyz; vHere = 1. - thawed(w, beyond(w)); vec4 v = viewMatrix * vec4(w, 1.); vec3 s = cross(mat3(viewMatrix) * aDir, v.xyz); float l = length(s), far = length(v.xyz); s = l > 1e-4 ? s / l : vec3(1., 0., 0.);
+    vertexShader: `attribute vec3 aDir; attribute vec2 aE; varying vec2 vE; varying float vHere; uniform float uWide, uThin, uLift, uTo, uBead, uLong, uMeadow; ${GATE}
+      void main(){ vec3 w = (modelMatrix * vec4(position, 1.)).xyz; vHere = abs(thawed(w, beyond(w)) - 1. + uMeadow); vec4 v = viewMatrix * vec4(w, 1.); vec3 s = cross(mat3(viewMatrix) * aDir, v.xyz); float l = length(s), far = length(v.xyz); s = l > 1e-4 ? s / l : vec3(1., 0., 0.);
         v.xyz += s * aE.x * max(uWide, far * uThin) * (4. + 3. * min(uBead, 1.) * exp(-abs(aE.y - uTo) / uLong) * step(.01, uTo)); v.xyz *= 1. - min(uLift / max(far, .01), .4); vE = aE; gl_Position = projectionMatrix * v; }`,
     fragmentShader: `varying vec2 vE; varying float vHere; uniform float uK, uFrom, uTo, uSoft, uBead, uLong, uBase; uniform vec3 uWarm;
       void main(){ float q = abs(vE.x), core = exp(-q * q * 26.), glow = exp(-q * 4.5) * (1. - q), on = smoothstep(uFrom, uFrom + uSoft, vE.y) * smoothstep(uTo, uTo - uSoft, vE.y), bead = exp(-abs(vE.y - uTo) / uLong) * step(.01, uTo);

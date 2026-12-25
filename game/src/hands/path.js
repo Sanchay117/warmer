@@ -30,3 +30,10 @@ export const soften = (pts, step = 1, round = 4) => {
   for (let k = 1; k < line.length; k++) { let a = line[k - 1]; const b = line[k]; for (let d = far(a, b); d >= left; d = far(a, b)) { a = to(a, b, left); out.push(a); left = step; if (far(a, b) < 1e-6) break; } left -= far(a, b); }
   if (far(out[out.length - 1], line[line.length - 1]) > step * 0.2) out.push(line[line.length - 1]); else out[out.length - 1] = line[line.length - 1]; return out;
 };
+
+// Where along a line of points each lantern was lit, in metres from its start. order: which ones, in the order they were lit. at: where they all stand
+export const passes = (pts, order, at) => {
+  const when = []; let from = 0; const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (const k of order) { const far = i => Math.hypot(pts[i][0] - at[k][0], pts[i][1] - at[k][1]); let best = from; for (let i = from; i < pts.length; i++) { if (far(i) < far(best)) best = i; else if (far(best) < 6 && s[i] - s[best] > 12) break; } when[k] = s[best]; from = best; } // the first time it comes close, not a later one
+  return { when, long: s.at(-1) ?? 0 };
+};
