@@ -42,9 +42,9 @@ export const makeWarm = (view, scene) => {
       to = tiny(samples); if (small !== samples) second = tiny(small); const seen = new Set(queue.map(q => q.o)), late = o => all(o).some(m => m.userData.only === 'summer' || m.userData.only === 'beyond');
       queue.push(...things(scene).filter(o => o.layers.mask === 1 << WAITS && !seen.has(o)).map(o => ({ o, soon: shown(o) && !late(o), at: (shown(o) ? 0 : 10) + (late(o) ? 20 : 0) - Math.min(9, size(o, from)) })).sort((a, b) => a.at - b.at)); warm.unlinked = queue.filter(q => !q.kind); warm.most = warm.need;
     },
-    // One thing. True if it has drawn something. ms: how long it may prepare others.
+    // One thing. True if it has drawn something. ms: how long it may prepare others, and never more than two of them in one picture: handed all of them at once, the browser's graphics process stops for half a second.
     next(ms = 4) {
-      const t = performance.now(); while (warm.unlinked.length && performance.now() - t < ms) link(warm.unlinked.shift());
+      const t = performance.now(), most = ms > 4 ? 1e9 : 2; for (let n = 0; n < most && warm.unlinked.length && performance.now() - t < ms; n++) link(warm.unlinked.shift());
       for (let k = 0, asked = 0; k < queue.length && asked < 4; k++) {
         const q = queue[k]; if (!q.kind) break; if (q.job) { q.job(); queue.splice(k, 1); return true; }
         if (!q.again && done.has(q.kind)) { known(q); queue.splice(k--, 1); continue; } if (!ready(q.o)) { asked++; continue; }

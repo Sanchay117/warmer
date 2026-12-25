@@ -25,6 +25,8 @@ const HANDY = /* glsl */`
       if (i % 2 == 1) { vec3 v = e - uD[i] * uTip[i], m = normalize(uD[i] * .9 + vec3(0., .45, 0.)), side = normalize(cross(uD[i], vec3(0., 1., 0.))); vec2 u = vec2(dot(v, side), dot(v, cross(m, side))); float f = length(u * vec2(1.25, .80) + vec2(0., .004)) + (N1(vec3(u * 48., float(i))) - .47) * .017; gPrint += fine * smoothstep(.10, .62, dot(normalize(v), m)) * cos(f * 3100.) * (.55 + .9 * w2); }
     }
   }`;
+// His shadow is drawn with what draws every other shadow. Left to itself, Three gives soft hair a shader of its own for that, and the plain one, which the title then doesn't have yet, stops it for a second.
+const shade = new THREE.MeshDepthMaterial(); Object.defineProperty(shade, 'alphaTest', { get: () => 0, set() { /* Three sets it before every shadow */ } });
 export const furry = (shell, own, hand = null) => {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, alphaToCoverage: true }); // each hair may cover a part of a point
   mat.onBeforeCompile = s => {
@@ -66,7 +68,7 @@ export const furry = (shell, own, hand = null) => {
 const furOnly = geo => { const k = geo.attributes.kind, ix = geo.index.array, out = []; for (let i = 0; i < ix.length; i += 3) if (k.getX(ix[i]) < 0.5 || k.getX(ix[i + 1]) < 0.5 || k.getX(ix[i + 2]) < 0.5) out.push(ix[i], ix[i + 1], ix[i + 2]); const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(out); return g; };
 const coat = (geo, make, own, shells) => {
   const group = new THREE.Group(), hair = furOnly(geo); let every = 1;
-  for (let i = 0; i <= shells; i++) { const m = make(i ? hair : geo, furry(i / shells, own)); m.castShadow = i === 0; m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = shells - i; group.add(m); } // the outermost layer first: what it covers needn't be painted
+  for (let i = 0; i <= shells; i++) { const m = make(i ? hair : geo, furry(i / shells, own)); m.castShadow = i === 0; m.customDepthMaterial = shade; m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = shells - i; group.add(m); } // the outermost layer first: what it covers needn't be painted
   return { group, thin(e) { if (e === every) return; every = e; group.children.forEach((m, i) => { m.visible = i === 0 || (e > 0 && (shells - i) % e === 0); }); } };
 };
 
@@ -128,7 +130,7 @@ const mittGeo = (geo, mirror) => { const g = geo.clone(); if (!mirror) return g;
 const makeMitt = (geo, own, mirror) => {
   const g = mittGeo(geo, mirror); plain(g); const s = mirror ? -1 : 1, bones = MITT.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), sk = new THREE.Skeleton(bones, MITT.map(M4)), J = MITT.map(([, a]) => V(a[0] * s, a[1], a[2])), D = MITT.map(([, a, b]) => V((b[0] - a[0]) * s, b[1] - a[1], b[2] - a[2]).normalize());
   const m = new THREE.SkinnedMesh(g, furry(0, own, { uJ: { value: J.slice(1).map((p, i) => new THREE.Vector4(p.x, p.y, p.z, MITT[i + 1][3])) }, uD: { value: D.slice(1) }, uTip: { value: MITT.slice(1).map(([, a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])) } }));
-  m.bindMode = THREE.DetachedBindMode; m.bind(sk, M4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; const root = new THREE.Group(); root.matrixAutoUpdate = false; root.add(m);
+  m.bindMode = THREE.DetachedBindMode; m.bind(sk, M4()); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = shade; m.frustumCulled = false; const root = new THREE.Group(); root.matrixAutoUpdate = false; root.add(m);
   return { root, m, sk, // curl: 0 flat, 1 a fist. The thumb closes on its own.
     set(curl, thumb = curl, spread = 0) { for (let f = 0; f < 4; f++) { const a = 1 + f * 2, b = a + 1, t = f === 3, c = t ? thumb : curl * (1 + (f - 1) * 0.06), ax = t ? V(-D[a].z * 0.75, 0.5 * s, D[a].x * 0.75).normalize() : V(D[a].z, 0, -D[a].x).normalize().negate(), q0 = Q().setFromAxisAngle(ax, c * (t ? 0.9 : 1.35)).premultiply(Q().setFromAxisAngle(UPW, (f - 1) * -0.16 * spread * s * (t ? 0 : 1))), q1 = Q().setFromAxisAngle(ax, c * (t ? 0.8 : 1.45));
       const A = M4().makeTranslation(J[a]).multiply(M4().makeRotationFromQuaternion(q0)).multiply(M4().makeTranslation(J[a].clone().negate())), B = A.clone().multiply(M4().makeTranslation(J[b]).multiply(M4().makeRotationFromQuaternion(q1)).multiply(M4().makeTranslation(J[b].clone().negate()))); bones[a].matrixWorld.copy(A); bones[b].matrixWorld.copy(B); } } };
