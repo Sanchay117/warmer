@@ -75,7 +75,10 @@ $('marks').innerHTML = wonders.map(() => '<i></i>').join(''); const marks = [...
 
 // ---------- what happens ----------
 const UPTO = 5.6, NEAR = 6.5, REACH = 2.6; // seconds to fly up to where the two hands meet. How far from a dark lantern he offers to light it, and how close he goes to do it.
-const go = s => { G.state = s; G.t = 0; $('marks').classList.toggle('on', G.n > 0 && !G.warm && (s === 'play' || s === 'end')); enter[s]?.(); }; // nothing over the picture while the sky opens
+// How fine the picture is: one level for everything, and one for the way into his hands and the fall, where two valleys are drawn at once
+const LEVEL = { one: 3, two: 3 }, twoAtOnce = () => G.state === 'look' || G.state === 'fall', suit = () => { const l = twoAtOnce() ? LEVEL.two : LEVEL.one; if (view.level !== l) view.level = l; };
+const plainer = () => { view.level--; if (twoAtOnce()) LEVEL.two = view.level; else { LEVEL.one = view.level; LEVEL.two = Math.min(LEVEL.two, LEVEL.one); } };
+const go = s => { G.state = s; G.t = 0; suit(); $('marks').classList.toggle('on', G.n > 0 && !G.warm && (s === 'play' || s === 'end')); enter[s]?.(); }; // nothing over the picture while the sky opens
 // A point beside him: to his right, up, in front
 const beside = (r, u, f, yaw = lofi.yaw) => V(lofi.pos.x + Math.cos(yaw) * r - Math.sin(yaw) * f, lofi.pos.y + u, lofi.pos.z - Math.sin(yaw) * r - Math.cos(yaw) * f);
 const next = () => wonders.filter(w => !w.lit).sort((a, b) => a.at.distanceToSquared(lofi.pos) - b.at.distanceToSquared(lofi.pos))[0];
@@ -319,17 +322,19 @@ const step = (dt, i = input.read()) => {
 const rehearse = () => { const hid = [], cut = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; } }); sky.shade(); view.draw(); hid.forEach(o => { o.visible = false; }); dive.draw(1, 500, 1); view.draw(); dive.stop(); cut.forEach(o => { o.frustumCulled = true; }); };
 const skip = n => { G.n = 0; G.order = wonders.map((_, k) => k).slice(0, n); for (const w of wonders.slice(0, n)) { w.lit = 60; w.called = w.cracked = true; G.n++; marks[G.n - 1].classList.add('lit'); } rig.follow(0); };
 const START = { shut: () => go('shut'), play: () => { go('play'); rig.follow(0); rig.behind(0); }, many: () => { START.play(); skip(+(params.get('lit') ?? 4)); }, look: () => { START.many(); go('look'); }, sky: () => { START.many(); go('sky'); }, mirror: () => { START.many(); opening.aim(); opening.run++; G.state = 'sky'; G.t = 31; opening.play(31, 0.01); go('mirror'); rig.k = 0; }, dark: () => { START.mirror(); G.shut = 1; opening.close(1, 0.01); go('dark'); }, out: () => { START.dark(); SKY.uLid.value = 0; G.stars = 1; S.seam = 0.2; go('out'); }, end: () => { START.out(); G.t = UPTO + 11.4; rig.show(restAt, 0); }, fall: () => { START.many(); G.after = true; go('fall'); }, thaw: () => { START.play(); skip(wonders.length); G.after = true; G.kept = G.n; go('thaw'); }, summer: () => { START.thaw(); G.there = true; lofi.put(...HOME, 0); lofi.yaw = opening.aim(); G.warm = true; season(true); go('play'); rig.follow(0); } };
-const W = { THREE, V, G, S, U, SKY, SUM, EVER, view, scene, cam, lofi, giant, sky, land, meadow, woods, shade, trails, door, rig, wonders, by, sound, input, opening, dive, valleys, blocks, skySpot, lastSpot, restAt, step, go, start: START, light1, paused: params.has('hold') }; if (DEV || params.has('fps')) window.W = W;
+const W = { THREE, V, G, S, U, SKY, SUM, EVER, view, scene, cam, lofi, giant, sky, land, meadow, woods, shade, trails, door, rig, wonders, by, sound, input, opening, dive, valleys, blocks, skySpot, lastSpot, restAt, step, go, start: START, light1, LEVEL, paused: params.has('hold') }; if (DEV || params.has('fps')) window.W = W;
 if (params.has('at')) await Promise.race([asked, new Promise(r => setTimeout(r, 2500))]); // straight into the middle: then the answer has to be there already
 (START[params.get('at')] ?? START.shut)();
 const meter = params.has('fps') ? $('fps') : null; let last = 0, slow = 0, seen = 0, n = 0, busy = 0;
 const frame = now => {
   requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
-  if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { view.level--; slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
+  if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
 step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await view.warm(); view.cost(3);
-{ const want = params.get('level'); if (want != null) view.level = +want; else { let ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; if (view.cost(5) > 8) view.level = 3; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } } }
-view.settle(); rehearse(); view.cost(1);
+{ const want = params.get('level'); let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
+  // Measured: with two valleys a frame takes about 2.4 times as long, and PART says what each level costs next to the third
+  const PART = [0.45, 0.5, 0.72, 1, 1.3], took = ms / PART[view.level]; LEVEL.one = LEVEL.two = view.level; while (LEVEL.two > 1 && took * PART[LEVEL.two] * 2.4 > 18) LEVEL.two--; }
+view.settle(); rehearse(); suit(); view.cost(1);
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });
