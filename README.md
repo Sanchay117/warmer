@@ -35,10 +35,12 @@ The light in Lofi's hands is a valley: the one the player before you left behind
 
 | On Sui's testnet | |
 |---|---|
-| The contract, [`valley.move`](contract/sources/valley.move) | [0xe2e97914...77becc0](https://suiscan.xyz/testnet/object/0xe2e9791458a0d87e18ba3bd0d4682c7184e2a29d80f1f8733e487d26f77becc0) |
+| The contract, [`valley.move`](contract/sources/valley.move) | [0xe2e97914...f77becc0](https://suiscan.xyz/testnet/object/0xe2e9791458a0d87e18ba3bd0d4682c7184e2a29d80f1f8733e487d26f77becc0) |
 | Published on 25 Dec 2026 | [6RhxMaHR...8gCqZh75](https://suiscan.xyz/testnet/tx/6RhxMaHRastNktWEgYn1FU2i6VRx3zK7cVHw8gCqZh75) |
 | The sky: the one object everybody shares. It holds the newest valley. | [0xbaadffa1...2aba075b](https://suiscan.xyz/testnet/object/0xbaadffa1a0000361e5627aa2d5740dc3b2e17be759570409ae57d6852aba075b) |
 | Valley 1. It is ours, and it says so. | [0x22688a7a...5a215e19](https://suiscan.xyz/testnet/object/0x22688a7ad26283b2ad8c379d232d0d1a200cea8b149a74011a288bf05a215e19) |
+
+The same address also published [a second copy](https://suiscan.xyz/testnet/object/0xf72ffb7a96a9ffc0892d553be444edcd32d67e083c37aecc99e2c10f2ceda6c8), which we test with. The valleys in that one come from test runs, and the game never shows them.
 
 ## Limits
 
@@ -71,3 +73,5 @@ Tests: `pnpm test` in `game/` (11 of them need `pnpm sky`), and `sui move test -
 | `game/src/hands/valleys.js` | The page's side of the valleys. It never talks to Sui itself. |
 | `game/server/valley.js`, `game/api/valley.js` | The one small server piece that holds the key and pays the fee |
 | `game/tools/` | Makes the models, publishes the contract, runs the private network |
+
+The code is under the [MIT licence](LICENSE). Lofi the Yeti isn't ours: he belongs to the Lofi project, which runs this hackathon.
