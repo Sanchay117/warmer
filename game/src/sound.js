@@ -92,7 +92,7 @@ export const makeSound = () => {
       to(S.low.gain, (0.12 + 0.5 * w) * w * 1.5, 0.3); to(S.high.gain, (0.02 + 0.32 * w * (0.4 + gust)) * w, 0.25); to(S.whistle.gain, 0.16 * w * gust * gust, 0.3); to(S.lowF.frequency, 130 + 150 * w, 0.4); to(S.highF.frequency, 420 + 800 * (0.35 * w + 0.65 * gust * w), 0.35); to(S.whF.frequency, 1050 + 900 * gust, 0.5);
       const b = Math.sin(phase), up = Math.max(0, b) ** 1.4, down = Math.max(0, -b) ** 1.2; to(S.breath.gain, giant * (0.05 + 0.9 * up * 0.55 + down) * 0.7, 0.2); to(S.airy.gain, giant * (up * 0.12 + down * 0.2), 0.2);
       to(S.fire.gain, fire * 0.5 * out, 0.1); S.crackle -= dt; if (fire > 0.02 && S.crackle < 0) { S.crackle = 0.03 + Math.random() * 0.22; burst({ f: 1400 + Math.random() * 4200, q: 4, v: fire * 0.3 * Math.random() ** 2, d: 0.012 + Math.random() * 0.03, wet: 0.06 }); }
-      to(S.telN.gain, phone * 1.5, 0.09); if (phone > 0.02 && Math.random() < dt * 5) burst({ f: 2600, q: 2, v: 0.03 * phone * Math.random(), d: 0.006, wet: 0 }); to(S.falls.gain, falls * 0.5, 0.35); to(S.slide.gain, slide * 0.5, 0.08); to(S.slF.frequency, 500 + slide * 1500, 0.1); to(S.pad.gain, pad * 0.5, 0.8); to(S.padF.frequency, 380 + bright * 900, 0.8); to(S.choir.gain, choir * 0.5, 1.2);
+      to(S.telN.gain, phone * 0.5, 0.09); if (phone > 0.02 && Math.random() < dt * 5) burst({ f: 2600, q: 2, v: 0.03 * phone * Math.random(), d: 0.006, wet: 0 }); to(S.falls.gain, falls * 0.5, 0.35); to(S.slide.gain, slide * 0.5, 0.08); to(S.slF.frequency, 500 + slide * 1500, 0.1); to(S.pad.gain, pad * 0.5, 0.8); to(S.padF.frequency, 380 + bright * 900, 0.8); to(S.choir.gain, choir * 0.5, 1.2);
     },
     fade(v, k = 0.6) { if (ctx) to(S.master.gain, v * 0.62, k); },
   };
