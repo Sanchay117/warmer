@@ -2,22 +2,24 @@
 import { TAU, clamp } from './stuff.js';
 import { angle } from './rig.js';
 import { SPOT, ROAM } from './ground.js';
-import { ODD, pushOut } from './plan.js';
+import { ODD, pushOut, meets } from './plan.js';
 
 // ---------- walking ----------
 // blocks: what he can't walk through, round things and a few with corners (w, d, yaw). corner: a small one that makes a corner with something big.
 const BODY = 0.34, big = b => b.r > 4 || b.corner;
 export const keepOut = (p, blocks) => { for (const b of blocks) { if (b.w) { pushOut(b, p, BODY); continue; } const dx = p.x - b.x, dz = p.z - b.z, r = b.r + BODY, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { p.x = b.x + dx / d * r; p.z = b.z + dz / d * r; } } };
-// How far it is from p to something big, in the direction x, z
-const room = (p, x, z, blocks) => { let far = Infinity; for (const b of blocks) if (big(b)) { const dx = b.x - p.x, dz = b.z - p.z, t = dx * x + dz * z, r = b.r + BODY + 0.06, q = r * r - dx * dx - dz * dz + t * t; if (t > 0 && q > 0) far = Math.min(far, Math.max(0, t - Math.sqrt(q))); } return far; };
+// How far it is from p to something big, in the direction x, z. every: small things count too
+const room = (p, x, z, blocks, every) => { let far = Infinity; for (const b of blocks) if (every || big(b)) { if (b.w) { far = Math.min(far, 4 * meets(b, p.x, p.z, x * 4, z * 4, BODY - 0.02)); continue; } const dx = b.x - p.x, dz = b.z - p.z, t = dx * x + dz * z, r = b.r + BODY + 0.06, q = r * r - dx * dx - dz * dz + t * t; if (t > 0 && q > 0) far = Math.min(far, Math.max(0, t - Math.sqrt(q))); } return far; };
 // Is something big in the way from a to b?
 export const between = (a, b, blocks) => { const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); return room(a, dx / d, dz / d, blocks) < d; };
 // He goes round big things by himself, or somebody who only presses forward ends up in a corner and stays there. want is changed when something is
-// close ahead. mem.side: which way round he has chosen. He keeps to it until the way has been free for a while.
+// close ahead. mem.side: which way round he has chosen. He keeps to it until the way has been free for a while, or until it turns out to be a dead end.
+// Small things he may walk into, that is how he touches them. But when he keeps pushing and gets nowhere, he finds a way round those too.
 export const goRound = (p, want, blocks, mem, dt) => {
-  const v = Math.hypot(want.x, want.z); if (v < 0.1) return; const turned = k => { const c = Math.cos(k * 0.14), s = Math.sin(k * 0.14); return [(want.x * c - want.z * s) / v, (want.x * s + want.z * c) / v]; }, open = k => room(p, ...turned(k), blocks) > 1.6;
-  if (open(0)) { mem.free += dt; if (mem.free > 0.5) mem.side = 0; return; } mem.free = 0;
-  for (let k = 1; k < 20; k++) for (const side of mem.side ? [mem.side] : [1, -1]) if (open(k * side)) { const [x, z] = turned(k * side); mem.side = side; want.x = x * v; want.z = z * v; return; }
+  const v = Math.hypot(want.x, want.z), went = Math.hypot(p.x - mem.x, p.z - mem.z); mem.x = p.x; mem.z = p.z; if (v < 0.1) { mem.push = 0; return; }
+  mem.push = went < v * dt * 0.25 ? (mem.push || 0) + dt : 0; if (mem.push > 0.6) mem.every = true; const at = { x: p.x, z: p.z }; if (mem.every) keepOut(at, blocks); /* his last step went a little way into it */ const turned = k => { const c = Math.cos(k * 0.14), s = Math.sin(k * 0.14); return [(want.x * c - want.z * s) / v, (want.x * s + want.z * c) / v]; }, open = k => room(at, ...turned(k), blocks, mem.every) > (mem.every ? 0.7 : 1.6);
+  if (open(0)) { mem.free += dt; if (mem.free > 0.5) { mem.side = 0; mem.every = false; } return; } mem.free = 0;
+  for (const sides of mem.side ? [[mem.side], [-mem.side]] : [[1, -1]]) for (let k = 1; k < 20; k++) for (const side of sides) if (open(k * side)) { const [x, z] = turned(k * side); mem.side = side; want.x = x * v; want.z = z * v; return; }
 };
 
 // ---------- pictures ----------
