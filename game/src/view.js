@@ -10,8 +10,8 @@ export const LEVELS = [ // pixels in millions, samples, steps through the air an
   { mp: 0.6, msaa: 0, steps: 18, air: 0.15, shadow: 1024, fur: 2, more: 2.6, work: 0.6 },
   { mp: 1.0, msaa: 2, steps: 22, air: 0.25, shadow: 2048, fur: 1, more: 3.4, work: 0.76 },
   { mp: 1.6, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5, work: 1 },
-  { mp: 2.4, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5, work: 1.2 },
-  { mp: 3.6, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5, work: 1.5 },
+  { mp: 2.4, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 6.2, work: 1.2 },
+  { mp: 3.6, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 4.2, work: 1.5 },
 ];
 
 const GRAIN = 0.014;
@@ -39,7 +39,7 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
   const half = { type: THREE.HalfFloatType, depthBuffer: false }, thin = (w, h, mp) => { const k = Math.min(0.5, Math.sqrt(mp * 1e6 / (w * h))); return new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), half); }; // for the air: at most half as wide
   const build = () => {
     const q = LEVELS[level], box = canvas.getBoundingClientRect(), cw = Math.max(2, box.width || innerWidth), ch = Math.max(2, box.height || innerHeight);
-    const most = devicePixelRatio || 1, per = mp => Math.min(most, Math.sqrt(mp * 1e6 / (cw * ch))), k = per(q.mp), as = LEVELS[Math.max(level, kept)], large = per(as.mp * as.more), enlarge = large > k * 1.15; // the canvas stays as large as on the level it settled on, however plain the picture gets
+    const most = devicePixelRatio || 1, per = mp => Math.min(most, Math.sqrt(mp * 1e6 / (cw * ch))), k = per(q.mp), as = LEVELS[Math.max(level, kept)], all = per(as.mp * as.more), large = all > most * 0.9 ? most : all, enlarge = large > k * 1.04; // the canvas stays as large as on the level it settled on, however plain the picture gets. If it is nearly as large as the screen it is exactly that, or the browser would blur it by stretching the last bit
     W = Math.max(2, Math.round(cw * k)); H = Math.max(2, Math.round(ch * k)); wide = enlarge ? Math.round(cw * large) : W; tall = enlarge ? Math.round(ch * large) : H;
     if (canvas.width !== wide || canvas.height !== tall) renderer.setSize(wide, tall, false); for (const t of [main, hdr, low, done, ...chain]) { t?.depthTexture?.dispose(); t?.dispose(); }
     main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: samples(), depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
@@ -90,7 +90,7 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     // How many ms one picture takes, and the graphics card is waited for. A card that had little to do runs slowly, and speeds up only after a dozen pictures. So this goes on until n in a row were no faster than the best one, or until one took no more than `most`, or none can any more. first: what has to be drawn before it, every time
     cost(n = 6, first, most = 0) {
       const gl = renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), began = performance.now(); let best = 1e9; renderer.setRenderTarget(null); wait();
-      for (let dry = 0, i = 0; dry < n && best > most && performance.now() - began < 450 && !(most && i > 5 && best > most * 1.4); dry++, i++) { const t = performance.now(); first?.(); this.draw(); wait(); const ms = performance.now() - t; if (ms < best * 0.97) dry = 0; best = Math.min(best, ms); } return best;
+      for (let dry = 0, i = 0; dry < n && best > most && performance.now() - began < 450 && !(most && i > 5 && best > most * 1.2); dry++, i++) { const t = performance.now(); first?.(); this.draw(); wait(); const ms = performance.now() - t; if (ms < best * 0.97) dry = 0; best = Math.min(best, ms); } return best;
     },
   };
   build(); addEventListener('resize', build);
