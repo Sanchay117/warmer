@@ -73,8 +73,10 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
       for (let i = chain.length - 1; i > 0; i--) { up.uniforms.tCol.value = chain[i].texture; up.uniforms.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); up.uniforms.uGain.value = 0.85; pass(up, chain[i - 1]); }
       pass(grade, null);
     },
-    // Build every shader now, the ones for later scenes too, so nothing stutters the first time it appears
-    async warm() { renderer.setRenderTarget(main); await renderer.compileAsync(scene, cam); },
+    // Prepare the shaders of the picture itself. linked: whether they are ready
+    link() { for (const [m, to] of [[air, low], [join, hdr], [down, hdr], [up, hdr], [grade, null]]) { quad.material = m; renderer.setRenderTarget(to); renderer.compile(quad._mesh, cam); } },
+    linked: () => [air, join, down, up, grade].every(m => renderer.properties.get(m).currentProgram.isReady()),
+    get samples() { return [samples(), Math.min(2, samples())]; }, // of the picture, and of peep()
     // From here on a plainer picture has fewer pixels, and never fewer than two samples if it had any. For a number of samples it hasn't seen yet, the graphics driver of a Mac or an iPhone builds every shader again, and the picture stands still for a second or more. Two it has seen: peep() uses them.
     settle() { held = LEVELS[level].msaa; },
     // Wait for the graphics card and say how long a frame really takes

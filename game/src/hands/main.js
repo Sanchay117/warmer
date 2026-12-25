@@ -27,6 +27,7 @@ import { makeTown } from './town.js';
 import { makePhone } from './phone.js';
 import { makeOdd } from './odd.js';
 import { makeValleys } from './valleys.js';
+import { makeWarm } from './warm.js';
 import { makePath } from './path.js';
 import { makeTrails } from './trail.js';
 import { makeMeadow, makeWoods } from './meadow.js';
@@ -361,23 +362,25 @@ const step = (dt, i = input.read()) => {
 };
 
 // ---------- run ----------
-// The first time something is drawn costs far more than the next, so draw everything once behind the loading screen: the giant, the summer, the valley in his hands
-// Everything once before anybody sees it, or its first moment stutters. pick: also find the level for two valleys at once, by timing them.
-// TWO: how many ms they may take here. The heaviest moments take a third longer, and have to fit into the 16 ms of one frame.
-const TWO = 11.5, both = () => dive.draw(1, 500, 1), rehearse = pick => { const hid = [], cut = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; } }); sky.shade(); view.draw(); hid.forEach(o => { o.visible = false; }); both(); view.draw(); cut.forEach(o => { o.frustumCulled = true; }); while (pick && view.level > 1 && view.cost(2, both) > TWO) view.level--; LEVEL.two = view.level; view.level = LEVEL.one; dive.stop(); };
+// The first time something is drawn costs far more than the next. So the title's few things come first, and all the rest is drawn once behind it (warm.js).
+const warm = makeWarm(view, scene), want = params.get('level'), whole = params.has('hold') || params.has('at'); // whole: everything before the loading screen goes, for tests and for going straight into the middle
+// The level for two valleys at once is found by timing them. TWO: how many ms they may take here. The heaviest moments take a third longer, and have to fit into the 16 ms of one frame.
+const TWO = 11.5, two = () => { while (want == null && view.level > 1 && view.cost(2, () => dive.draw(1, 500, 1)) > TWO) view.level--; LEVEL.two = view.level; view.level = LEVEL.one; dive.stop(); LEVEL.sure = true; };
 const skip = n => { G.n = 0; G.order = wonders.map((_, k) => k).slice(0, n); for (const w of wonders.slice(0, n)) { w.lit = 60; w.called = w.cracked = true; G.n++; marks[G.n - 1].classList.add('lit'); } rig.follow(0); };
 const START = { shut: () => go('shut'), play: () => { go('play'); rig.follow(0); rig.behind(0); }, many: () => { START.play(); skip(+(params.get('lit') ?? 4)); }, after: () => { START.many(); G.after = true; }, look: () => { START.many(); go('look'); }, sky: () => { START.many(); go('sky'); }, mirror: () => { START.many(); opening.aim(); opening.run++; G.state = 'sky'; G.t = 31; opening.play(31, 0.01); go('mirror'); rig.k = 0; }, dark: () => { START.mirror(); G.shut = 1; opening.close(1, 0.01); go('dark'); }, out: () => { START.dark(); SKY.uLid.value = 0; G.stars = 1; S.seam = 0.2; go('out'); }, end: () => { START.out(); G.t = UPTO + 11.4; rig.show(restAt, 0); }, fall: () => { START.many(); G.after = true; go('fall'); }, thaw: () => { START.play(); skip(wonders.length); G.after = true; G.kept = G.n; go('thaw'); }, summer: () => { START.thaw(); G.there = true; lofi.put(...HOME, 0); lofi.yaw = opening.aim(); G.warm = true; season(true); go('play'); rig.follow(0); } };
-const W = { THREE, V, G, odd, S, U, SKY, SUM, EVER, view, scene, cam, lofi, giant, sky, land, meadow, woods, shade, trails, door, rig, wonders, by, sound, input, opening, dive, valleys, blocks, skySpot, lastSpot, restAt, step, go, start: START, light1, LEVEL, paused: params.has('hold') }; if (DEV || params.has('fps')) window.W = W;
+const W = { THREE, V, G, odd, S, U, SKY, SUM, EVER, view, scene, cam, lofi, giant, sky, land, meadow, woods, shade, trails, door, rig, wonders, by, sound, input, opening, dive, valleys, blocks, skySpot, lastSpot, restAt, step, go, start: START, light1, LEVEL, warm, paused: params.has('hold') }; if (DEV || params.has('fps')) window.W = W;
 if (params.has('at')) await Promise.race([asked, new Promise(r => setTimeout(r, 2500))]); // straight into the middle: then the answer has to be there already
 (START[params.get('at')] ?? START.shut)();
 const meter = params.has('fps') ? $('fps') : null; let last = 0, slow = 0, seen = 0, n = 0, busy = 0;
+// What is still missing: as fast as it goes while the title stands there, and in small bites once something moves
+let bite = 0; const behind = () => { const calm = G.state === 'shut' && !G.opened; if (!warm.left && warm.second) { if (!twoAtOnce()) two(); } else if (calm || ++bite % (warm.second ? 12 : 3) === 0) warm.next(); };
 const frame = now => {
-  requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
-  if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
+  requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); if (!LEVEL.sure) behind(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
+  if (!LEVEL.sure) slow = 0; else if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
-step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await view.warm(); view.cost(3);
-{ const want = params.get('level'); let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
-  LEVEL.one = view.level; view.settle(); rehearse(want == null); suit(); view.cost(1); }
+step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); if (params.has('bare')) { W.ready = true; await new Promise(() => {}); } await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m]); view.cost(3);
+{ let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
+  LEVEL.one = LEVEL.two = view.level; view.settle(); warm.rest(lofi.pos, ...view.samples, dive.hide); warm.jobs.push(sky.shade); if (whole) { await warm.all(); two(); } suit(); view.cost(1); }
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });
