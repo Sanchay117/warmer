@@ -148,10 +148,11 @@ const overHands = () => { const e = smooth(0, 1, G.map?.k ?? 0), u = 1 - e, to =
 const lookIn = (dt, i) => {
   let M = G.map; if (!M) { M = G.map = { k: 0, t: 0, run: 0, small: own() }; suit(); rig.show(overHands, 0.9); sound.breathe(0.2, 1.4, false); G.order.forEach((_, j) => sound.note([50, 57, 62, 66, 69, 74, 78, 81, 86, 90][j], { v: 0.05, warm: 0.6, long: 1.6, at: 0.7 + j * 0.09 })); } else if (!M.on && M.back) { M.back = false; rig.kTo = 1; rig.speed = 1 / 0.9; }
   M.on = M.held = G.mapped = true; M.t += dt; G.tend = G.reach = 0; if (rig.k >= 0.6) rig.yaw -= i.dx * 0.0028; rig.yaw -= i.x * dt * 1.5 * M.k; pose.want.set(0, 0, 0); pose.face = rig.yaw; pose.lift = pose.offer = 1; pose.bow = 0.6; G.gaze = lofi.cup; // turning round turns the valley, so what is ahead of him is always up
-  if (i.y < 0.3) M.free = true; M.push = M.free && M.k >= 1 && i.y > 0.5 ? (M.push ?? 0) + dt : 0; const on = !!valleys.below; hint(input.touch ? `Left thumb up to ${on ? 'look closer' : 'close your hands'}` : `<b>W</b> to ${on ? 'look closer' : 'close your hands'}`, M.t > 1.6); if (M.push > 0.2) { if (on) return go('fall'); rig.show(restAt, 2); go('end'); }
+  // One press is enough, however short. It counts while his hands are still coming up, and he may let go of Space right after it (wants).
+  if (i.press && M.t > 0.15 && !M.wants) { M.wants = true; sound.note(62, { v: 0.09, warm: 0.6, long: 1.4 }); } const on = !!valleys.below; hint(input.touch ? `Left thumb up to ${on ? 'look closer' : 'close your hands'}` : `<b>W</b> to ${on ? 'look closer' : 'close your hands'}`, M.t > 1.2 && !M.wants); if (M.wants && M.k >= 1) { if (on) return go('fall'); rig.show(restAt, 2); go('end'); }
 };
 const mapping = dt => { // every frame, whatever else happens. The camera leaves again the way it came, only faster.
-  const M = G.map; if (!M) return; M.on = M.held; M.held = false; M.k = clamp(M.k + (M.on ? dt / 1.3 : -dt / 0.8), 0, 1); if (!M.on && !M.back && M.k < 0.69) { M.back = true; if (G.state === 'play') rig.follow(0.55); } if (M.k > 0.6) M.run = Math.min(1, M.run + dt / 1.5); const e = smooth(0.15, 0.85, M.k); G.dim = lerp(1, 0.09, e); G.expo = lerp(1, 0.5, e); if (!M.on && M.k <= 0) { G.map = null; suit(); }
+  const M = G.map; if (!M) return; M.on = M.held; M.held = false; M.k = clamp(M.k + (M.on ? dt / (M.wants ? 0.7 : 1.3) : -dt / 0.8), 0, 1); if (!M.on && !M.back && M.k < 0.69) { M.back = true; if (G.state === 'play') rig.follow(0.55); } if (M.k > 0.6) M.run = Math.min(1, M.run + dt / 1.5); const e = smooth(0.15, 0.85, M.k); G.dim = lerp(1, 0.09, e); G.expo = lerp(1, 0.5, e); if (!M.on && M.k <= 0) { G.map = null; suit(); }
 };
 
 // The tune, when nobody is walking it. from, to: which of its notes. beat: seconds for each.
@@ -195,7 +196,7 @@ const enter = {
   },
   fall() { // down through everybody's valley, for as long as you like
     // Out of the map it goes on from there: first down through your own valley, to yourself. first: that one
-    const M = G.map, s = dive.sAt(HIGH()); G.map = null; hint('', false); G.free = false; valleys.more(); G.fall = { p: M ? s : IN, first: M?.small, from: M && { s, yaw: lofi.yaw, tip: TIP }, free: !M, real: 0, go: 1, speed: 0, d: M ? HIGH() / K : 3, small: M?.small ?? placeOf(valleys.below), own: wonders.map(w => [w.lit, w.called, w.cracked]), here: { at: lofi.pos.clone(), yaw: lofi.yaw } }; rig.show(M ? falling : comeRound(lofi.yaw, 3, falling), 0.6); sound.breathe(0.3, 2, false); sound.chord(CHORDS[0], 1); },
+    const M = G.map, s = dive.sAt(HIGH()); G.map = null; hint('', false); G.free = false; valleys.more(); G.fall = { p: M ? s : IN, first: M?.small, from: M && { s, yaw: lofi.yaw, tip: TIP }, free: !M, real: 0, go: 1, speed: M ? 0.06 : 0, d: M ? HIGH() / K : 3, small: M?.small ?? placeOf(valleys.below), own: wonders.map(w => [w.lit, w.called, w.cracked]), here: { at: lofi.pos.clone(), yaw: lofi.yaw } }; rig.show(M ? falling : comeRound(lofi.yaw, 3, falling), 0.6); sound.breathe(0.3, 2, false); sound.chord(CHORDS[0], 1); },
 };
 // A link for somebody else. On a phone it goes to whatever they send things with, everywhere else it is copied.
 const send = async () => {
@@ -226,7 +227,7 @@ const beats = {
     }
     // Then the light in his own hands. After the ending it is his map. Whoever holds Space on the way to a lantern close by means the lantern.
     const now = i.hold && G.fresh, offer = G.after || G.n >= ENOUGH; G.reach = 0; if (G.after) {
-      const to = w && !w.hidden && d < 14 && pose.want.lengthSq() > 0.1 && Math.abs(angle(yawTo(w.at) - Math.atan2(-pose.want.x, -pose.want.z))) < 0.8; if (!i.hold) G.meant = !to; G.idle = i.x || i.y ? 0 : (G.idle ?? 0) + dt; if (now && G.meant && !G.omen) return lookIn(dt, i); return hint(HOLD('look into your hands'), !G.omen && (!G.mapped || G.idle > 9)); }
+      const to = w && !w.hidden && d < 14 && pose.want.lengthSq() > 0.1 && Math.abs(angle(yawTo(w.at) - Math.atan2(-pose.want.x, -pose.want.z))) < 0.8; if (!i.hold) G.meant = !to; G.idle = i.x || i.y ? 0 : (G.idle ?? 0) + dt; if (((now && G.meant) || G.map?.wants) && !G.omen) return lookIn(dt, i); return hint(HOLD('look into your hands'), !G.omen && (!G.mapped || G.idle > 9)); }
     G.tend = now && offer && !G.omen ? G.tend + dt : 0; pose.lift = now ? 0.9 : 0; pose.bow = now ? 0.5 : 0; if (now) { pose.want.multiplyScalar(0.3); G.gaze = lofi.cup; } if (G.tend > 1) return go('look');
     if (!G.n) { if (G.t < 6 || (!G.walked && G.t < 14)) hint(WALK(), G.t > 0.4); else if (G.t < 40 && (G.t < 13 || (G.walked ?? 0) < 26)) hint('Ten lanterns are down to their embers. Light the ones you find.', true); else hint('', false); }
     else if (offer) hint(HOLD('look into your hands'), !G.omen); else hint('', false);
@@ -314,6 +315,7 @@ const lamps = (dt, camera, cup = lofi.cup, ember = G.state === 'play' ? 1 : 0.4,
 const topAt = new THREE.Matrix4(), one = V(), crown = (p, q) => { lofi.group.updateWorldMatrix(false, false); topAt.multiplyMatrices(lofi.group.matrixWorld, lofi.headAt.matrix).decompose(p, q, one); p.add(V(0, 0.285, 0.05).applyQuaternion(q)); }; // the top of his head
 const step = (dt, i = input.read()) => {
   U.uTime.value += dt; G.time += dt; G.t += dt; const T = U.uTime.value; pose.want.set(0, 0, 0); pose.face = null; pose.shut = pose.lift = pose.bow = pose.roll = pose.offer = pose.lean = pose.twist = 0; pose.spin = false; pose.tel = pose.air = null; G.gaze = null;
+  i.press = i.y > 0.5 && !G.ahead; if (i.y > 0.5) G.ahead = true; else if (i.y < 0.3) G.ahead = false; // press: he has just now pushed forward
   if (G.focus && !i.hold) { if (!input.touch) document.querySelector(G.focus)?.focus({ preventScroll: true }); G.focus = null; }
   G.stroll = G.free && !G.glide && lofi.vel.lengthSq() > 9 ? (G.stroll ?? 0) + dt : 0; // how long he has been walking without a break: then he takes longer steps
   if (G.free && !G.glide && (i.x || i.y)) { const c = rig.yaw; pose.want.set(-Math.sin(c) * i.y + Math.cos(c) * i.x, 0, -Math.cos(c) * i.y - Math.sin(c) * i.x).multiplyScalar(G.after ? lerp(5.4, 8.2, smooth(0.5, 3, G.stroll)) : lerp(4.5, 5.9, smooth(1.5, 5, G.stroll))); /* after the ending he knows the way */ goRound(lofi.pos, pose.want, blocks(), going, dt); door.guide(pose.want); }
