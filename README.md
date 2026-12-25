@@ -12,7 +12,7 @@ Turn the sound on.
 | Look around | Mouse | Right thumb |
 | Everything else | Hold Space | Hold the round button |
 
-There is no model, texture or sound file in this repository. Lofi, the valley and the music are all made by its code, and drawn with Three.js.
+There is no model, texture or sound file in this repository, only one picture for shared links. Lofi, the valley and the music are all made by its code, and drawn with Three.js.
 
 Made for the [CLAY Hackathon III](https://hackathon.lofitheyeti.com/), Lofi the Yeti x Sui.
 

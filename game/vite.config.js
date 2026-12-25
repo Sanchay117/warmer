@@ -35,9 +35,16 @@ const api = {
   configurePreviewServer(server) { server.middlewares.use('/api/valley', serve(() => import('./api/valley.js'))); },
 };
 
+// What a shared link shows. Whoever makes that little card wants the picture's whole address, and Vercel says at build time where the site will be. No og:url: some apps would open that one, and lose whose light it was that somebody sent.
+const home = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'warmer-brown-iota.vercel.app'}`, meta = (property, content) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' });
+const card = {
+  name: 'card', apply: 'build',
+  transformIndexHtml: () => [meta('og:image', `${home}/card.jpg`), meta('og:image:width', '1200'), meta('og:image:height', '630'), meta('og:image:alt', 'A small yeti stands in a frozen valley at night, before a snowflake as tall as a house.'), { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' }, injectTo: 'head' }],
+};
+
 export default ({ mode }) => {
   // Which valley, and the key that may write to it, from .env.local. Only the server piece sees these. Forget the last ones first: this runs again whenever that file changes.
   const ours = globalThis.warmerEnv ??= []; for (const k of ours.splice(0)) delete process.env[k];
   for (const [k, v] of Object.entries(loadEnv(mode, import.meta.dirname, 'WARMER_'))) if (!(k in process.env)) { process.env[k] = v; ours.push(k); }
-  return { plugins: [saveShot, api], server: { host: '127.0.0.1', watch: { ignored: ['**/.shots/**'] } }, build: { target: 'es2022' } };
+  return { plugins: [saveShot, api, card], server: { host: '127.0.0.1', watch: { ignored: ['**/.shots/**'] } }, build: { target: 'es2022' } };
 };
