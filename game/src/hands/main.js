@@ -122,7 +122,9 @@ const light1 = w => { // light a lantern
   // least: how long it holds before a player may walk off, so that nobody misses what the lantern did
   const s = w.shots(), own = typeof s === 'function'; rig.show(own ? s : path(s), 1.7); G.glide = { w, t: 0, end: (own ? w.long : s[s.length - 1][0]) + 0.6, least: w.least };
 };
-const endGlide = () => { const w = ahead(), seen = G.glide.w.winks && G.n === 2; G.glide = null; rig.behind(!w || (G.n >= ENOUGH && !G.after) ? opening.aim() : yawTo(w.at)); rig.follow(2.3); G.omen = seen ? null : { n: G.n, t: 0 }; }; // seen: the moon has just done it
+// Behind him, looking that way. When something solid is at his back, only as far to one side as the camera needs for its room.
+const roomy = yaw => [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6].map(k => yaw + k).find(a => rig.space(a) > 0.8) ?? yaw;
+const endGlide = () => { const w = ahead(), seen = G.glide.w.winks && G.n === 2; G.glide = null; rig.behind(roomy(!w || (G.n >= ENOUGH && !G.after) ? opening.aim() : yawTo(w.at))); rig.follow(2.3); G.omen = seen ? null : { n: G.n, t: 0 }; }; // seen: the moon has just done it
 
 const enter = {
   shut() { G.free = false; lofi.put(...SPOT.start, 0); G.opened = 0; rig.behind(0); const a = closeUp(); rig.show(() => ({ p: a.p, q: lookAt(a.p, a.l), fov: a.fov }), 0); },
