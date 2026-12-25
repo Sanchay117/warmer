@@ -10,7 +10,9 @@ import { nets } from './nets.js';
 
 const env = process.env, net = env.WARMER_NET || 'testnet';
 const at = env.WARMER_SKY ? { url: env.WARMER_URL, package: env.WARMER_PACKAGE, sky: env.WARMER_SKY, see: null } : nets[net];
-const client = new SuiGrpcClient({ network: net, baseUrl: at.url }), keeper = env.WARMER_KEY ? Ed25519Keypair.fromSecretKey(env.WARMER_KEY) : null;
+const client = new SuiGrpcClient({ network: net, baseUrl: at.url });
+// The key is typed in by hand somewhere, so a space, a line break or its own name around it does no harm. Without a good one this copy can read, but not write.
+const keeper = (() => { if (!env.WARMER_KEY) return null; try { return Ed25519Keypair.fromSecretKey(env.WARMER_KEY.match(/suiprivkey1[a-z0-9]+/)[0]); } catch { console.error('[valley] What is in WARMER_KEY is not a key.'); return null; } })();
 
 // The contract's records as bytes, and its names for the lanterns, which the game knows by number (contract/sources/valley.move)
 const Maybe = bcs.option, Names = bcs.vector(bcs.string()), Valley = bcs.struct('Valley', { id: bcs.Address, number: bcs.u64(), lanterns: Names, x: bcs.u8(), z: bcs.u8(), path: bcs.byteVector(), warm_since: bcs.u64(), ours: bcs.bool(), holds: Maybe(bcs.Address), held_by: Maybe(bcs.Address), held_since: Maybe(bcs.u64()) }), Summer = bcs.struct('Summer', { id: bcs.Address, valley: bcs.u64(), lanterns: Names, since: bcs.u64() });
