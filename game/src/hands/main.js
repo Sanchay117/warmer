@@ -60,7 +60,7 @@ const light = () => {
 
 // ---------- seasons ----------
 // It is winter in everybody's valley, with his hands closed over it, but not where all ten lanterns burn.
-const CLOSED = { block: 1, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0.12, real: 0.26, open: 0, out: 0 }, WAS = new THREE.Vector4();
+const CLOSED = { block: 1, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0.12, real: 0.26, open: 0, out: 0 };
 const season = on => { G.summer = on; SUM.uThaw.value.z = on ? EVER : 0; if (on) opening.stay(0); else { Object.assign(S, CLOSED); giant.root.visible = false; if (sky.falling) sky.refreeze(); } };
 const leaves = on => { by.tree.green.visible = shade.leaves.visible = shade.wood.visible = on; for (const o of woods.all) o.visible = on; };
 // Only for one picture: the light and the snow of the other season. Gives back the way to undo it
@@ -210,8 +210,8 @@ const beats = {
     const t = G.t - 1; pose.want.set(0, 0, 0); if (t < 0) { G.fade = 1 - smooth(0.2, 1, G.t); pose.lift = 0.3; return; }
     if (!G.there) { G.there = true; lofi.put(...HOME, 0); lofi.yaw = opening.aim(); door.put(false); G.dim = G.expo = 1; Object.assign(S, CLOSED); rig.show(path(opening.view(THAW.map(k => k[1] ? k : [...k, ...LAST()]))), 0); }
     G.fade = smooth(0, 1.4, t); pose.face = opening.az; pose.lift = lerp(0.2, 0.6, smooth(MELT, MELT + 4, t)); const far = s => s <= 0 ? -1 : 1.2 * (Math.exp(0.7 * s) - 1), T = SUM.uThaw.value; G.lookUp = -0.5 * smooth(1.4, 2.6, t) * smooth(6, 4.6, t) + 0.55 * smooth(LIGHT, LIGHT + 3, t);
-    T.set(lofi.pos.x, lofi.pos.z, Math.max(1e-3, 7 * smooth(1.6, 5, t), far(t - MELT - 2)), 14); G.order.forEach((k, j) => { const w = wonders[k], s = t - MELT - 0.2 * j, u = SUM.uRings.value[j]; if (s > 0 && u.z < 0) sound.note([50, 57, 62, 66, 69, 74, 78, 81, 86, 90][j], { v: 0.15, warm: 0.9, long: 3 }); u.set(w.at.x, w.at.z, far(s)); });
-    if (far(t - MELT) > 2000 && !G.summer) { G.summer = true; T.z = EVER; } G.mild1 = smooth(3, 12, t); if (t > LIGHT) opening.warm(t - LIGHT, dt); if (t > LIGHT + 3 && !G.sang) { G.sang = true; tune(0, 192, 0.3, { v: 0.14, warm: 1, long: 2 }); }
+    if (!G.summer) { T.set(lofi.pos.x, lofi.pos.z, Math.max(1e-3, 7 * smooth(1.6, 5, t), far(t - MELT - 2)), 14); G.order.forEach((k, j) => { const w = wonders[k], s = t - MELT - 0.2 * j, u = SUM.uRings.value[j]; if (s > 0 && u.z < 0) sound.note([50, 57, 62, 66, 69, 74, 78, 81, 86, 90][j], { v: 0.15, warm: 0.9, long: 3 }); u.set(w.at.x, w.at.z, far(s)); }); if (far(t - MELT) > 2000) { G.summer = true; T.z = EVER; } }
+    G.mild1 = smooth(3, 12, t); if (t > LIGHT) opening.warm(t - LIGHT, dt); if (t > LIGHT + 3 && !G.sang) { G.sang = true; tune(0, 192, 0.3, { v: 0.14, warm: 1, long: 2 }); }
     if (t > LIGHT + 16.2) { G.warm = G.summer = true; T.z = EVER; G.fade = 1; G.rest = { at: lofi.pos.clone(), yaw: lofi.yaw }; go('end'); }
   },
   fall(dt, i) {
