@@ -372,15 +372,15 @@ const W = { THREE, V, G, odd, S, U, SKY, SUM, EVER, view, scene, cam, lofi, gian
 if (params.has('at')) await Promise.race([asked, new Promise(r => setTimeout(r, 2500))]); // straight into the middle: then the answer has to be there already
 (START[params.get('at')] ?? START.shut)();
 const meter = params.has('fps') ? $('fps') : null; let last = 0, slow = 0, seen = 0, n = 0, busy = 0;
-// What is still missing: as fast as it goes while the title stands there, and in small bites once something moves
-let bite = 0; const behind = () => { const calm = G.state === 'shut' && !G.opened; if (!warm.left && warm.second) { if (!twoAtOnce()) two(); } else if (calm || ++bite % (warm.second ? 12 : 3) === 0) warm.next(); };
+// What is still missing: as fast as it goes while the title stands there, and in small bites after that. The timing at the end takes a tenth of a second, so it waits until he stands still. He has to for a look into his hands.
+let bite = 0, after = 0; const behind = () => { const calm = G.state === 'shut'; if (!warm.left && warm.second) { if (calm || (G.state === 'play' && !G.glide && !G.map && !odd.seed.held && lofi.vel.lengthSq() < 0.01)) { two(); after = 3; } } else if ((calm || ++bite % (warm.second ? 12 : 3) === 0) && warm.next()) after = 3; }; // after: so many frames say nothing about how fast this machine is
 const frame = now => {
   requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); if (!LEVEL.sure) behind(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
-  if (!LEVEL.sure) slow = 0; else if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
+  if (after > 0) after--; else if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
 step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); if (params.has('bare')) { W.ready = true; await new Promise(() => {}); } await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m]); view.cost(3);
 { let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
-  LEVEL.one = LEVEL.two = view.level; view.settle(); warm.rest(lofi.pos, ...view.samples, dive.hide); warm.jobs.push(sky.shade); if (whole) { await warm.all(); two(); } suit(); view.cost(1); }
+  LEVEL.one = LEVEL.two = view.level; view.settle(); warm.rest(lofi.pos, ...view.samples); warm.jobs.push(sky.shade); if (whole) { await warm.all(); two(); } suit(); view.cost(1); }
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });

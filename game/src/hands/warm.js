@@ -18,12 +18,12 @@ export const makeWarm = (view, scene) => {
   const shader = m => R.properties.get(m).currentProgram, ready = o => all(o).every(m => shader(m)?.isReady() ?? true);
   const tiny = samples => new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(8, 8, THREE.UnsignedIntType) }); let to = tiny(0);
   // What the driver finishes a shader for: the shader, the shape of its data, how it blends, and its shadow. Two things of one kind need it only once.
-  const kind = o => { const g = o.geometry; return [o.type, !!o.instanceColor, ...all(o).map(m => [shader(m)?.id, m.blending, m.blendSrc, m.blendDst, m.transparent, m.colorWrite, m.side]), ...Object.entries(g.attributes).map(([k, a]) => k + a.itemSize + (a.array ?? a.data.array).constructor.name + a.normalized + !!a.isInstancedBufferAttribute).sort(), o.castShadow && (o.customDepthMaterial?.id ?? 'shadow')].join(); };
+  const kind = o => { const g = o.geometry; return [o.type, !!o.instanceColor, ...all(o).map(m => [shader(m)?.id, m.blending, m.blendSrc, m.blendDst, m.transparent, m.colorWrite, m.side]), ...Object.entries(g.attributes).map(([k, a]) => k + a.itemSize + (a.array ?? a.data.array).constructor.name + a.normalized + !!a.isInstancedBufferAttribute).sort(), (o.castShadow || o.userData.casts) && (o.customDepthMaterial?.id ?? 'shadow')].join(); }; // casts: it has a shadow only later
   const link = q => { R.setRenderTarget(to); R.compile(q.o, eye, scene); q.kind = kind(q.o); };
   const aside = (o, where) => {
-    const up = [], range = o.geometry.drawRange, { frustumCulled, count } = o, was = range.count, layer = o.layers.mask; for (let p = o; p; p = p.parent) if (!p.visible) { up.push(p); p.visible = true; }
-    o.frustumCulled = false; if (count === 0) o.count = 1; if (was === 0) range.count = 3; o.layers.set(NOW); R.setRenderTarget(where); R.render(scene, eye);
-    o.layers.mask = layer; o.frustumCulled = frustumCulled; if (count === 0) o.count = 0; range.count = was; for (const p of up) p.visible = false;
+    const up = [], range = o.geometry.drawRange, { frustumCulled, count, castShadow } = o, was = range.count, layer = o.layers.mask; for (let p = o; p; p = p.parent) if (!p.visible) { up.push(p); p.visible = true; }
+    o.frustumCulled = false; o.castShadow ||= !!o.userData.casts; if (count === 0) o.count = 1; if (was === 0) range.count = 3; o.layers.set(NOW); R.setRenderTarget(where); R.render(scene, eye);
+    o.layers.mask = layer; o.frustumCulled = frustumCulled; o.castShadow = castShadow; if (count === 0) o.count = 0; range.count = was; for (const p of up) p.visible = false;
   };
   const known = q => { if (!done.has(q.kind)) { done.add(q.kind); models.push(q); } q.o.layers.set(SEEN); };
   const warm = {
@@ -36,9 +36,9 @@ export const makeWarm = (view, scene) => {
       const drawn = new Set(); for (const o of mine) { const was = o.onBeforeRender; o.onBeforeRender = () => drawn.add(o); o.userData.was = was; } view.draw(); for (const o of mine) { o.onBeforeRender = o.userData.was; delete o.userData.was; }
       for (const q of list) if (drawn.has(q.o)) known(q); for (const q of list) if (!drawn.has(q.o)) { if (done.has(q.kind)) known(q); else { q.o.layers.set(WAITS); queue.push(q); } }
     },
-    // from: where he stands. samples: of the picture, and of the smaller one in his hands. never: what that one never shows
-    rest(from, samples, small, never) {
-      to = tiny(samples); if (small !== samples) second = tiny(small); warm.never = new Set(never.flatMap(things)); const seen = new Set(queue.map(q => q.o)), late = o => all(o).some(m => m.userData.only === 'summer' || m.userData.only === 'beyond');
+    // from: where he stands. samples: of the picture, and of the one with two valleys in it
+    rest(from, samples, small) {
+      to = tiny(samples); if (small !== samples) second = tiny(small); const seen = new Set(queue.map(q => q.o)), late = o => all(o).some(m => m.userData.only === 'summer' || m.userData.only === 'beyond');
       queue.push(...things(scene).filter(o => o.layers.mask === 1 << WAITS && !seen.has(o)).map(o => ({ o, at: (shown(o) ? 0 : 10) + (late(o) ? 20 : 0) - Math.min(9, size(o, from)) })).sort((a, b) => a.at - b.at)); warm.unlinked = queue.filter(q => !q.kind);
     },
     // One thing. True if it has drawn something. ms: how long it may prepare others.
@@ -49,7 +49,7 @@ export const makeWarm = (view, scene) => {
         if (!q.again && done.has(q.kind)) { known(q); queue.splice(k--, 1); continue; } if (!ready(q.o)) { asked++; continue; }
         aside(q.o, q.again ? second : to); if (!q.again) known(q); queue.splice(k, 1); if (!q.again) { const same = queue.filter(p => p.kind === q.kind); same.forEach(known); if (same.length) queue = queue.filter(p => p.kind !== q.kind); } return true;
       }
-      if (!queue.length && !warm.second) { warm.second = true; queue = [...warm.jobs.map(job => ({ job, kind: 'job' })), ...(second ? models.filter(q => !warm.never.has(q.o)).map(q => ({ ...q, again: true })) : [])]; }
+      if (!queue.length && !warm.second) { warm.second = true; queue = [...warm.jobs.map(job => ({ job, kind: 'job' })), ...(second ? models.map(q => ({ ...q, again: true })) : [])]; }
       return false;
     },
     async all() { while (queue.length || !warm.second) if (!warm.next(1000)) await pause(4); },

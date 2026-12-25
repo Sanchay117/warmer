@@ -28,7 +28,7 @@ export const makeDive = (view, scene, lofi, land, hide, wonders) => {
     void main(){ float r = length(vQ), k = ring(r, fract(uT)) + ring(r, fract(uT + .5)) + exp(-r * r * 220.) * 2.4 + exp(-r * 9.) * .5; gl_FragColor = vec4(mix(vec3(1., .62, .26), vec3(1., .86, .62), exp(-r * r * 200.)) * k * uK * smoothstep(1., .9, r), 1.); }` })); rings.visible = false; rings.frustumCulled = false; rings.renderOrder = 7; scene.add(rings);
 
   const D = {
-    disc, halo, sparks, hide, deep: false, same: false, // same: he looks into his own valley (main.js). deep: past the point where the small valley has become the real one
+    disc, halo, sparks, deep: false, same: false, // same: he looks into his own valley (main.js). deep: past the point where the small valley has become the real one
     // small: the valley in his hands. at: where somebody stands in it, lit: which lanterns burn. null: nobody was here before, there is only the light.
     held(k, dt, small) { // k: how bright
       const e = clamp(1 - own.uK.value, 0, 1); halo.set(lofi.cup, k * lerp(0.25, 1, e), 0.42); dots.uK.value = k * e; dots.uH.value = view.size[1];
