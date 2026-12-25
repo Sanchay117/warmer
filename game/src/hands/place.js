@@ -2,7 +2,7 @@
 import { TAU, clamp } from './stuff.js';
 import { angle } from './rig.js';
 import { SPOT, ROAM } from './ground.js';
-import { pushOut } from './plan.js';
+import { ODD, pushOut } from './plan.js';
 
 // ---------- walking ----------
 // blocks: what he can't walk through, round things and a few with corners (w, d, yaw). corner: a small one that makes a corner with something big.
@@ -23,19 +23,19 @@ export const goRound = (p, want, blocks, mem, dt) => {
 // ---------- pictures ----------
 // The two that matter most are the sky opening, and the last one. What is good to walk up to is bad to have in front of your nose just then.
 // So many places close by are tried, and the one with the least in the way wins.
-// How far each thing reaches to the side, and how high, in metres. The lake isn't here: it lies flat. The water sinks when the sky opens.
-const SIZE = { light: [5, 35], ship: [15, 30], door: [2, 5], tree: [13, 21], yetis: [10, 3], carousel: [8, 10], water: [7, 26], phone: [0.8, 3] }, DEG = Math.PI / 180;
+// How far each thing reaches to the side, and how high, in metres. The lake isn't here: it lies flat. The water sinks when the sky opens. The last three are what else was on his palms (odd.js): in summer they are gone, or not worth going round.
+const SIZE = { light: [5, 35], ship: [15, 30], door: [2, 5], tree: [13, 21], yetis: [10, 3], carousel: [8, 10], water: [7, 26], phone: [0.8, 3], flake: [6.5, 13], bug: [10, 11], seed: [4.5, 11] }, DEG = Math.PI / 180, where = k => SPOT[k] ?? ODD[k];
 // The same place, then rings around it
 const around = (from, far, step) => { const list = [{ x: from.x, z: from.z, r: 0 }]; for (let r = step; r <= far; r += step) for (let a = 0; a < 14; a++) { const t = (a + r / step % 2 / 2) / 14 * TAU; list.push({ x: from.x + Math.sin(t) * r, z: from.z + Math.cos(t) * r, r }); } return list.filter(p => Math.hypot(p.x, p.z) < ROAM - 6); };
 // How a thing looks from c, in degrees: which way it is off the direction `way`, how far it reaches to each side, how high it stands
-const seen = (c, name, way) => { const [x, z] = SPOT[name], [r, h] = SIZE[name], dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz); return { off: angle(Math.atan2(-dx, -dz) - way) / DEG, wide: Math.asin(Math.min(1, r / d)) / DEG, high: Math.atan(h / d) / DEG }; };
+const seen = (c, name, way) => { const [x, z] = where(name), [r, h] = SIZE[name], dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz); return { off: angle(Math.atan2(-dx, -dz) - way) / DEG, wide: Math.asin(Math.min(1, r / d)) / DEG, high: Math.atan(h / d) / DEG }; };
 
 // Can the moon be seen from c, or is something tall in front of it? The ship only counts up to its deck: the moon looks good behind masts.
 // posts: where the lanterns hang. H: how high the ground is.
 const DECK = 12;
 export const sees = (c, moon, { posts, H, gone = [] }) => {
   const dx = moon.x - c.x, dz = moon.z - c.z, d = Math.hypot(dx, dz), up = (moon.y - c.y) / d, past = (x, z, r, h) => { const t = ((x - c.x) * dx + (z - c.z) * dz) / d, off = Math.abs((x - c.x) * dz - (z - c.z) * dx) / d; return t < -r || off > r + 0.3 || c.y + Math.max(0, t - r) * up > H(x, z) + h; };
-  return Object.entries(SIZE).every(([k, [r, h]]) => gone.includes(k) || h < 4 || past(...SPOT[k], r, k === 'ship' ? DECK : h)) && posts.every(p => past(p.x, p.z, 0.4, 2.9));
+  return Object.entries(SIZE).every(([k, [r, h]]) => gone.includes(k) || h < 4 || past(...where(k), r, k === 'ship' ? DECK : h)) && posts.every(p => past(p.x, p.z, 0.4, 2.9));
 };
 
 // How many things stand between the camera at c and him at p

@@ -84,7 +84,7 @@ export const makeBug = (scene, land, [x, z]) => {
   const feel = (on, T) => feelers.forEach((f, i) => { f.m.visible = on; if (on) f.lay(L(f.side * 1.15, 2.15, -10.75), L(f.side * 2.4, 3.4 + 0.1 * Math.sin(T * 3 + i), -11.6), L(f.side * 3.7, 2.7 + 0.16 * Math.sin(T * 2.3 + i * 2), -12.1)); }); // held out in front of her, in the air
   const me = { name: 'bug', group: g, cases, feelers, block, bank, own, nose, L, spread,
     busy: false, face: nose, // busy: she is doing something for him. face: where to look then
-    get air() { return !!fly; }, get landed() { return seat; }, get eyed() { return seat ? since < 2.6 || since % 13 > 11 : !!fly?.up && fly.t > 5.4; }, // eyed: the one she flies up to is looking at her get t() { return fly ? fly.t : t; }, get summer() { return seat || (fly && fly.t > RISE) ? [] : block; },
+    get air() { return !!fly; }, get landed() { return seat; }, get eyed() { return seat ? since < 2.6 || since % 13 > 11 : !!fly?.up && fly.t > 5.4; }, get t() { return fly ? fly.t : t; }, get summer() { return seat || (fly && fly.t > RISE) ? [] : block; }, // eyed: the one she flies up to is looking at her
     // The camera looks on from one side, from wherever there is more room. Seen from behind him it would all be hidden by his back. When she flies it stands behind him, low, and follows her.
     shot(lofi, from) {
       const p = lofi.pos; if (fly) { const d = V(p.x - x, 0, p.z - z).normalize(), c = V(p.x + d.x * 3.6 - d.z * 0.9, 0, p.z + d.z * 3.6 + d.x * 0.9), l = V(); c.y = Math.max(p.y + 1.15, land.H(c.x, c.z) + 0.7); return () => { l.copy(g.position).add(V(0, 3.5, 0)); return { p: c, l: l.clone(), fov: 66 }; }; }

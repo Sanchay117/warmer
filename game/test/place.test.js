@@ -4,15 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openSpot, lastPlace, keepOut, goRound, between, sees, inFront } from '../src/hands/place.js';
 import { SPOT, ROAM } from '../src/hands/ground.js';
+import { ODD } from '../src/hands/plan.js';
 
 const names = ['light', 'ship', 'door', 'tree', 'yetis', 'carousel', 'water'], R = { light: 5.1, door: 1.15, tree: 1.5, carousel: 8, water: 5.7 };
 // The things he can't walk through, roughly as the game has them: one ring for most, a row for the ship, a crowd for the snow yetis
-const blocks = [...Object.entries(R).map(([k, r]) => ({ x: SPOT[k][0], z: SPOT[k][1], r })), ...[-9.5, -3.2, 3.2, 9.5].map(t => ({ x: SPOT.ship[0] + t * 0.7, z: SPOT.ship[1] + t * 0.7, r: 4 })), ...Array.from({ length: 40 }, (_, i) => ({ x: SPOT.yetis[0] + Math.sin(i * 2.4) * Math.sqrt(i) * 1.4, z: SPOT.yetis[1] + Math.cos(i * 2.4) * Math.sqrt(i) * 1.4, r: 0.44 })), ...names.map(k => ({ x: SPOT[k][0] + 4, z: SPOT[k][1] + 7, r: 0.2 }))];
+const blocks = [...Object.entries(R).map(([k, r]) => ({ x: SPOT[k][0], z: SPOT[k][1], r })), ...[-9.5, -3.2, 3.2, 9.5].map(t => ({ x: SPOT.ship[0] + t * 0.7, z: SPOT.ship[1] + t * 0.7, r: 4 })), ...Array.from({ length: 40 }, (_, i) => ({ x: SPOT.yetis[0] + Math.sin(i * 2.4) * Math.sqrt(i) * 1.4, z: SPOT.yetis[1] + Math.cos(i * 2.4) * Math.sqrt(i) * 1.4, r: 0.44 })), ...names.map(k => ({ x: SPOT[k][0] + 4, z: SPOT[k][1] + 7, r: 0.2 })), { x: ODD.flake[0], z: ODD.flake[1], r: 0.9 }, { x: ODD.bug[0], z: ODD.bug[1], r: 9.4 }, { x: ODD.seed[0], z: ODD.seed[1], r: 0.2 }];
 const way = p => Math.atan2(p.x, p.z + 354), off = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI, seed = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(11);
 const anywhere = () => { const a = seed() * 2 * Math.PI, r = Math.sqrt(seed()) * ROAM; return { x: Math.sin(a) * r, z: Math.cos(a) * r }; };
 
 // Somebody who only ever presses forward, straight at a place. Gives back how much longer it took than an empty valley would, or null when he never got there.
-const [cx, cz] = SPOT.carousel, solid = [{ x: cx, z: cz, r: 5.35 }, { x: cx - 0.5, z: cz + 6.4, r: 0.95, corner: true }, ...[-9.5, -3.2, 3.2, 9.5].map(t => ({ x: SPOT.ship[0] - t * 0.56, z: SPOT.ship[1] - t * 0.83, r: 6.4 })), ...['light', 'door', 'tree', 'water'].map(k => ({ x: SPOT[k][0], z: SPOT[k][1], r: R[k] }))];
+const [cx, cz] = SPOT.carousel, solid = [{ x: cx, z: cz, r: 5.35 }, { x: cx - 0.5, z: cz + 6.4, r: 0.95, corner: true }, ...[-9.5, -3.2, 3.2, 9.5].map(t => ({ x: SPOT.ship[0] - t * 0.56, z: SPOT.ship[1] - t * 0.83, r: 6.4 })), ...['light', 'door', 'tree', 'water'].map(k => ({ x: SPOT[k][0], z: SPOT[k][1], r: R[k] })), { x: ODD.bug[0], z: ODD.bug[1], r: 9.4 }];
 const walk = (from, to, help = true) => { const p = { ...from }, v = { x: 0, z: 0 }, mem = { side: 0, free: 0 }, dt = 1 / 60, far = Math.hypot(to.x - p.x, to.z - p.z); for (let t = 0; t < far / 4.5 * 1.5 + 8; t += dt) { const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz); if (d < 1.5) return t - (far - 1.5) / 4.5; const want = { x: dx / d * 4.5, z: dz / d * 4.5 }; if (help) goRound(p, want, solid, mem, dt); const k = 1 - Math.exp(-dt * 5); v.x += (want.x - v.x) * k; v.z += (want.z - v.z) * k; p.x += v.x * dt; p.z += v.z * dt; keepOut(p, solid); } return null; };
 const open = p => solid.every(b => Math.hypot(b.x - p.x, b.z - p.z) > b.r + 2), somewhere = () => { for (;;) { const p = anywhere(); if (open(p)) return p; } };
 
@@ -41,7 +42,7 @@ test('nothing hides the moon when it blinks', () => {
 test('the sky opens with nothing big in front of him', () => {
   for (let i = 0; i < 400; i++) {
     const from = anywhere(), gone = seed() < 0.5 ? ['ship'] : [], p = openSpot(from, { way, blocks, gone }), w = way(p); assert.ok(Math.hypot(p.x, p.z) < ROAM, 'he is still in the valley');
-    for (const [k, wide] of [['tree', 13], ['light', 5], ['water', 7], ['ship', 15]]) if (!gone.includes(k)) { const dx = SPOT[k][0] - p.x, dz = SPOT[k][1] - p.z, d = Math.hypot(dx, dz); if (d < 45) assert.ok(off(Math.atan2(-dx, -dz) - w) > 26 || d < wide * 0.2, `${k} is ${d.toFixed(0)} m away, right in front of him, from ${from.x.toFixed(0)}, ${from.z.toFixed(0)}`); }
+    for (const [k, wide] of [['tree', 13], ['light', 5], ['water', 7], ['ship', 15], ['bug', 10], ['flake', 6.5]]) if (!gone.includes(k)) { const [x, z] = SPOT[k] ?? ODD[k], dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < 45) assert.ok(off(Math.atan2(-dx, -dz) - w) > 26 || d < wide * 0.2, `${k} is ${d.toFixed(0)} m away, right in front of him, from ${from.x.toFixed(0)}, ${from.z.toFixed(0)}`); }
   }
 });
 
