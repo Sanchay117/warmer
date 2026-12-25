@@ -136,7 +136,7 @@ const freshOwn = (fine = 1) => ({ uLong: { value: 0.072 }, uFine: { value: fine 
 // A body to look at. It follows the bones of whoever drives it, so the giant can share small Lofi's.
 export const makeBody = (geo, skeleton, { shells = 13, fine = 1, headShells = shells, detail = 'head' } = {}) => {
   const own = freshOwn(fine), group = new THREE.Group(), bind = (g, mat) => { const m = new THREE.SkinnedMesh(g, mat); m.bindMode = THREE.DetachedBindMode; m.bind(skeleton, M4()); return m; };
-  const body = coat(geo.trunk, bind, own, shells), headAt = new THREE.Group(), hair = coat(geo[detail], (g, mat) => new THREE.Mesh(g, mat), own, headShells), face = makeFace(own), mitts = [makeMitt(geo.mitt, own, true), makeMitt(geo.mitt, own, false)]; // his right hand is on +x
+  const body = coat(geo.trunk, bind, own, shells), headAt = new THREE.Group(), hair = coat(geo[detail], (g, mat) => new THREE.Mesh(g, mat), own, headShells), face = makeFace(own), mitts = [makeMitt(geo.mitt, own, false), makeMitt(geo.mitt, own, true)]; // his right hand is on +x
   headAt.matrixAutoUpdate = false; headAt.add(hair.group, face.group); group.add(body.group, headAt, ...mitts.map(m => m.root));
   return { group, own, body, hair, face, mitts, headAt, thin: (e, h = e) => { body.thin(e); hair.thin(h); }, seat() { headAt.matrix.copy(skeleton.bones[ID.head].matrixWorld).multiply(M4().makeTranslation(...HEAD)); headAt.matrixWorldNeedsUpdate = true; } };
 };
@@ -150,23 +150,23 @@ export const makeLofi = (geo, land, opts) => {
     ...me, me, skeleton, pos: V(), vel: V(), yaw: 0, carry: 0, shut: 0, lift: 0, bow: 0, roll: 0, offer: 0, lookYaw: 0, lookPitch: 0, cup: V(), cycle: 0, going: false, slope: 0, drop: 0, bank: 0, t: Math.random() * 9, feet: [0, 1].map(() => ({ p: V(), from: V(), yaw: 0, yaw0: 0, up: 0, pitch: 0, air: false, since: 0 })), onStep: null, floor: 0,
     put(x, z, yaw = 0) { y.pos.set(x, land.H(x, z), z); y.yaw = yaw; y.floor = y.pos.y; y.vel.set(0, 0, 0); y.going = false; y.drop = 0; y.feet.forEach((f, i) => { y.stand(i, f.p); f.yaw = yaw; f.up = f.pitch = 0; f.air = false; }); },
     stand(i, out) { const s = i ? -1 : 1, x = y.pos.x + Math.cos(y.yaw) * 0.17 * s, z = y.pos.z - Math.sin(y.yaw) * 0.17 * s; return out.set(x, land.H(x, z), z); },
-    // tel: his right hand does something else, and only the left one holds the light. k: how much, at: where his wrist goes, to: where his fingers point, palm: where his palm faces, all in the world.
+    // tel: his right hand does something else, and only the left one holds the light. k: how much, at: where his wrist goes, to: where his fingers point, palm: where his palm faces, all in the world. Or hand: a function that works them out as he measures them himself, from where his head is in this very frame. twist: he puts his right shoulder forward. spin: he turns round on the spot, with quick small steps, and each foot goes where he will be facing.
     // air: he hangs by that hand, and his feet are off the ground. grip: what he holds on to, in the world. lean: which way he swings, x and z, about the angle. k: 0 his legs still stand, 1 they dangle. v: how fast it carries him. kick, swing: his legs, against each other and together.
     // want: speed and direction in the world. shut: hands closed over the light. lift: held up to look at. bow: head bent over it. roll: head tilted to one side. offer: hands open like a bowl, for somebody who looks into them.
-    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null, offer = 0, tel = null, air = null } = {}) {
+    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, twist = 0, spin = false, face = null, offer = 0, tel = null, air = null } = {}) {
       y.t += dt; const slow = (a, b, k) => lerp(a, b, 1 - Math.exp(-dt * k)); y.carry = clamp(y.carry + (carry ? dt / 0.5 : -dt / 0.5), 0, 1); y.shut = slow(y.shut, shut, 5); y.lift = slow(y.lift, lift, 3.2); y.bow = slow(y.bow, bow, 3.2); y.roll = slow(y.roll, roll, 7); y.offer = slow(y.offer, offer, 3.2);
       y.vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() > y.vel.lengthSq() ? 5 : 9))); if (y.vel.lengthSq() < 1e-4) y.vel.set(0, 0, 0);
-      if (air) { y.going = false; y.vel.copy(air.v); y.vel.y = 0; } const speed = air ? 0 : Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)); y.yaw += off * (1 - Math.exp(-dt * 8));
+      if (air) { y.going = false; y.vel.copy(air.v); y.vel.y = 0; } const speed = air ? 0 : Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)), turned = off * (1 - Math.exp(-dt * 8)); y.yaw += turned;
       // Each foot lands and stays put while he passes over it, then swings on to its next spot
-      const run = smooth(0.9, 2, speed), stride = lerp(0.42, STRIDE, smooth(0.2, 1.6, speed)) * lerp(1, 1.25, smooth(2.2, 4, speed)) * lerp(1, 1.14, smooth(4.5, 5.9, speed)) * lerp(1, 1.22, smooth(5.9, 8.2, speed)), duty = lerp(0.64, 0.42, run), ahead = speed > 0.15 ? duty * stride : 0, phase = i => (y.cycle + i * 0.5) % 1, astray = i => y.stand(i, V()).distanceTo(y.feet[i].p) > 0.16;
+      const run = smooth(0.9, 2, speed), stride = lerp(0.42, STRIDE, smooth(0.2, 1.6, speed)) * lerp(1, 1.25, smooth(2.2, 4, speed)) * lerp(1, 1.14, smooth(4.5, 5.9, speed)) * lerp(1, 1.22, smooth(5.9, 8.2, speed)), duty = lerp(0.64, 0.42, run), ahead = speed > 0.15 ? duty * stride : 0, phase = i => (y.cycle + i * 0.5) % 1, astray = i => y.stand(i, V()).distanceTo(y.feet[i].p) > (spin ? 0.05 : 0.16);
       if (!air && !y.going && (speed > 0.15 || astray(0) || astray(1))) { const lead = i => (y.feet[i].p.x - y.pos.x) * dx + (y.feet[i].p.z - y.pos.z) * dz; y.going = true; y.cycle = (duty + (lead(0) <= lead(1) ? 0 : 0.5)) % 1; }
       if (y.going) {
-        const pace = Math.max(speed, 1.1) / (2 * stride); y.cycle = (y.cycle + pace * dt) % 1;
+        const pace = Math.max(speed, spin ? 1.9 : 1.1) / (2 * stride); y.cycle = (y.cycle + pace * dt) % 1;
         y.feet.forEach((f, i) => {
           const a = phase(i), side = i ? -1 : 1; if (!f.air) { if (a < duty || !(speed > 0.15 || astray(i))) return; f.air = true; f.from.copy(f.p); f.since = a; f.yaw0 = f.yaw; }
-          const landed = a < f.since, far = (landed || speed < 0.15 ? 0 : (1 - a) / pace * speed) + ahead, x = y.pos.x + dx * far + Math.cos(y.yaw) * 0.14 * side, z = y.pos.z + dz * far - Math.sin(y.yaw) * 0.14 * side, up = land.H(x, z);
-          if (landed) { f.air = false; f.up = 0; f.p.set(x, up, z); f.yaw = y.yaw; y.onStep?.({ x, z, yaw: y.yaw, side: i, speed }); return; }
-          const t = (a - f.since) / (1 - f.since), e = t * t * (3 - 2 * t); f.p.set(lerp(f.from.x, x, e), 0, lerp(f.from.z, z, e)); f.p.y = Math.max(lerp(f.from.y, up, e), land.H(f.p.x, f.p.z)); f.up = Math.sin(Math.PI * t ** 0.8) * lerp(0.07, 0.17, run); f.yaw = f.yaw0 + Math.atan2(Math.sin(y.yaw - f.yaw0), Math.cos(y.yaw - f.yaw0)) * e;
+          const landed = a < f.since, far = (landed || speed < 0.15 ? 0 : (1 - a) / pace * speed) + ahead, yaw = y.yaw + (spin && dt > 0 ? turned / dt * ((landed ? 0 : 1 - a) + duty / 2) / pace : 0), x = y.pos.x + dx * far + Math.cos(yaw) * 0.14 * side, z = y.pos.z + dz * far - Math.sin(yaw) * 0.14 * side, up = land.H(x, z);
+          if (landed) { f.air = false; f.up = 0; f.p.set(x, up, z); f.yaw = yaw; y.onStep?.({ x, z, yaw: y.yaw, side: i, speed }); return; }
+          const t = (a - f.since) / (1 - f.since), e = t * t * (3 - 2 * t); f.p.set(lerp(f.from.x, x, e), 0, lerp(f.from.z, z, e)); f.p.y = Math.max(lerp(f.from.y, up, e), land.H(f.p.x, f.p.z)); f.up = Math.sin(Math.PI * t ** 0.8) * lerp(0.07, 0.17, run); f.yaw = f.yaw0 + Math.atan2(Math.sin(yaw - f.yaw0), Math.cos(yaw - f.yaw0)) * e;
         });
         if (speed <= 0.15 && !y.feet.some((f, i) => f.air || astray(i))) y.going = false;
       }
@@ -183,24 +183,28 @@ export const makeLofi = (geo, land, opts) => {
         q.x += fx * d; q.z += fz * d; q.y += h + f.up; foot.push(q); toe.push(V(fx * C, -S, fz * C)); if (!f.air) over = Math.max(over, hipY - 0.06 - q.y - Math.sqrt(Math.max(0.04, (LEG * 0.985) ** 2 - (q.x - (i ? -0.165 : 0.165)) ** 2 - (q.z - 0.02) ** 2)));
       });
       if (air) { over = 0; [0, 1].forEach(i => { const side = i ? -1 : 1, a = (air.swing ?? 0) + side * (air.kick ?? 0) + 0.10 * side, l = LEG * (0.985 - 0.05 * Math.abs(a)); foot[i].lerp(V(side * 0.14, hipY - 0.02 - l * Math.cos(a), 0.05 + l * Math.sin(a)), air.k); toe[i].lerp(V(0, -0.80, -0.6), air.k).normalize(); }); }
-      y.drop = lerp(y.drop, clamp(over, 0, 0.3), 1 - Math.exp(-dt * (over > y.drop ? 35 : 9))); hipY -= y.drop; const sag = 0.92 - hipY;
+      y.drop = lerp(y.drop, clamp(over, 0, 0.3), 1 - Math.exp(-dt * (over > y.drop ? (spin ? 12 : 35) : 9))); hipY -= y.drop; const sag = 0.92 - hipY;
       const p = {
-        hips: V(sway * 0.03, hipY, 0.02 + lean * 0.25), hipsQ: turn(tilt * 0.35, reach * 0.14, sway * 0.05), chestQ: turn(tilt + breath * 0.008 - 0.1 * y.bow, -reach * 0.18, -sway * 0.05 + y.bank + y.roll * 0.18 + (air ? 0.17 * air.k : 0)),
+        hips: V(sway * 0.03, hipY, 0.02 + lean * 0.25), hipsQ: turn(tilt * 0.35, reach * 0.14, sway * 0.05), chestQ: turn(tilt + breath * 0.008 - 0.1 * y.bow, twist - reach * 0.18, -sway * 0.05 + y.bank + y.roll * 0.18 + (air ? 0.17 * air.k : 0)),
         headQ: turn(clamp(tilt * 0.35 + y.lookPitch - 0.5 * y.bow, -1, 0.9), y.lookYaw - reach * 0.05, sway * 0.02 + y.bank * 0.4 + y.roll - (air ? 0.12 * air.k : 0)), foot, toe, knee: [V(0.12, 0.1, -1), V(-0.12, 0.1, -1)], elbow: [V(0.5, -0.2, 1), V(-0.5, -0.2, 1)],
         hand: [1, -1].map(side => { const arm = -side * reach; return V(side * (0.5 - go * 0.04), 0.9 - sag + Math.abs(arm) * 0.08 + run * 0.07, tilt * 0.5 - arm * 0.32 - 0.03 - run * 0.05); }),
       };
       // The light he carries sits in both hands, and his arms follow it. Walking barely moves it, the way you carry a full cup.
       const k = smooth(0, 1, y.carry), w = Math.sin(y.t * 2.1) * 0.006, hold = CUP.clone().lerp(LOOK, y.lift).add(V(tel ? -0.075 * tel.k : 0, w - sag * 0.6, tilt * 0.35)); y.hold = hold;
       if (k > 0) for (const i of [0, 1]) { const side = i ? -1 : 1, close = y.shut; p.hand[i].lerp(V(side * lerp(0.108, 0.094, close), hold.y - lerp(0.075, 0.055, close), hold.z + 0.085), k); p.elbow[i].lerp(V(side * 0.9, -1, 0.35), k); }
-      const inner = q => air ? q.clone().applyQuaternion(back) : V(q.x * c - q.z * s, q.y, q.x * s + q.z * c); if (tel) { p.hand[0].lerp(local(tel.at), tel.k); p.elbow[0].lerp(V(1, -0.75, 0.5), tel.k); }
+      const inner = q => air ? q.clone().applyQuaternion(back) : V(q.x * c - q.z * s, q.y, q.x * s + q.z * c); let does = null;
+      if (tel?.hand) { // his head first, because he may be holding something against it. Then his arm, until his wrist is exactly where it should be
+        solve(p, mats); does = tel.hand(mats[ID.head].clone().multiply(M4().makeTranslation(...HEAD)), q => { const r = local(q); if (!air) r.y += 0.03; return r; }, back); p.elbow[0].lerp(does.elbow, tel.k); const goal = p.hand[0].lerp(does.at, tel.k).clone();
+        for (let n = 0; n < 3; n++) { solve(p, mats); p.hand[0].addScaledVector(goal.clone().sub(WRIST[0].clone().applyMatrix4(mats[ID.foreR])), tel.k); }
+      } else if (tel) { does = { to: inner(tel.to), palm: inner(tel.palm) }; p.hand[0].lerp(local(tel.at), tel.k); p.elbow[0].lerp(V(1, -0.75, 0.5), tel.k); }
       solve(p, mats); y.seat();
       group.position.set(y.pos.x, base - (air ? 0 : 0.03), y.pos.z); group.quaternion.copy(R); group.updateMatrixWorld(true); y.cup.copy(hold).applyMatrix4(group.matrixWorld);
       // Hands: hanging, or cupped. Closed, one comes over the other like a lid.
       for (const i of [0, 1]) {
         const side = i ? -1 : 1, fore = mats[ID[i ? 'foreL' : 'foreR']], wrist = WRIST[i].clone().applyMatrix4(fore), along = wrist.clone().sub(V(side * 0.48, 1.14, 0.02).applyMatrix4(fore)).normalize(), z = smooth(0, 1, y.shut);
-        const to = along.clone().lerp(V(-side * lerp(0.42, 0.5, z), lerp(0.14, 0.62, z), -1).normalize(), k).normalize(), up = V(-side, 0, -0.15).lerp(V(-side * lerp(0.55, 1.35, z), 1, lerp(0.1, 0.5, z)), k).normalize(); if (tel && !i) { to.lerp(inner(tel.to), tel.k).normalize(); up.lerp(inner(tel.palm), tel.k).normalize(); } // up: the way his palm faces
+        const to = along.clone().lerp(V(-side * lerp(0.42, 0.5, z), lerp(0.14, 0.62, z), -1).normalize(), k).normalize(), up = V(-side, 0, -0.15).lerp(V(-side * lerp(0.55, 1.35, z), 1, lerp(0.1, 0.5, z)), k).normalize(); if (tel && !i) { to.lerp(does.to, tel.k).normalize(); up.lerp(does.palm, tel.k).normalize(); } // up: the way his palm faces
         const zz = to.clone().negate(), xx = up.clone().cross(zz).normalize(), yy = zz.clone().cross(xx); const root = y.mitts[i].root; root.matrix.makeBasis(xx, yy, zz).setPosition(wrist.clone().addScaledVector(zz, -0.075)); root.matrixWorldNeedsUpdate = true;
-        const o = y.offer; if (tel && !i) y.mitts[i].set(lerp(0.42, 0.72, tel.k), lerp(0.1, 0.62, tel.k), 0.05); else y.mitts[i].set(lerp(0.32, lerp(lerp(0.42, 0.30, o), 0.86, z), k), lerp(0.2, lerp(lerp(0.1, -0.06, o), 0.55, z), k), lerp(0.2, lerp(0.1, 1.3, o * (1 - z)), k));
+        const o = y.offer; if (tel && !i) y.mitts[i].set(lerp(0.42, does.curl ?? 0.72, tel.k), lerp(0.1, does.thumb ?? 0.62, tel.k), 0.05); else y.mitts[i].set(lerp(0.32, lerp(lerp(0.42, 0.30, o), 0.86, z), k), lerp(0.2, lerp(lerp(0.1, -0.06, o), 0.55, z), k), lerp(0.2, lerp(0.1, 1.3, o * (1 - z)), k));
       }
       return y;
     },

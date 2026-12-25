@@ -60,7 +60,7 @@ export const trunk = (x, y, z) => {
 };
 
 // ---------- a hand ----------
-// Open and flat, palm towards +y, fingers along -z, thumb towards +x (his left hand seen from above; the other is its mirror image).
+// Open and flat, palm towards +y, fingers along -z, thumb towards +x: his right hand, palm up. The left one is its mirror image.
 // Three fingers and a thumb, like the art. Each bone runs from its joint to its tip.
 const F = (x, z, a, l0, l1, r) => { const s = Math.sin(a), c = -Math.cos(a); return [[x, 0, z], [x + s * l0, 0, z + c * l0], [x + s * (l0 + l1), 0, z + c * (l0 + l1)], r]; };
 const FING = [F(0.042, -0.062, 0.13, 0.056, 0.056, 0.0255), F(0.0, -0.07, 0, 0.062, 0.06, 0.027), F(-0.043, -0.06, -0.14, 0.054, 0.052, 0.0245)], THUMB = [[0.048, 0.004, 0.012], [0.086, 0.01, -0.026], [0.104, 0.012, -0.072], 0.027];
