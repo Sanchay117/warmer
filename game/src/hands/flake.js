@@ -71,7 +71,7 @@ export const makeFlake = (scene, land, [x, z]) => {
         ice += Lc * 26. * step(.9965, h31(floor(vP * 34.))) * pow(max(sin(h31(floor(vP * 34.) + 7.) * 90. + dot(I, vec3(37., 53., 29.)) * 2.), 0.), 18.) * exp(-far * .035);
         vec3 q = uCup.xyz - vSun; float r2 = dot(q, q), his = uCup.w / (.5 + r2 * .10); ice += vec3(1.,.47,.17) * his * (.18 + .55 * cloud + .5 * abs(dot(n, q)) / sqrt(r2) + .9 * rim + .8 * rib); // his light, near by
         float go = run(uHit[0]) + run(uHit[1]) + uSoft * (.35 + .65 * in1); ice += mix(vec3(1.,.40,.11), vec3(1.,.66,.30), clamp(go * .7, 0., 1.)) * go * (.10 + .42 * cloud + .62 * rim + .62 * rib);
-        outgoingLight = mix(ice + outgoingLight * .22, outgoingLight + vec3(1.,.5,.2) * his * .5, gSnow); diffuseColor.a = clamp(.50 + .30 * cloud + F * .5 + rim * .4 + rib * .3 + gSnow + go * .4, 0., 1.); }\n#include <opaque_fragment>`);
+        outgoingLight = mix(ice + outgoingLight * .22, outgoingLight + vec3(1.,.5,.2) * his * .5, gSnow); diffuseColor.a = clamp(.50 + .30 * cloud + F * .5 + rim * .4 + rib * .3 + gSnow + go * .4, 0., 1.) * smoothstep(.5, 2.4, far); if (diffuseColor.a < .02) discard; }\n#include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'flake'; const mesh = solid(g, crystal(), mat);
   // the snow it fell into, thrown up a little round its foot

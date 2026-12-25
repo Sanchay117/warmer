@@ -109,8 +109,8 @@ const inHands = () => { if (G.state === 'fall') return G.fall.small; if (G.state
 const LONG_AGO = () => 60 + U.uTime.value; // how long a lantern has burned that somebody else lit. The horses, the ship and the light on the tower go on in there, too.
 // Makes the valley out here look like the one in his hands, for as long as it takes to draw it, and gives back the way to undo that
 const dress = small => camera => {
-  const was = wonders.map(w => [w.lit, w.called, w.cracked]), g = lofi.group, p = g.position.clone(), q = g.quaternion.clone(); wonders.forEach((w, k) => { w.lit = small.lit[k] && (small.mine?.[k] || trails.since(k) >= 0) ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; }); trails.view(true); const back = !!small.summer !== G.summer && turnTo(!!small.summer, small.at); G.glow /= G.dim; const side = SUM.uSide.value; SUM.uSide.value = 0; lamps(0, camera, cupOf(small.at, small.yaw)); G.glow *= G.dim; if (!small.mine?.[7]) { const e = smooth(-0.1, 1.4, trails.since(7)); SKY.uAur.value.z *= e; SKY.uAur.value.w *= e; } g.position.copy(small.at); g.quaternion.setFromAxisAngle(V(0, 1, 0), small.yaw);
-  return () => { trails.view(false); wonders.forEach((w, k) => { [w.lit, w.called, w.cracked] = was[k]; }); SUM.uSide.value = side; if (back) back(); lamps(0, cam); g.position.copy(p); g.quaternion.copy(q); };
+  const was = wonders.map(w => [w.lit, w.called, w.cracked]), g = lofi.group, p = g.position.clone(), q = g.quaternion.clone(); wonders.forEach((w, k) => { w.lit = small.lit[k] && (small.mine?.[k] || trails.since(k) >= 0) ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; }); trails.view(true); const back = !!small.summer !== G.summer && turnTo(!!small.summer, small.at); const bug = odd.bug.as(!!small.summer); G.glow /= G.dim; const side = SUM.uSide.value; SUM.uSide.value = 0; lamps(0, camera, cupOf(small.at, small.yaw)); G.glow *= G.dim; if (!small.mine?.[7]) { const e = smooth(-0.1, 1.4, trails.since(7)); SKY.uAur.value.z *= e; SKY.uAur.value.w *= e; } g.position.copy(small.at); g.quaternion.setFromAxisAngle(V(0, 1, 0), small.yaw);
+  return () => { trails.view(false); bug(); wonders.forEach((w, k) => { [w.lit, w.called, w.cracked] = was[k]; }); SUM.uSide.value = side; if (back) back(); lamps(0, cam); g.position.copy(p); g.quaternion.copy(q); };
 };
 // In the other player's valley, the lanterns you left dark and they had lit are burning. Back in your own they are dark again, so they are still yours to light.
 const lend = on => { for (const k of G.lent) { const w = wonders[k]; douse(w); if (on) { w.lit = LONG_AGO(); w.called = w.cracked = true; } } if (!on) G.lent = []; };
@@ -190,6 +190,7 @@ const beats = {
   play(dt, i) {
     const w = next(), d = w ? Math.hypot(w.at.x - lofi.pos.x, w.at.z - lofi.pos.z) : 1e9, g = G.glide; $('marks').classList.toggle('on', (G.t > 9 || G.n > 0) && !G.warm); if (!i.hold) G.fresh = true; // after a lantern, Space has to be let go once before it means something new
     if (g) { g.t += dt; const to = V(g.w.stand.x - lofi.pos.x, 0, g.w.stand.z - lofi.pos.z); if (to.length() > 0.25 && g.t < 5) { pose.want.copy(to).setLength(Math.min(2, to.length() * 2 + 0.4)); if (g.w.quiet && to.length() > 1.3) goRound(lofi.pos, pose.want, blocks(), reaching, dt); pose.face = null; } else { pose.want.set(0, 0, 0); pose.face = yawTo(g.w.gaze); } G.gaze = g.t > 0.8 ? g.w.gaze : g.w.at; pose.lift = 0; if (g.t > g.end || (g.t > g.least && (i.x || i.y))) endGlide(); return; }
+    const held = guest(dt, i); if (held) { hint('', false); return; }
     if (door.over) { hint('The door is still open.', door.since > 40 && door.since < 47); G.tend = G.reach = 0; return; } // nothing to light in summer
     if (G.omen) omen(dt, i);
     // The nearest dark lantern. From NEAR on, holding Space is about the lantern and nothing else: he walks up to it by himself, and lights it.
@@ -221,7 +222,7 @@ const beats = {
     if (!G.there) { G.there = true; lofi.put(...HOME, 0); lofi.yaw = opening.aim(); door.put(false); G.dim = G.expo = 1; Object.assign(S, CLOSED); rig.show(path(opening.view(THAW.map(k => k[1] ? k : [...k, ...LAST()]))), 0); }
     G.fade = smooth(0, 1.4, t); pose.face = opening.az; pose.lift = lerp(0.2, 0.6, smooth(MELT, MELT + 4, t)); const far = s => s <= 0 ? -1 : 1.2 * (Math.exp(0.7 * s) - 1), T = SUM.uThaw.value; G.lookUp = -0.5 * smooth(1.4, 2.6, t) * smooth(6, 4.6, t) + 0.55 * smooth(LIGHT, LIGHT + 3, t);
     if (!G.summer) { T.set(lofi.pos.x, lofi.pos.z, Math.max(1e-3, 7 * smooth(1.6, 5, t), far(t - MELT - 2)), 14); G.order.forEach((k, j) => { const w = wonders[k], s = t - MELT - 0.2 * j, u = SUM.uRings.value[j]; if (s > 0 && u.z < 0) sound.note([50, 57, 62, 66, 69, 74, 78, 81, 86, 90][j], { v: 0.15, warm: 0.9, long: 3 }); u.set(w.at.x, w.at.z, far(s)); }); if (far(t - MELT) > 2000) { G.summer = true; T.z = EVER; } }
-    G.mild1 = smooth(3, 12, t); if (t > LIGHT) opening.warm(t - LIGHT, dt); if (t > LIGHT + 3 && !G.sang) { G.sang = true; tune(0, 192, 0.3, { v: 0.14, warm: 1, long: 2 }); }
+    G.mild1 = smooth(3, 12, t); if (G.summer && t > LIGHT + 4.6) odd.bug.fly(sound, { eyes: cam.position.clone(), spot: onNose }); if (t > LIGHT) opening.warm(t - LIGHT, dt); // and somebody who was asleep in there flies up to him if (t > LIGHT + 3 && !G.sang) { G.sang = true; tune(0, 192, 0.3, { v: 0.14, warm: 1, long: 2 }); }
     if (t > LIGHT + 16.2) { G.warm = G.summer = true; T.z = EVER; G.fade = 1; G.rest = { at: lofi.pos.clone(), yaw: lofi.yaw }; go('end'); }
   },
   fall(dt, i) {
@@ -234,6 +235,13 @@ const beats = {
     who(F.go > 0 && ((s > 0.13 && s < 0.95) || F.speed > 0.4) ? list[n - 1] : null); hint(HOLD('come back up'), F.go > 0 && G.t > 4); if (F.go < 0 && F.p <= IN) { G.dim = G.expo = 1; settle(0); rig.show(restAt, 2); go('end'); }
   },
 };
+
+// Somebody has woken up for his light, or flies off in front of him. The camera looks on until it is over or he walks on. True while he has to stand still for it.
+const guest = (dt, i) => {
+  const b = odd.bug, moves = i.x || i.y || i.hold; if (!b.busy) b.seen = false; else if (!b.seen && !G.omen && (b.air || !moves)) { b.seen = true; G.guest = 1e-3; const s = b.shot(lofi, cam.position); rig.show(() => { const { p, l, fov } = s(); return { p, q: lookAt(p, l), fov }; }, b.air ? 0.8 : 1.3); }
+  if (!G.guest) return false; G.guest += dt; const held = b.air && G.guest < 3.4; if (!b.busy || (moves && !held)) { G.guest = 0; rig.follow(1.2); return false; } pose.face = yawTo(b.face); G.gaze = b.face; pose.lift = 0.25; if (held) pose.want.set(0, 0, 0); return held;
+};
+const onNose = () => V(0.010, -0.014, -0.327).applyMatrix4(giant.g.headAt.matrixWorld);
 
 // Small wrong things in the sky. One after each lantern, and each is harder to explain away.
 const omen = (dt, i) => {
@@ -299,7 +307,7 @@ const step = (dt, i = input.read()) => {
   SKY.uFeel.value = ease(SKY.uFeel.value, G.after ? 1.2 : much * 0.16, dt, 0.4); SKY.uRidge.value = ease(SKY.uRidge.value, G.after ? 1 : by.light.lit > 9 || tel.lit > 13 ? 0.35 : 0, dt, tel.gale ? 1.2 : 0.4); GROUND.uFoot.value.copy(lofi.pos); sparks.update(dt, view.size[1]);
 
   const moved = sky.pose(S); { const gone = G.state === 'mirror' || (G.summer && G.state !== 'thaw'); sky.frost(dt, moved, G.state === 'sky' || G.state === 'thaw' ? opening.fallen : gone ? 60 : 0); sky.pts.material.uniforms.uK.value = gone ? 0 : G.stars; } light(); if (SKY.uSunK.value > 0) sky.shade(); if (giant.root.visible) giant.face.update(dt);
-  { const on = G.state === 'play' && !G.glide, c = by.yetis.at; odd.update(dt, { cam, sparks, sound, lofi, breath, warm: G.summer || door.eye }); rig.goals = on ? wonders.filter(w => !w.lit && !w.hidden).map(w => w.at) : []; rig.over = on ? Math.max(cam.aspect < 1 ? 0.3 : 0, 1.5 * smooth(11.5, 8.5, Math.hypot(lofi.pos.x - c.x, lofi.pos.z - c.z))) : 0; } // in the crowd it looks over their heads
+  { const on = G.state === 'play' && !G.glide, c = by.yetis.at; odd.update(dt, T, { cam, sparks, sound, lofi, breath, warm: G.summer || door.eye || (G.state === 'thaw' && G.t > LIGHT), known: G.after ? 1 : 0, spot: giant.root.visible ? onNose : null, sits: G.summer && G.state !== 'thaw' }); opening.look = odd.bug.eyed ? odd.bug.group.position : null; rig.goals = on ? wonders.filter(w => !w.lit && !w.hidden).map(w => w.at) : []; rig.over = on ? Math.max(cam.aspect < 1 ? 0.3 : 0, 1.5 * smooth(11.5, 8.5, Math.hypot(lofi.pos.x - c.x, lofi.pos.z - c.z))) : 0; } // in the crowd it looks over their heads
   rig.update(dt, i, G.free && !G.glide && pose.want.lengthSq() > 0.1); door.look(dt, !(G.state === 'play' || (G.state === 'look' && !G.dive.in))); by.yetis.mesh.castShadow = !door.eye; if (G.state === 'mirror' && !G.held && rig.idle > 1.2) rig.yaw += angle(opening.az - rig.yaw) * (1 - Math.exp(-dt * 0.7));
   { const to = (G.state === 'end' && G.fit) || WHOLE; G.small = ease(G.small, to.k, dt, 1.6); G.slide = ease(G.slide, to.d, dt, 1.6); if (G.small < 0.9995) cam.fov = Math.atan(Math.tan(cam.fov * Math.PI / 360) / G.small) * 360 / Math.PI; cam.view = Math.abs(G.slide) > 1e-4 ? { enabled: true, fullWidth: 1, fullHeight: 1, offsetX: 0, offsetY: -G.slide, width: 1, height: 1 } : null; }
   G.aside = ease(G.aside, LOW.matches && (G.state === 'end' || (G.state === 'out' && G.t > UPTO + 4)) ? 1 : 0, dt, 1.2); cam.filmOffset = -35 * ASIDE * G.aside * Math.tan(cam.fov / 360 * Math.PI) * cam.aspect; // slides the picture sideways without turning it (to three.js the film is 35 wide)

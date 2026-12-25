@@ -22,7 +22,7 @@ const raw = (x, z) => {
   y += smooth(126, 440, q) * (60 + 28 * noise(c * 2.6 + 9, 2, s * 2.6)) + smooth(135, 300, q) * 26 * (ridged(x * 0.0105, z * 0.0105, 4) - 0.32);
   return y - smooth(455, 800, r) * 420;
 };
-const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23, yetis: 11, carousel: 13, water: 15, town: 12.5, phone: 3.4 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) + (k === 'phone' ? creases(x, z) : 0) })).concat(Object.entries(ODD).map(([k, [x, z]]) => ({ x, z, r: { flake: 6 }[k], y: raw(x, z) + creases(x, z) }))); // the telephone stands where two lines of the palm cross
+const FLAT = Object.entries(SPOT).filter(([k]) => k !== 'start').map(([k, [x, z]]) => ({ x, z, r: { light: 9, ship: 24, door: 8, tree: 8, whale: 23, yetis: 11, carousel: 13, water: 15, town: 12.5, phone: 3.4 }[k], y: raw(x, z) - (k === 'whale' ? 1.2 : 0) + (k === 'phone' ? creases(x, z) : 0) })).concat(Object.entries(ODD).map(([k, [x, z]]) => ({ x, z, r: { flake: 6, bug: 9 }[k], y: raw(x, z) + creases(x, z) }))); // the telephone stands where two lines of the palm cross
 const height = (x, z) => { let y = raw(x, z); if (Math.hypot(x, z) < 200) y += creases(x, z); for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 2.4) y = lerp(f.y, y, smooth(f.r * 0.8, f.r * 2.4, d)); } return y + mounds(x, z); };
 
 // The town under the snow. Once its windows are lit, their light comes up through it, so every point of the snow looks down there: which wall, which roof or which street lies behind it?

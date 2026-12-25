@@ -21,7 +21,7 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
   // How much higher he has to be so that the hills don't hide his mouth
   const clear = () => { const c = cam.position, m = V(0, -0.20, -0.30).applyMatrix4(giant.g.headAt.matrixWorld), dx = m.x - c.x, dz = m.z - c.z, d = Math.hypot(dx, dz), a0 = Math.atan2(dx, dz); let top = -1; for (const a of [-0.2, -0.1, 0, 0.1, 0.2]) for (let r = 8; r < 440; r *= 1.14) top = Math.max(top, (land.H(c.x + Math.sin(a0 + a) * r, c.z + Math.cos(a0 + a) * r) - c.y) / r); return c.y + (top + 0.015) * d - m.y; };
   const o = {
-    az: 0, sun: V(-0.16, 0.74, -0.65).normalize(), choir: 0, t: 0, fallen: 0, beat: 0,
+    az: 0, sun: V(-0.16, 0.74, -0.65).normalize(), choir: 0, t: 0, fallen: 0, beat: 0, look: null, // look: something nearer to him than the valley
     // Which way he turns to see the place where the two hands meet. p: from where.
     aim(p = lofi.pos) { o.az = Math.atan2(p.x - crack.x, p.z - crack.z); o.sun.copy(crack).sub(p).normalize(); return o.az; },
     // The direction to keep clear, seen from p: between the place where they meet and where his whole face will be
@@ -55,7 +55,7 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
       o.t = 99; o.shut = 0; o.knobs(WARM, t); o.choir = WARM.choir(t); o.fallen = Math.max(0, t - 4.6); const f = giant.face, once = (n, at, fn) => { if (!quiet && t > at && was[n] !== o.run) { was[n] = o.run; fn(); } };
       once(0, 0.3, () => { sound.rumble(0.7, 4); rig.shake = 0.05; }); once(1, 3.0, () => { sound.crack(1); rig.shake = 0.10; }); once(2, 4.2, () => { sound.rumble(0.9, 7); rig.shake = 0.08; }); once(3, 5.4, () => { sound.glitter(0.05, 9); }); once(4, 9.4, () => { sound.breathe(0.35, 2.4); });
       if (t < 1.4) { giant.root.visible = false; return; }
-      o.face(dt, 0, { carry: true, lift: 1, bow: 0.35 }); giant.watch(lofi.cup); f.lid = lerp(1.2, 1.5, smooth(5, 9, t)); f.kind = 0.36; f.open = WARM.wide(t); f.smile = WARM.smile(t); f.shared.uPupil.value = 0.54; f.shared.uBowl.value = smooth(4.5, 10, t);
+      o.face(dt, 0, { carry: true, lift: 1, bow: 0.35 }); giant.watch(o.look ?? lofi.cup); f.cross = lerp(f.cross, o.look ? 0.34 * smooth(900, 60, o.look.distanceTo(giant.eye()) - 700) : 0, 1 - Math.exp(-dt * 6)); f.lid = lerp(1.2, 1.5, smooth(5, 9, t)); f.kind = 0.36; f.open = WARM.wide(t); f.smile = WARM.smile(t); f.shared.uPupil.value = 0.54; f.shared.uBowl.value = smooth(4.5, 10, t);
     },
     stay: dt => o.warm(99, dt, true), opened: Object.fromEntries(KNOBS.map(n => [n, WARM[n](99)])),
     SHOTS: [[0, [0.8, 1.6, 5.4], [0, 2.0, -4], 62], [2.6, [0.8, 1.6, 5.4], [0, 2.0, -4], 62], [5.4, [0.9, 1.0, 4.9], [0.3, 4.1, -0.2], 66], [16.5, [0.8, 0.9, 5.0], [0.25, 4.3, -0.2], 67], [25, [1.9, 1.1, 5.4], [1.1, 3.9, 0], 66], [31, [1.8, 1.2, 5.8], [1.0, 3.8, 0], 64]],

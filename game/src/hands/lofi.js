@@ -71,7 +71,7 @@ const coat = (geo, make, own, shells) => {
 const plain = q => { const n = q.attributes.position.count; q.setAttribute('kind', new THREE.Float32BufferAttribute(new Float32Array(n).fill(1), 1)); q.setAttribute('fluff', new THREE.Float32BufferAttribute(new Float32Array(n), 1)); return q; };
 
 // ---------- the face ----------
-// look: where he looks, in his own space. lid: 1 calm, higher is wider awake, 0 shut. open: his mouth. smile: its corners.
+// look: where he looks, in his own space. cross: both eyes on something right in front of them. lid: 1 calm, higher is wider awake, 0 shut. open: his mouth. smile: its corners.
 export const makeFace = own => {
   const g = new THREE.Group(), shared = { uLook: { value: V(0, 0, -1) }, uPupil: { value: 0.53 }, uGlint: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uShine: { value: 1 }, uBowl: { value: 0 }, uWarm: own.uWarm, uFill: own.uFill, uAlbedo: own.uAlbedo };
   const eyeMat = new THREE.MeshStandardMaterial({ roughness: 0.22 }); eyeMat.onBeforeCompile = s => {
@@ -109,11 +109,11 @@ export const makeFace = own => {
     const p = inside.geometry.attributes.position; const reach = lerp(0.6, 0.95, smooth(0, 0.35, open)); for (let i = 0; i <= NU; i++) { const u = (i / NU * 2 - 1) * reach, a = line(u, true), b = line(u, false); for (let k = 0; k <= NM; k++) { const x = lerp(a.x, b.x, k / NM), y = lerp(a.y, b.y, k / NM); p.setXYZ(i * (NM + 1) + k, x, y, muzzle(x, y) - lerp(0.004, 0.014, smooth(0, 0.2, open))); } } p.needsUpdate = true; // closed, only the line where the lips meet is dark
   };
   const now = { open: -1, smile: 9 }, f = {
-    group: g, look: V(0, 0, -1), kind: 0.1, lid: 1, open: 0, smile: 0.012, blink: 0, next: 2, shared, eyes,
+    group: g, look: V(0, 0, -1), cross: 0, kind: 0.1, lid: 1, open: 0, smile: 0.012, blink: 0, next: 2, shared, eyes,
     update(dt) {
       f.next -= dt; if (f.next < 0) { f.blink = 1; f.next = 2.4 + Math.random() * 4.5; } f.blink = Math.max(0, f.blink - dt * 5.2); const shut = Math.sin(Math.PI * Math.min(1, f.blink * 1.15)) ** 0.7 * (f.blink > 0 ? 1 : 0), L = shared.uLook.value.lerp(f.look, 1 - Math.exp(-dt * 12)).normalize(), k = Math.max(0, f.lid * (1 - shut));
       const top = lerp(-22, 17, Math.min(1, k)) + 27 * Math.max(0, k - 1) + L.y * 22 * Math.min(1, k), low = lerp(-22, -29, Math.min(1, k)) - 12 * Math.max(0, k - 1) + Math.min(0, L.y) * 10 * Math.min(1, k);
-      for (const { top: a, low: b, side } of eyes) { a.rotation.set(top * Math.PI / 180, 0, side * -f.kind * Math.min(1, k)); b.rotation.set(low * Math.PI / 180, 0, side * 0.03); }
+      for (const { ball, top: a, low: b, side } of eyes) { ball.rotation.y = side * f.cross; a.rotation.set(top * Math.PI / 180, 0, side * -f.kind * Math.min(1, k)); b.rotation.set(low * Math.PI / 180, 0, side * 0.03); }
       if (Math.abs(now.open - f.open) > 1e-3 || Math.abs(now.smile - f.smile) > 1e-4) { now.open = f.open; now.smile = f.smile; shapeLips(f.open, f.smile); }
     },
   };
