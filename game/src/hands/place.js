@@ -2,11 +2,12 @@
 import { TAU, clamp } from './stuff.js';
 import { angle } from './rig.js';
 import { SPOT, ROAM } from './ground.js';
+import { pushOut } from './plan.js';
 
 // ---------- walking ----------
-// blocks: the round things he can't walk through. corner: a small one that makes a corner with something big.
+// blocks: what he can't walk through, round things and a few with corners (w, d, yaw). corner: a small one that makes a corner with something big.
 const BODY = 0.34, big = b => b.r > 4 || b.corner;
-export const keepOut = (p, blocks) => { for (const b of blocks) { const dx = p.x - b.x, dz = p.z - b.z, r = b.r + BODY, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { p.x = b.x + dx / d * r; p.z = b.z + dz / d * r; } } };
+export const keepOut = (p, blocks) => { for (const b of blocks) { if (b.w) { pushOut(b, p, BODY); continue; } const dx = p.x - b.x, dz = p.z - b.z, r = b.r + BODY, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { p.x = b.x + dx / d * r; p.z = b.z + dz / d * r; } } };
 // How far it is from p to something big, in the direction x, z
 const room = (p, x, z, blocks) => { let far = Infinity; for (const b of blocks) if (big(b)) { const dx = b.x - p.x, dz = b.z - p.z, t = dx * x + dz * z, r = b.r + BODY + 0.06, q = r * r - dx * dx - dz * dz + t * t; if (t > 0 && q > 0) far = Math.min(far, Math.max(0, t - Math.sqrt(q))); } return far; };
 // Is something big in the way from a to b?
@@ -23,7 +24,7 @@ export const goRound = (p, want, blocks, mem, dt) => {
 // The two that matter most are the sky opening, and the last one. What is good to walk up to is bad to have in front of your nose just then.
 // So many places close by are tried, and the one with the least in the way wins.
 // How far each thing reaches to the side, and how high, in metres. The lake isn't here: it lies flat. The water sinks when the sky opens.
-const SIZE = { light: [5, 35], ship: [15, 30], door: [2, 5], tree: [13, 21], yetis: [10, 3], carousel: [8, 10], water: [7, 26] }, DEG = Math.PI / 180;
+const SIZE = { light: [5, 35], ship: [15, 30], door: [2, 5], tree: [13, 21], yetis: [10, 3], carousel: [8, 10], water: [7, 26], phone: [0.8, 3] }, DEG = Math.PI / 180;
 // The same place, then rings around it
 const around = (from, far, step) => { const list = [{ x: from.x, z: from.z, r: 0 }]; for (let r = step; r <= far; r += step) for (let a = 0; a < 14; a++) { const t = (a + r / step % 2 / 2) / 14 * TAU; list.push({ x: from.x + Math.sin(t) * r, z: from.z + Math.cos(t) * r, r }); } return list.filter(p => Math.hypot(p.x, p.z) < ROAM - 6); };
 // How a thing looks from c, in degrees: which way it is off the direction `way`, how far it reaches to each side, how high it stands

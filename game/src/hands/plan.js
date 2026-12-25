@@ -7,7 +7,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // ---------- the town ----------
 export const DEEP = 6.3, FLOOR = 13.5, RIM = 28; // how deep its streets lie under the snow, how far they are level, and where the hollow ends
-const YAW = -0.457, C = Math.cos(YAW), S = Math.sin(YAW), [TX, TZ] = SPOT.town; // its main street runs the way people walk from the start to the door
+export const YAW = -0.457; const C = Math.cos(YAW), S = Math.sin(YAW), [TX, TZ] = SPOT.town; // its main street runs the way people walk from the start to the door
 export const toTown = (x, z) => { const a = x - TX, b = z - TZ; return [a * C - b * S, a * S + b * C]; }, fromTown = (u, v) => [TX + u * C + v * S, TZ - u * S + v * C];
 // u along the main street, v across it. w: along the ridge, d: across. eaves, ridge, stack: how high, from the street. turn: a quarter turn for a house that shows its gable to the street
 const house = (u, v, w, d, more = {}) => ({ u, v, w, d, turn: 0, eaves: 2.7, ridge: 5.0, stack: 5.9, ...more });
@@ -21,5 +21,12 @@ export const LONE = HOUSES.find(h => h.smokes); // the one chimney with a little
 const bump = t => Math.abs(t) < 1 ? (1 - t * t) ** 2 : 0;
 // What gives it away, to somebody who looks: the snow lies in soft ridges, all in rows
 export const mounds = (x, z) => { if (Math.hypot(x - TX, z - TZ) > 19) return 0; const [u, v] = toTown(x, z); let y = 0; for (const h of [...HOUSES, CHAPEL]) { const a = u - h.u, b = v - h.v, [p, q] = h.turn ? [b, a] : [a, b]; y = Math.max(y, 0.5 * (h.ridge / 5) ** 2 * bump(p / (h.w / 2 + 1.1)) * bump(q / (h.d / 2 + 0.7))); } return y; };
+// What stands in the way down there: the walls of the houses, and the well where the streets cross. w along the street, d across it.
+export const WELL = { u: 0.6, v: 0.1, r: 0.95 };
+export const WALLS = [...[...HOUSES, CHAPEL].map(h => { const [x, z] = fromTown(h.u, h.v), [w, d] = h.turn ? [h.d, h.w] : [h.w, h.d]; return { x, z, w, d, yaw: YAW, r: Math.hypot(w, d) / 2 }; }), (([x, z]) => ({ x, z, r: WELL.r }))(fromTown(WELL.u, WELL.v))];
+// Things with corners. Out of one, by the shortest way
+export const pushOut = (b, p, grow) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), a = p.x - b.x, e = p.z - b.z; let u = a * c - e * s, v = a * s + e * c; const W = b.w / 2 + grow, D = b.d / 2 + grow, du = W - Math.abs(u), dv = D - Math.abs(v); if (du <= 0 || dv <= 0) return; if (du < dv) u = u < 0 ? -W : W; else v = v < 0 ? -D : D; p.x = b.x + u * c + v * s; p.z = b.z - u * s + v * c; };
+// Where the way from x, z along dx, dz first meets one, as a part of that way. 0: it starts inside. Infinity: never
+export const meets = (b, x, z, dx, dz, grow) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), a = x - b.x, e = z - b.z; let t0 = 0, t1 = 1; for (const [o, k, h] of [[a * c - e * s, dx * c - dz * s, b.w / 2 + grow], [a * s + e * c, dx * s + dz * c, b.d / 2 + grow]]) { if (Math.abs(k) < 1e-9) { if (Math.abs(o) > h) return Infinity; continue; } const p = (-h - o) / k, q = (h - o) / k; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } return t0 <= t1 ? t0 : Infinity; };
 // How far down the hollow goes at one place, under the snow that fills it
 export const hollow = (x, z) => { const d = Math.hypot(x - TX, z - TZ); return d > RIM ? 0 : DEEP * smooth(RIM, FLOOR, d); };

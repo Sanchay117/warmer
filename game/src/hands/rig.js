@@ -1,6 +1,7 @@
 // The camera: it follows him, and now and then it is shown something
 import * as THREE from 'three';
 import { V, clamp, lerp, smooth } from './stuff.js';
+import { meets } from './plan.js';
 
 const M = new THREE.Matrix4(), UP = V(0, 1, 0);
 export const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = (a, b, dt, k) => a + (b - a) * (1 - Math.exp(-dt * k));
@@ -28,7 +29,7 @@ export const makeRig = (cam, lofi, land, blocks) => {
   rig.follow = (seconds = 2) => { rig.kTo = 0; rig.speed = 1 / Math.max(0.01, seconds); if (seconds === 0) rig.k = 0; };
   rig.behind = yaw => { rig.yaw = yaw; rig.at.copy(lofi.pos).y += rig.up; rig.pitch = rig.rest; rig.idle = 0; };
   // How much of its way back the camera has, 0 to 1, before something solid is between it and him
-  const space = (from, yaw, pitch) => { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), d = rig.dist * Math.cos(pitch), side = rig.side + rig.dodge, bx = -fx * d - fz * side, bz = -fz * d + fx * side, A = bx * bx + bz * bz; let room = 1; for (const b of blocks()) { if (b.r < 1 && !b.corner) continue; const ax = from.x - b.x, az = from.z - b.z, r = b.r + 0.3, B = ax * bx + az * bz, C = ax * ax + az * az - r * r, D = B * B - A * C; if (B >= 0 || D < 0) continue; room = Math.min(room, C < 0 ? 0 : (-B - Math.sqrt(D)) / A); } return room; };
+  const space = (from, yaw, pitch) => { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), d = rig.dist * Math.cos(pitch), side = rig.side + rig.dodge, bx = -fx * d - fz * side, bz = -fz * d + fx * side, A = bx * bx + bz * bz; let room = 1; for (const b of blocks()) { if (b.r < 1 && !b.corner) continue; if (b.w) { room = Math.min(room, meets(b, from.x, from.z, bx, bz, 0.6)); continue; } const ax = from.x - b.x, az = from.z - b.z, r = b.r + 0.3, B = ax * bx + az * bz, C = ax * ax + az * az - r * r, D = B * B - A * C; if (B >= 0 || D < 0) continue; room = Math.min(room, C < 0 ? 0 : (-B - Math.sqrt(D)) / A); } return room; };
   rig.space = yaw => space(lofi.pos, yaw, rig.rest);
   rig.update = (dt, i, moving) => {
     const touched = i.dx || i.dy, p0 = lofi.pos; rig.idle = touched ? 0 : rig.idle + dt; if (rig.k < 0.6) { rig.yaw -= i.dx * 0.0028; rig.pitch = clamp(rig.pitch + i.dy * 0.0022, -0.85, 0.8); }

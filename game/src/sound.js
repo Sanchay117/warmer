@@ -33,8 +33,10 @@ export const makeSound = () => {
     const fire = g(0, dry), fiF = filt('bandpass', 420, 0.5, fire); loop(fiF, 0.7); const slide = g(0, muffle), slF = filt('bandpass', 900, 0.7, slide); loop(slF, 1.3); const falls = g(0, muffle), faF = filt('bandpass', 1050, 0.35, falls), faL = filt('lowpass', 260, 0.5, falls); loop(faF, 1.4); loop(faL, 0.9);
     const pad = g(0, dry), padW = g(0.7, wet), padF = filt('lowpass', 520, 0.4, pad); pad.connect(padW); const voices = [0, 1, 2, 3].map(i => [-6, 6].map(d => { const o = ctx.createOscillator(); o.type = i ? 'triangle' : 'sine'; o.detune.value = d + i; o.frequency.value = hz(CH.D[i]); o.connect(g(i ? 0.13 : 0.2, padF)); o.start(); return o; }));
     const choir = g(0, wet), form = [[430, 5, 1], [820, 7, 0.6], [2500, 8, 0.12]].map(([f, q, v]) => filt('bandpass', f, q, g(v, choir))); const sing = [0, 1, 2, 3].flatMap(i => [-9, 0, 9].map(d => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.detune.value = d; o.frequency.value = hz(CH.D[i] + (i ? 12 : 0)); const v = g(0.05); o.connect(v); form.forEach(f => v.connect(f)); o.start(); return [i, o]; }));
+    const tel = g(1, dry); tel.connect(g(0.12, wet)); const telF = filt('bandpass', 1250, 0.75, tel), telH = filt('highpass', 380, 0.7, telF), telN = g(0, telH); loop(telN, 1.05); // what comes through a receiver
+    const bells = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.7), ctx.sampleRate), bd = bells.getChannelData(0); { const strike = f => { const n = Math.floor(ctx.sampleRate * 1.25), a = new Float32Array(n); for (const [m, v, d] of [[1, 1, 0.24], [2.03, 0.2, 0.16], [2.76, 0.55, 0.12], [5.4, 0.3, 0.05]]) for (let i = 0, w = 2 * Math.PI * f * m / ctx.sampleRate; i < n; i++) a[i] += v * Math.sin(w * i) * Math.exp(-i / ctx.sampleRate / d); return a; }, two = [strike(1568), strike(1244)]; for (let k = 0; k < 10; k++) { const o = Math.floor(k * 0.042 * ctx.sampleRate), a = two[k % 2]; for (let i = 0; i < a.length && o + i < bd.length; i++) bd[o + i] += a[i] * 0.22; } } // a hammer going back and forth between two small bells
     document.addEventListener('visibilitychange', () => document.hidden ? ctx.suspend() : ctx.resume()); // silent in the background
-    S = { g, filt, loop, out, master, wet, dry, muffle, low, high, whistle, lowF, highF, whF, breath, airy, fire, slide, slF, falls, pad, padF, voices, choir, sing, noise, crackle: 0 };
+    S = { g, filt, loop, out, master, wet, dry, muffle, low, high, whistle, lowF, highF, whF, breath, airy, fire, slide, slF, falls, pad, padF, voices, choir, sing, noise, telH, telN, bells, crackle: 0 };
   };
   const to = (p, v, k = 0.12) => p.setTargetAtTime(v, ctx.currentTime, k);
   const burst = ({ f = 1200, q = 1, type = 'bandpass', v = 0.3, a = 0.002, d = 0.08, at = 0, wet = 0.15, rate = 1, sweep }) => {
@@ -59,7 +61,6 @@ export const makeSound = () => {
     ping() { tone({ f: hz(86), v: 0.03, d: 0.5, wet: 0.8 }); },
     // Something very large moving, a long way up
     rumble(v = 0.5, d = 4) { burst({ f: 95, q: 0.7, type: 'lowpass', v: v * 1.5, a: d * 0.35, d, wet: 0.5, rate: 0.45 }); burst({ f: 240, q: 0.6, v: v * 0.35, a: d * 0.45, d: d * 0.8, wet: 0.8, rate: 0.6 }); tone({ f: 41, v: v * 0.5, a: d * 0.3, d, slideTo: 33, wet: 0.2 }); for (let i = 0; i < 7; i++) burst({ f: 500 + Math.random() * 1400, q: 3, v: v * 0.10 * Math.random(), d: 0.05 + Math.random() * 0.1, at: d * (0.15 + 0.7 * Math.random()), wet: 0.9 }); },
-    // One breath, in or out
     // One bird, some way off: a cuckoo, a trill, a few falling notes, a question
     bird(v = 1) {
       const kind = Math.floor(Math.random() * 5), f = 2300 + Math.random() * 1500, q = v * (0.35 + 0.65 * Math.random()), sing = (f0, f1, at, d, k = 1) => tone({ f: f0, slideTo: f1, v: 0.022 * q * k, a: d * 0.25, d, at, wet: 0.75, dry: 0.5 });
@@ -69,6 +70,15 @@ export const makeSound = () => {
       else if (kind === 3) { sing(f, f * 1.04, 0, 0.12); sing(f * 0.86, f * 1.3, 0.2, 0.16); }
       else for (let i = 0; i < 3; i++) { sing(f * 1.5, f * 1.1, i * 0.26, 0.07); sing(f * 1.05, f * 1.4, i * 0.26 + 0.1, 0.06, 0.7); }
     },
+    // The telephone. pan: -1 left, 1 right. dull: how much of it the air and the snow have swallowed on the way
+    ring({ v = 0.2, pan = 0, dull = 9000, wet = 0.3 } = {}) { if (!ctx || v < 0.0015) return; const n = ctx.createBufferSource(), e = S.g(v), p = ctx.createStereoPanner?.(); n.buffer = S.bells; n.connect(S.filt('lowpass', dull, 0.4, e)); if (p) { p.pan.value = clamp(pan, -1, 1); e.connect(p); p.connect(S.dry); } else e.connect(S.dry); e.connect(S.g(wet, S.wet)); n.start(); S.last = e; },
+    // Picked up: the bell stops in the middle of it
+    unhook() { if (!ctx) return; S.last?.gain.setTargetAtTime(0, ctx.currentTime, 0.02); burst({ f: 1500, q: 1.5, v: 0.30, d: 0.03, wet: 0.1 }); burst({ f: 420, q: 1.2, v: 0.22, d: 0.05, at: 0.05, wet: 0.1 }); tone({ f: 1568, v: 0.018, d: 0.6, at: 0.02, wet: 0.5 }); burst({ f: 2600, q: 2, v: 0.10, d: 0.02, at: 0.22, wet: 0.05 }); },
+    // Somebody humming at the other end of the line. list: [which note, when]
+    hum(list, at = 0, long = 0.8) { if (!ctx) return; for (const [m, t] of list) for (const [k, v] of [[1, 0.5], [2, 0.34], [3, 0.16], [4, 0.07]]) { const o = ctx.createOscillator(), e = S.g(0, S.telH), t0 = ctx.currentTime + at + t; o.frequency.setValueAtTime(hz(m) * k * 0.985, t0); o.frequency.exponentialRampToValueAtTime(hz(m) * k, t0 + 0.12); o.connect(e); e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(v * 0.5, t0 + 0.14); e.gain.setTargetAtTime(0, t0 + long * 0.8, 0.12); o.start(t0); o.stop(t0 + long + 0.7); } },
+    // A church bell under six metres of snow
+    bell(at = 0, v = 1) { for (const [k, a, d] of [[0.5, 0.5, 5], [1, 1, 3.6], [1.19, 0.55, 2.6], [1.5, 0.35, 2], [2, 0.42, 1.6], [2.74, 0.12, 0.8]]) tone({ f: 146.8 * k, v: 0.15 * v * a, a: 0.012, d, at, wet: 0.9, dry: 0.6 }); burst({ f: 420, q: 1.2, v: 0.10 * v, a: 0.004, d: 0.07, at, wet: 0.6 }); },
+    // One breath, in or out
     breathe(v = 0.4, d = 2, out = true) { burst({ f: out ? 900 : 420, sweep: out ? 260 : 1100, q: 0.5, v, a: d * 0.4, d, wet: 0.35, rate: 0.8 }); },
     // Frost coming down in the sun
     glitter(v = 0.05, d = 6) { for (let i = 0; i < 42; i++) { const m = [74, 78, 81, 86, 90, 93, 98][Math.floor(Math.random() * 7)]; tone({ f: hz(m), v: v * (0.3 + 0.7 * Math.random()), d: 0.5 + Math.random() * 0.8, at: d * Math.random() ** 0.8, wet: 0.9, dry: 0.4 }); } },
@@ -77,12 +87,12 @@ export const makeSound = () => {
     // The flame going low
     gutter(v = 0.12) { burst({ f: 500, sweep: 180, q: 0.8, v, a: 0.05, d: 0.5, wet: 0.2 }); },
     // Called every frame with how loud each layer should be
-    mix(dt, { wind = 0.5, gust = 0, muffled = 0, giant = 0, phase = 0, fire = 0, slide = 0, pad = 0, choir = 0, bright = 0, quiet = 0, falls = 0 }) {
+    mix(dt, { wind = 0.5, gust = 0, muffled = 0, giant = 0, phase = 0, fire = 0, slide = 0, pad = 0, choir = 0, bright = 0, quiet = 0, falls = 0, phone = 0 }) {
       if (!ctx) return; const w = clamp(wind) * (1 - quiet), out = 1 - quiet * 0.85; to(S.muffle.frequency, muffled > 0.5 ? 380 : 18000, 0.25);
       to(S.low.gain, (0.12 + 0.5 * w) * w * 1.5, 0.3); to(S.high.gain, (0.02 + 0.32 * w * (0.4 + gust)) * w, 0.25); to(S.whistle.gain, 0.16 * w * gust * gust, 0.3); to(S.lowF.frequency, 130 + 150 * w, 0.4); to(S.highF.frequency, 420 + 800 * (0.35 * w + 0.65 * gust * w), 0.35); to(S.whF.frequency, 1050 + 900 * gust, 0.5);
       const b = Math.sin(phase), up = Math.max(0, b) ** 1.4, down = Math.max(0, -b) ** 1.2; to(S.breath.gain, giant * (0.05 + 0.9 * up * 0.55 + down) * 0.7, 0.2); to(S.airy.gain, giant * (up * 0.12 + down * 0.2), 0.2);
       to(S.fire.gain, fire * 0.5 * out, 0.1); S.crackle -= dt; if (fire > 0.02 && S.crackle < 0) { S.crackle = 0.03 + Math.random() * 0.22; burst({ f: 1400 + Math.random() * 4200, q: 4, v: fire * 0.3 * Math.random() ** 2, d: 0.012 + Math.random() * 0.03, wet: 0.06 }); }
-      to(S.falls.gain, falls * 0.5, 0.35); to(S.slide.gain, slide * 0.5, 0.08); to(S.slF.frequency, 500 + slide * 1500, 0.1); to(S.pad.gain, pad * 0.5, 0.8); to(S.padF.frequency, 380 + bright * 900, 0.8); to(S.choir.gain, choir * 0.5, 1.2);
+      to(S.telN.gain, phone * 1.5, 0.09); if (phone > 0.02 && Math.random() < dt * 5) burst({ f: 2600, q: 2, v: 0.03 * phone * Math.random(), d: 0.006, wet: 0 }); to(S.falls.gain, falls * 0.5, 0.35); to(S.slide.gain, slide * 0.5, 0.08); to(S.slF.frequency, 500 + slide * 1500, 0.1); to(S.pad.gain, pad * 0.5, 0.8); to(S.padF.frequency, 380 + bright * 900, 0.8); to(S.choir.gain, choir * 0.5, 1.2);
     },
     fade(v, k = 0.6) { if (ctx) to(S.master.gain, v * 0.62, k); },
   };

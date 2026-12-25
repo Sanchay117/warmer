@@ -149,8 +149,9 @@ export const makeLofi = (geo, land, opts) => {
     ...me, me, skeleton, pos: V(), vel: V(), yaw: 0, carry: 0, shut: 0, lift: 0, bow: 0, roll: 0, offer: 0, lookYaw: 0, lookPitch: 0, cup: V(), cycle: 0, going: false, slope: 0, drop: 0, bank: 0, t: Math.random() * 9, feet: [0, 1].map(() => ({ p: V(), from: V(), yaw: 0, yaw0: 0, up: 0, pitch: 0, air: false, since: 0 })), onStep: null, floor: 0,
     put(x, z, yaw = 0) { y.pos.set(x, land.H(x, z), z); y.yaw = yaw; y.floor = y.pos.y; y.vel.set(0, 0, 0); y.going = false; y.drop = 0; y.feet.forEach((f, i) => { y.stand(i, f.p); f.yaw = yaw; f.up = f.pitch = 0; f.air = false; }); },
     stand(i, out) { const s = i ? -1 : 1, x = y.pos.x + Math.cos(y.yaw) * 0.17 * s, z = y.pos.z - Math.sin(y.yaw) * 0.17 * s; return out.set(x, land.H(x, z), z); },
+    // tel: his right hand does something else, and only the left one holds the light. k: how much, at: where his wrist goes, to: where his fingers point, palm: where his palm faces, all in the world.
     // want: speed and direction in the world. shut: hands closed over the light. lift: held up to look at. bow: head bent over it. roll: head tilted to one side. offer: hands open like a bowl, for somebody who looks into them.
-    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null, offer = 0 } = {}) {
+    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null, offer = 0, tel = null } = {}) {
       y.t += dt; const slow = (a, b, k) => lerp(a, b, 1 - Math.exp(-dt * k)); y.carry = clamp(y.carry + (carry ? dt / 0.5 : -dt / 0.5), 0, 1); y.shut = slow(y.shut, shut, 5); y.lift = slow(y.lift, lift, 3.2); y.bow = slow(y.bow, bow, 3.2); y.roll = slow(y.roll, roll, 7); y.offer = slow(y.offer, offer, 3.2);
       y.vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() > y.vel.lengthSq() ? 5 : 9))); if (y.vel.lengthSq() < 1e-4) y.vel.set(0, 0, 0);
       const speed = Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)); y.yaw += off * (1 - Math.exp(-dt * 8));
@@ -185,16 +186,17 @@ export const makeLofi = (geo, land, opts) => {
         hand: [1, -1].map(side => { const arm = -side * reach; return V(side * (0.5 - go * 0.04), 0.9 - sag + Math.abs(arm) * 0.08 + run * 0.07, tilt * 0.5 - arm * 0.32 - 0.03 - run * 0.05); }),
       };
       // The light he carries sits in both hands, and his arms follow it. Walking barely moves it, the way you carry a full cup.
-      const k = smooth(0, 1, y.carry), w = Math.sin(y.t * 2.1) * 0.006, hold = CUP.clone().lerp(LOOK, y.lift).add(V(0, w - sag * 0.6, tilt * 0.35)); y.hold = hold;
+      const k = smooth(0, 1, y.carry), w = Math.sin(y.t * 2.1) * 0.006, hold = CUP.clone().lerp(LOOK, y.lift).add(V(tel ? -0.075 * tel.k : 0, w - sag * 0.6, tilt * 0.35)); y.hold = hold;
       if (k > 0) for (const i of [0, 1]) { const side = i ? -1 : 1, close = y.shut; p.hand[i].lerp(V(side * lerp(0.108, 0.094, close), hold.y - lerp(0.075, 0.055, close), hold.z + 0.085), k); p.elbow[i].lerp(V(side * 0.9, -1, 0.35), k); }
+      const inner = q => V(q.x * c - q.z * s, q.y, q.x * s + q.z * c); if (tel) { p.hand[0].lerp(local(tel.at), tel.k); p.elbow[0].lerp(V(1, -0.75, 0.5), tel.k); }
       solve(p, mats); y.seat();
       group.position.set(y.pos.x, base - 0.03, y.pos.z); group.quaternion.setFromAxisAngle(UPW, y.yaw); group.updateMatrixWorld(true); y.cup.copy(hold).applyMatrix4(group.matrixWorld);
       // Hands: hanging, or cupped. Closed, one comes over the other like a lid.
       for (const i of [0, 1]) {
         const side = i ? -1 : 1, fore = mats[ID[i ? 'foreL' : 'foreR']], wrist = WRIST[i].clone().applyMatrix4(fore), along = wrist.clone().sub(V(side * 0.48, 1.14, 0.02).applyMatrix4(fore)).normalize(), z = smooth(0, 1, y.shut);
-        const to = along.clone().lerp(V(-side * lerp(0.42, 0.5, z), lerp(0.14, 0.62, z), -1).normalize(), k).normalize(), up = V(-side, 0, -0.15).lerp(V(-side * lerp(0.55, 1.35, z), 1, lerp(0.1, 0.5, z)), k).normalize(); // up: the way his palm faces
+        const to = along.clone().lerp(V(-side * lerp(0.42, 0.5, z), lerp(0.14, 0.62, z), -1).normalize(), k).normalize(), up = V(-side, 0, -0.15).lerp(V(-side * lerp(0.55, 1.35, z), 1, lerp(0.1, 0.5, z)), k).normalize(); if (tel && !i) { to.lerp(inner(tel.to), tel.k).normalize(); up.lerp(inner(tel.palm), tel.k).normalize(); } // up: the way his palm faces
         const zz = to.clone().negate(), xx = up.clone().cross(zz).normalize(), yy = zz.clone().cross(xx); const root = y.mitts[i].root; root.matrix.makeBasis(xx, yy, zz).setPosition(wrist.clone().addScaledVector(zz, -0.075)); root.matrixWorldNeedsUpdate = true;
-        const o = y.offer; y.mitts[i].set(lerp(0.32, lerp(lerp(0.42, 0.30, o), 0.86, z), k), lerp(0.2, lerp(lerp(0.1, -0.06, o), 0.55, z), k), lerp(0.2, lerp(0.1, 1.3, o * (1 - z)), k));
+        const o = y.offer; if (tel && !i) y.mitts[i].set(lerp(0.42, 0.72, tel.k), lerp(0.1, 0.62, tel.k), 0.05); else y.mitts[i].set(lerp(0.32, lerp(lerp(0.42, 0.30, o), 0.86, z), k), lerp(0.2, lerp(lerp(0.1, -0.06, o), 0.55, z), k), lerp(0.2, lerp(0.1, 1.3, o * (1 - z)), k));
       }
       return y;
     },

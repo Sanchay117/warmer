@@ -10,7 +10,7 @@ export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0
 const N = 6, NB = 10, NS = 140, NA = 52, RX = 450, RY = 430, RZ = 470, JOINT = [0.36, 0.67], PAD = [0.17, 0.515, 0.868];
 
 // What everything shares about the light that comes from outside, and the light in here. LAMPS: how many warm lights the snow, the air and the sky know about.
-export const LAMPS = 14, SKY = {
+export const LAMPS = 16, SKY = {
   uOut: { value: 0 }, uSun: { value: V(-0.16, 0.74, -0.65).normalize() }, uSunK: { value: 0 }, tShade: { value: null }, uShadeM: { value: M4() }, uFog: { value: V(0.66, 0.50, 0.42) }, // outside: how bright, where from, what the fingers keep out
   uReal: { value: 0 }, uSeam: { value: 0 }, uOpen: { value: 0 }, uFeel: { value: 0 }, uTrail: { value: 1 }, uRidge: { value: 0 },       // the skin: 0 passes for a night sky, light leaking in at the seams, how open, how warm the valley is. uRidge: whether the lines of the fingerprints show in weak light, too. Before anybody knows what they are, they look like a fault in the picture.
   uMoonAt: { value: V() }, uMoonK: { value: 1 }, uLid: { value: 0 }, uScope: { value: 0 },
