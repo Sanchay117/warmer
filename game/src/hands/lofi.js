@@ -143,6 +143,7 @@ export const makeBody = (geo, skeleton, { shells = 13, fine = 1, headShells = sh
 
 // Both hands held together in front of him with something small in them. shut: 0 held open, 1 closed over it.
 export const CUP = V(0, 1.16, -0.47), LOOK = V(0, 1.58, -0.6); // carried, and held up to look into
+export const HANG = V(0.45, 2.13, -0.04); // how far over his feet his right hand holds on to something above him
 export const makeLofi = (geo, land, opts) => {
   const bones = BONES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), mats = bones.map(b => b.matrixWorld), skeleton = new THREE.Skeleton(bones, BONES.map(M4)), me = makeBody(geo, skeleton, opts), { group } = me;
   const palm = [0, 1].map(() => ({ up: V(), to: V() })), y = {
@@ -150,14 +151,15 @@ export const makeLofi = (geo, land, opts) => {
     put(x, z, yaw = 0) { y.pos.set(x, land.H(x, z), z); y.yaw = yaw; y.floor = y.pos.y; y.vel.set(0, 0, 0); y.going = false; y.drop = 0; y.feet.forEach((f, i) => { y.stand(i, f.p); f.yaw = yaw; f.up = f.pitch = 0; f.air = false; }); },
     stand(i, out) { const s = i ? -1 : 1, x = y.pos.x + Math.cos(y.yaw) * 0.17 * s, z = y.pos.z - Math.sin(y.yaw) * 0.17 * s; return out.set(x, land.H(x, z), z); },
     // tel: his right hand does something else, and only the left one holds the light. k: how much, at: where his wrist goes, to: where his fingers point, palm: where his palm faces, all in the world.
+    // air: he hangs by that hand, and his feet are off the ground. grip: what he holds on to, in the world. lean: which way he swings, x and z, about the angle. k: 0 his legs still stand, 1 they dangle. v: how fast it carries him. kick, swing: his legs, against each other and together.
     // want: speed and direction in the world. shut: hands closed over the light. lift: held up to look at. bow: head bent over it. roll: head tilted to one side. offer: hands open like a bowl, for somebody who looks into them.
-    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null, offer = 0, tel = null } = {}) {
+    update(dt, { want = V(), carry = true, shut = 0, lift = 0, bow = 0, roll = 0, lean = 0, face = null, offer = 0, tel = null, air = null } = {}) {
       y.t += dt; const slow = (a, b, k) => lerp(a, b, 1 - Math.exp(-dt * k)); y.carry = clamp(y.carry + (carry ? dt / 0.5 : -dt / 0.5), 0, 1); y.shut = slow(y.shut, shut, 5); y.lift = slow(y.lift, lift, 3.2); y.bow = slow(y.bow, bow, 3.2); y.roll = slow(y.roll, roll, 7); y.offer = slow(y.offer, offer, 3.2);
       y.vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() > y.vel.lengthSq() ? 5 : 9))); if (y.vel.lengthSq() < 1e-4) y.vel.set(0, 0, 0);
-      const speed = Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)); y.yaw += off * (1 - Math.exp(-dt * 8));
+      if (air) { y.going = false; y.vel.copy(air.v); y.vel.y = 0; } const speed = air ? 0 : Math.hypot(y.vel.x, y.vel.z), dx = speed > 0.05 ? y.vel.x / speed : -Math.sin(y.yaw), dz = speed > 0.05 ? y.vel.z / speed : -Math.cos(y.yaw), aimYaw = face != null ? face : speed > 0.15 ? Math.atan2(-dx, -dz) : y.yaw, off = Math.atan2(Math.sin(aimYaw - y.yaw), Math.cos(aimYaw - y.yaw)); y.yaw += off * (1 - Math.exp(-dt * 8));
       // Each foot lands and stays put while he passes over it, then swings on to its next spot
       const run = smooth(0.9, 2, speed), stride = lerp(0.42, STRIDE, smooth(0.2, 1.6, speed)) * lerp(1, 1.25, smooth(2.2, 4, speed)) * lerp(1, 1.14, smooth(4.5, 5.9, speed)) * lerp(1, 1.22, smooth(5.9, 8.2, speed)), duty = lerp(0.64, 0.42, run), ahead = speed > 0.15 ? duty * stride : 0, phase = i => (y.cycle + i * 0.5) % 1, astray = i => y.stand(i, V()).distanceTo(y.feet[i].p) > 0.16;
-      if (!y.going && (speed > 0.15 || astray(0) || astray(1))) { const lead = i => (y.feet[i].p.x - y.pos.x) * dx + (y.feet[i].p.z - y.pos.z) * dz; y.going = true; y.cycle = (duty + (lead(0) <= lead(1) ? 0 : 0.5)) % 1; }
+      if (!air && !y.going && (speed > 0.15 || astray(0) || astray(1))) { const lead = i => (y.feet[i].p.x - y.pos.x) * dx + (y.feet[i].p.z - y.pos.z) * dz; y.going = true; y.cycle = (duty + (lead(0) <= lead(1) ? 0 : 0.5)) % 1; }
       if (y.going) {
         const pace = Math.max(speed, 1.1) / (2 * stride); y.cycle = (y.cycle + pace * dt) % 1;
         y.feet.forEach((f, i) => {
@@ -168,29 +170,31 @@ export const makeLofi = (geo, land, opts) => {
         });
         if (speed <= 0.15 && !y.feet.some((f, i) => f.air || astray(i))) y.going = false;
       }
-      y.pos.x += y.vel.x * dt; y.pos.z += y.vel.z * dt; y.floor = lerp(y.floor, (y.feet[0].p.y + y.feet[1].p.y) / 2, 1 - Math.exp(-dt * 11)); y.pos.y = land.H(y.pos.x, y.pos.z);
-      y.slope = slow(y.slope, land.H(y.pos.x + dx * 0.6, y.pos.z + dz * 0.6) - land.H(y.pos.x - dx * 0.6, y.pos.z - dz * 0.6), 5); y.bank = slow(y.bank, clamp(off * 0.3 * speed, -0.2, 0.2), 6);
+      const R = Q().setFromAxisAngle(UPW, y.yaw); if (air) { const a = Math.hypot(air.lean.x, air.lean.z); if (a > 1e-5) R.premultiply(Q().setFromAxisAngle(V(air.lean.z / a, 0, -air.lean.x / a), a)); y.pos.copy(air.grip).sub(HANG.clone().applyQuaternion(R)); y.floor = y.pos.y; y.feet.forEach((f, i) => { y.stand(i, f.p); f.yaw = y.yaw; f.up = f.pitch = 0; f.air = false; }); }
+      else { y.pos.x += y.vel.x * dt; y.pos.z += y.vel.z * dt; y.floor = lerp(y.floor, (y.feet[0].p.y + y.feet[1].p.y) / 2, 1 - Math.exp(-dt * 11)); y.pos.y = land.H(y.pos.x, y.pos.z); }
+      y.slope = slow(y.slope, air ? 0 : land.H(y.pos.x + dx * 0.6, y.pos.z + dz * 0.6) - land.H(y.pos.x - dx * 0.6, y.pos.z - dz * 0.6), 5); y.bank = slow(y.bank, clamp(off * 0.3 * speed, -0.2, 0.2), 6);
 
       const go = clamp(speed / 1.8, 0, 1), base = lerp(y.pos.y, y.floor, 0.9), mid = y.cycle - duty / 2, bob = Math.cos(2 * TAU * mid) * lerp(0.018, -0.04, run) * go, sway = Math.cos(TAU * mid) * go, reach = Math.cos(TAU * y.cycle) * go, breath = Math.sin(y.t * 1.9), c = Math.cos(y.yaw), s = Math.sin(y.yaw);
-      const local = q => { const a = q.x - y.pos.x, b = q.z - y.pos.z; return V(a * c - b * s, q.y - base, a * s + b * c); }, tilt = -(0.05 + go * 0.1 + clamp(y.slope * 0.16, -0.12, 0.2) + lean);
+      const back = R.clone().invert(), local = q => { if (air) return q.clone().sub(y.pos).applyQuaternion(back); const a = q.x - y.pos.x, b = q.z - y.pos.z; return V(a * c - b * s, q.y - base, a * s + b * c); }, tilt = -(0.05 + go * 0.1 + clamp(y.slope * 0.16, -0.12, 0.2) + lean);
       let hipY = 0.885 - go * 0.05 + bob, over = 0; const foot = [], toe = [];
       y.feet.forEach((f, i) => {
         const a = phase(i), t = (a - f.since) / (1 - f.since), u = a / duty, rolls = !y.going ? 0 : f.air ? 0.95 * (1 - smooth(0.1, 0.65, t)) + 0.3 * Math.sin(Math.PI * Math.min(1, t * 2)) - 0.3 * smooth(0.65, 1, t) : 0.95 * smooth(0.5, 1, u) - 0.3 * (1 - smooth(0, 0.16, u));
         f.pitch = lerp(f.pitch, rolls * go, 1 - Math.exp(-dt * 28)); const q = local(f.p), rel = y.yaw - f.yaw, fx = Math.sin(rel), fz = -Math.cos(rel), S = Math.sin(f.pitch), C = Math.cos(f.pitch), d = f.pitch > 0 ? 0.1 - 0.18 * C + 0.1 * S : -0.08, h = f.pitch > 0 ? 0.18 * S + 0.1 * C : 0.1;
         q.x += fx * d; q.z += fz * d; q.y += h + f.up; foot.push(q); toe.push(V(fx * C, -S, fz * C)); if (!f.air) over = Math.max(over, hipY - 0.06 - q.y - Math.sqrt(Math.max(0.04, (LEG * 0.985) ** 2 - (q.x - (i ? -0.165 : 0.165)) ** 2 - (q.z - 0.02) ** 2)));
       });
+      if (air) { over = 0; [0, 1].forEach(i => { const side = i ? -1 : 1, a = (air.swing ?? 0) + side * (air.kick ?? 0) + 0.10 * side, l = LEG * (0.985 - 0.05 * Math.abs(a)); foot[i].lerp(V(side * 0.14, hipY - 0.02 - l * Math.cos(a), 0.05 + l * Math.sin(a)), air.k); toe[i].lerp(V(0, -0.80, -0.6), air.k).normalize(); }); }
       y.drop = lerp(y.drop, clamp(over, 0, 0.3), 1 - Math.exp(-dt * (over > y.drop ? 35 : 9))); hipY -= y.drop; const sag = 0.92 - hipY;
       const p = {
-        hips: V(sway * 0.03, hipY, 0.02 + lean * 0.25), hipsQ: turn(tilt * 0.35, reach * 0.14, sway * 0.05), chestQ: turn(tilt + breath * 0.008 - 0.1 * y.bow, -reach * 0.18, -sway * 0.05 + y.bank + y.roll * 0.18),
-        headQ: turn(clamp(tilt * 0.35 + y.lookPitch - 0.5 * y.bow, -1, 0.9), y.lookYaw - reach * 0.05, sway * 0.02 + y.bank * 0.4 + y.roll), foot, toe, knee: [V(0.12, 0.1, -1), V(-0.12, 0.1, -1)], elbow: [V(0.5, -0.2, 1), V(-0.5, -0.2, 1)],
+        hips: V(sway * 0.03, hipY, 0.02 + lean * 0.25), hipsQ: turn(tilt * 0.35, reach * 0.14, sway * 0.05), chestQ: turn(tilt + breath * 0.008 - 0.1 * y.bow, -reach * 0.18, -sway * 0.05 + y.bank + y.roll * 0.18 + (air ? 0.17 * air.k : 0)),
+        headQ: turn(clamp(tilt * 0.35 + y.lookPitch - 0.5 * y.bow, -1, 0.9), y.lookYaw - reach * 0.05, sway * 0.02 + y.bank * 0.4 + y.roll - (air ? 0.12 * air.k : 0)), foot, toe, knee: [V(0.12, 0.1, -1), V(-0.12, 0.1, -1)], elbow: [V(0.5, -0.2, 1), V(-0.5, -0.2, 1)],
         hand: [1, -1].map(side => { const arm = -side * reach; return V(side * (0.5 - go * 0.04), 0.9 - sag + Math.abs(arm) * 0.08 + run * 0.07, tilt * 0.5 - arm * 0.32 - 0.03 - run * 0.05); }),
       };
       // The light he carries sits in both hands, and his arms follow it. Walking barely moves it, the way you carry a full cup.
       const k = smooth(0, 1, y.carry), w = Math.sin(y.t * 2.1) * 0.006, hold = CUP.clone().lerp(LOOK, y.lift).add(V(tel ? -0.075 * tel.k : 0, w - sag * 0.6, tilt * 0.35)); y.hold = hold;
       if (k > 0) for (const i of [0, 1]) { const side = i ? -1 : 1, close = y.shut; p.hand[i].lerp(V(side * lerp(0.108, 0.094, close), hold.y - lerp(0.075, 0.055, close), hold.z + 0.085), k); p.elbow[i].lerp(V(side * 0.9, -1, 0.35), k); }
-      const inner = q => V(q.x * c - q.z * s, q.y, q.x * s + q.z * c); if (tel) { p.hand[0].lerp(local(tel.at), tel.k); p.elbow[0].lerp(V(1, -0.75, 0.5), tel.k); }
+      const inner = q => air ? q.clone().applyQuaternion(back) : V(q.x * c - q.z * s, q.y, q.x * s + q.z * c); if (tel) { p.hand[0].lerp(local(tel.at), tel.k); p.elbow[0].lerp(V(1, -0.75, 0.5), tel.k); }
       solve(p, mats); y.seat();
-      group.position.set(y.pos.x, base - 0.03, y.pos.z); group.quaternion.setFromAxisAngle(UPW, y.yaw); group.updateMatrixWorld(true); y.cup.copy(hold).applyMatrix4(group.matrixWorld);
+      group.position.set(y.pos.x, base - (air ? 0 : 0.03), y.pos.z); group.quaternion.copy(R); group.updateMatrixWorld(true); y.cup.copy(hold).applyMatrix4(group.matrixWorld);
       // Hands: hanging, or cupped. Closed, one comes over the other like a lid.
       for (const i of [0, 1]) {
         const side = i ? -1 : 1, fore = mats[ID[i ? 'foreL' : 'foreR']], wrist = WRIST[i].clone().applyMatrix4(fore), along = wrist.clone().sub(V(side * 0.48, 1.14, 0.02).applyMatrix4(fore)).normalize(), z = smooth(0, 1, y.shut);

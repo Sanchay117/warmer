@@ -3,7 +3,7 @@
 export const SPOT = { start: [3, 86], whale: [12, 34], light: [-76, -24], ship: [68, -46], door: [-58, 56], tree: [70, 50], yetis: [-28, -4], carousel: [28, -14], water: [-6, -88], town: [-24, 72], phone: [-62, -92] };
 export const ROAM = 128; // how far out he can walk
 // What else lay on his palms when he closed his hands, too small for him to notice. Each is four thousand times as large as you know it, so down here it is as big as a house.
-export const ODD = { flake: [11, 64], bug: [-24, 32] };
+export const ODD = { flake: [11, 64], bug: [-24, 32], seed: [9, -28] }; // the seed doesn't stay there (seed.js)
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 

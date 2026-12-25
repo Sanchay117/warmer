@@ -2,11 +2,12 @@
 import { ODD } from './plan.js';
 import { makeFlake } from './flake.js';
 import { makeBug } from './bug.js';
+import { makeSeed } from './seed.js';
 
 export const makeOdd = (scene, land) => {
-  const flake = makeFlake(scene, land, ODD.flake), bug = makeBug(scene, land, ODD.bug), all = [flake, bug];
-  return { all, flake, bug,
+  const flake = makeFlake(scene, land, ODD.flake), bug = makeBug(scene, land, ODD.bug), seed = makeSeed(scene, land), all = [flake, bug, seed];
+  return { all, flake, bug, seed,
     block: warm => all.flatMap(o => warm ? o.summer ?? [] : o.block), // what he can't walk through: in summer other things
-    // warm: it is summer where the camera is, and what melts throws no shadow there. known: 1 once he has seen who holds all of this
-    update(dt, T, { cam, sparks, sound, lofi, breath, warm, known, spot, sits }) { flake.mesh.castShadow = !warm; flake.update(dt, cam, sparks, sound, lofi, breath, warm); bug.own.uKnown.value = known; bug.update(dt, T, cam, sparks, sound, lofi, warm, spot, sits); } };
+    // warm: it is summer where the camera is, and what melts throws no shadow there. known: 1 once he has seen who holds all of this. tall: how many pixels high the picture is. sprouts: how far the seed has grown
+    update(dt, T, { cam, sparks, sound, lofi, breath, warm, known, spot, sits, tall, sprouts }) { flake.mesh.castShadow = !warm; flake.update(dt, cam, sparks, sound, lofi, breath, warm); bug.own.uKnown.value = known; bug.update(dt, T, cam, sparks, sound, lofi, warm, spot, sits); seed.update(dt, T, { cam, sparks, sound, breath, warm, tall, sprouts }); } };
 };
