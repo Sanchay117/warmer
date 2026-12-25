@@ -30,25 +30,25 @@ export const makeMeadow = (scene, land) => {
   // ---------- grass ----------
   // side: how many tufts in a row. rows: how wide a blade is, and where along it, from the root up to the point
   const tufts = (side, rows, own) => {
-  const MOST = side * side, geo = new THREE.InstancedBufferGeometry(), pos = [], idx = []; // position: across the blade, along it, which blade
-  for (let b = 0; b < BLADES; b++) { const o = pos.length / 3, n = rows.length; rows.forEach(([q, t], i) => { pos.push(-q, t, b, q, t, b); if (i < n - 1) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2); }); pos.push(0, 1, b); idx.push(o + n * 2 - 2, o + n * 2 - 1, o + n * 2); }
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); geo.setIndex(idx);
-  const cell = new Float32Array(MOST * 4), order = Array.from({ length: MOST }, (_, i) => i); for (let i = MOST - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } // in no order, so that drawing fewer of them leaves no holes
-  order.forEach((c, i) => cell.set([(c % side + rnd()) / side, (Math.floor(c / side) + rnd()) / side, rnd(), rnd()], i * 4)); geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 4));
-  const mat = only(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'summer');
-  mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, own, SUM);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aCell; uniform float uTime; varying vec3 vC, vUp, vHis; varying float vT;\n${NOISE}${GATE}${SUMMER}${PLACE}`)
-      .replace('#include <begin_vertex>', `vec3 transformed;
-        { vec2 w = spot(aCell.xy), off = abs(w - uAt.xz); vec4 l = onLand(w); float b = position.z, t = position.y, r1 = fract(aCell.z * 7.13 + b * .618), r2 = fract(aCell.w * 5.31 + b * .754), r3 = fract(aCell.z * 3.7 + b * .377), edge = smoothstep(uPatch.x * .5, uPatch.x * .5 - uPatch.y, max(off.x, off.y)), k = l.y * edge * smoothstep(.0, .5, l.y - .3 * aCell.w + .2) * smoothstep(.5, .95, seen(vec3(w.x, l.x, w.y)));
-        float far = distance(vec3(w.x, l.x, w.y), cameraPosition), a = 6.2832 * r1, tall = (.17 + .27 * r2) * (.75 + .5 * N1(vec3(w * .14, 3.))) * uPatch.z * k, wide = (.0045 + .0045 * r3) * (1. + far * .28) * (.3 + .7 * smoothstep(0., .6, k)); vec2 dir = vec2(cos(a), sin(a)), out1 = vec2(cos(a * 3. + aCell.w * 6.), sin(a * 3. + aCell.w * 6.)), foot = w - uFoot.xz;
-        vec2 le = lean(w, r3) + out1 * (.15 + .5 * r3) + normalize(foot + 1e-4) * 1.5 * exp(-dot(foot, foot) * 3.4); vec3 root = vec3(w.x, l.x - .02, w.y) + vec3(out1.x, 0., out1.y) * .20 * sqrt(r2);
-        transformed = root + vec3(dir.x, 0., dir.y) * position.x * wide * (1. - .3 * t) + vec3(le.x, 0., le.y) * t * t * tall; transformed.y += t * tall * (1. - .25 * dot(le, le) * t);
-        float fl; vC = meadow(root, 1., fl) * mix(vec3(.42,.46,.40), mix(vec3(1.30,1.22,.95), vec3(1.62,1.42,.72), r2 * r2), t); vUp = normalize(vec3(l.z, .9, l.w) + vec3(dir.y, 0., -dir.x) * .35 * (r1 > .5 ? 1. : -1.)); vT = t; vHis = his(transformed); if (k < .04) transformed = vec3(0., -99., 0.); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC, vUp, vHis; varying float vT;').replace('#include <color_fragment>', 'diffuseColor.rgb = vC;').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(vUp, 0.)).xyz);')
-      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vT * vT * pow(max(dot(normalize(vSun - cameraPosition), uSunny), 0.), 3.) * vec3(.78, .68, .28) * gB + diffuseColor.rgb * vHis * (1. - .8 * gB);\n#include <opaque_fragment>'); // the light comes through the blades
-  };
-  mat.customProgramCacheKey = () => 'meadow'; const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = true; m.visible = false; scene.add(m); return { m, draw(on, much) { m.visible = on; geo.instanceCount = Math.round(MOST * much); } };
+    const MOST = side * side, geo = new THREE.InstancedBufferGeometry(), pos = [], idx = []; // position: across the blade, along it, which blade
+    for (let b = 0; b < BLADES; b++) { const o = pos.length / 3, n = rows.length; rows.forEach(([q, t], i) => { pos.push(-q, t, b, q, t, b); if (i < n - 1) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2); }); pos.push(0, 1, b); idx.push(o + n * 2 - 2, o + n * 2 - 1, o + n * 2); }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); geo.setIndex(idx);
+    const cell = new Float32Array(MOST * 4), order = Array.from({ length: MOST }, (_, i) => i); for (let i = MOST - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } // in no order, so that drawing fewer of them leaves no holes
+    order.forEach((c, i) => cell.set([(c % side + rnd()) / side, (Math.floor(c / side) + rnd()) / side, rnd(), rnd()], i * 4)); geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 4));
+    const mat = only(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'summer');
+    mat.onBeforeCompile = s => {
+      Object.assign(s.uniforms, own, SUM);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aCell; uniform float uTime; varying vec3 vC, vUp, vHis; varying float vT;\n${NOISE}${GATE}${SUMMER}${PLACE}`)
+        .replace('#include <begin_vertex>', `vec3 transformed;
+          { vec2 w = spot(aCell.xy), off = abs(w - uAt.xz); vec4 l = onLand(w); float b = position.z, t = position.y, r1 = fract(aCell.z * 7.13 + b * .618), r2 = fract(aCell.w * 5.31 + b * .754), r3 = fract(aCell.z * 3.7 + b * .377), edge = smoothstep(uPatch.x * .5, uPatch.x * .5 - uPatch.y, max(off.x, off.y)), k = l.y * edge * smoothstep(.0, .5, l.y - .3 * aCell.w + .2) * smoothstep(.5, .95, seen(vec3(w.x, l.x, w.y)));
+          float far = distance(vec3(w.x, l.x, w.y), cameraPosition), a = 6.2832 * r1, tall = (.17 + .27 * r2) * (.75 + .5 * N1(vec3(w * .14, 3.))) * uPatch.z * k, wide = (.0045 + .0045 * r3) * (1. + far * .28) * (.3 + .7 * smoothstep(0., .6, k)); vec2 dir = vec2(cos(a), sin(a)), out1 = vec2(cos(a * 3. + aCell.w * 6.), sin(a * 3. + aCell.w * 6.)), foot = w - uFoot.xz;
+          vec2 le = lean(w, r3) + out1 * (.15 + .5 * r3) + normalize(foot + 1e-4) * 1.5 * exp(-dot(foot, foot) * 3.4); vec3 root = vec3(w.x, l.x - .02, w.y) + vec3(out1.x, 0., out1.y) * .20 * sqrt(r2);
+          transformed = root + vec3(dir.x, 0., dir.y) * position.x * wide * (1. - .3 * t) + vec3(le.x, 0., le.y) * t * t * tall; transformed.y += t * tall * (1. - .25 * dot(le, le) * t);
+          float fl; vC = meadow(root, 1., fl) * mix(vec3(.42,.46,.40), mix(vec3(1.30,1.22,.95), vec3(1.62,1.42,.72), r2 * r2), t); vUp = normalize(vec3(l.z, .9, l.w) + vec3(dir.y, 0., -dir.x) * .35 * (r1 > .5 ? 1. : -1.)); vT = t; vHis = his(transformed); if (k < .04) transformed = vec3(0., -99., 0.); }`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC, vUp, vHis; varying float vT;').replace('#include <color_fragment>', 'diffuseColor.rgb = vC;').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(vUp, 0.)).xyz);')
+        .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vT * vT * pow(max(dot(normalize(vSun - cameraPosition), uSunny), 0.), 3.) * vec3(.78, .68, .28) * gB + diffuseColor.rgb * vHis * (1. - .8 * gB);\n#include <opaque_fragment>'); // the light comes through the blades
+    };
+    mat.customProgramCacheKey = () => 'meadow'; const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = true; m.visible = false; scene.add(m); return { m, draw(on, much) { m.visible = on; geo.instanceCount = Math.round(MOST * much); } };
   };
   const by = { value: V() }, grass = tufts(104, [[1, 0], [0.8, 0.5]], own), fine = tufts(46, [[1, 0], [0.94, 0.33], [0.72, 0.68]], { ...own, uAt: by, uPatch: { value: V(CLOSE, 2.4, 0.86) } });
 
