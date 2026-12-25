@@ -78,7 +78,8 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     // From here on a plainer picture has fewer pixels, and never fewer than two samples if it had any. For a number of samples it hasn't seen yet, the graphics driver of a Mac or an iPhone builds every shader again, and the picture stands still for a second or more. Two it has seen: peep() uses them.
     settle() { held = LEVELS[level].msaa; },
     // Wait for the graphics card and say how long a frame really takes
-    cost(n = 6) { const gl = renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let best = 1e9; this.draw(); wait(); for (let i = 0; i < n; i++) { const t = performance.now(); this.draw(); wait(); best = Math.min(best, performance.now() - t); } return best; },
+    // How many ms one picture takes, the best of n. first: what has to be drawn before it, every time
+    cost(n = 6, first) { const gl = renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let best = 1e9; for (let i = 0; i <= n; i++) { const t = performance.now(); first?.(); this.draw(); wait(); if (i) best = Math.min(best, performance.now() - t); } return best; },
   };
   build(); addEventListener('resize', build);
   return view;

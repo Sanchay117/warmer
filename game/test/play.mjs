@@ -10,7 +10,7 @@ const opt = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '
 const [w, h] = (opt.size ?? (opt.phone ? '390x844' : '1280x720')).split('x').map(Number), goal = +(opt.goal ?? 4), wait = ms => new Promise(r => setTimeout(r, ms));
 const url = new URL(opt.url ?? 'http://127.0.0.1:5199/'); url.searchParams.set('fps', ''); for (const k of ['level', 'at', 'lit']) if (opt[k]) url.searchParams.set(k, opt[k]);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-')), chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, `--window-size=${w},${h}`, '--use-angle=metal', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-process.on('exit', () => chrome.kill()); // also when this script itself fails
+process.on('exit', () => { chrome.kill(); try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* Chrome is still writing there */ } }); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1)); // also when this script itself fails, or is stopped
 const stop = code => { chrome.kill(); setTimeout(() => { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); process.exit(code); }, 600); };
 
 const socket = await new Promise((ok, no) => { let text = ''; chrome.stderr.on('data', d => { text += d; const m = text.match(/DevTools listening on (ws:\S+)/); if (m) ok(m[1]); }); setTimeout(() => no(new Error('Chrome did not start')), 15000); });

@@ -362,7 +362,9 @@ const step = (dt, i = input.read()) => {
 
 // ---------- run ----------
 // The first time something is drawn costs far more than the next, so draw everything once behind the loading screen: the giant, the summer, the valley in his hands
-const rehearse = () => { const hid = [], cut = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; } }); sky.shade(); view.draw(); hid.forEach(o => { o.visible = false; }); dive.draw(1, 500, 1); view.draw(); dive.stop(); cut.forEach(o => { o.frustumCulled = true; }); };
+// Everything once before anybody sees it, or its first moment stutters. pick: also find the level for two valleys at once, by timing them.
+// TWO: how many ms they may take here. The heaviest moments take a third longer, and have to fit into the 16 ms of one frame.
+const TWO = 11.5, both = () => dive.draw(1, 500, 1), rehearse = pick => { const hid = [], cut = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; } }); sky.shade(); view.draw(); hid.forEach(o => { o.visible = false; }); both(); view.draw(); cut.forEach(o => { o.frustumCulled = true; }); while (pick && view.level > 1 && view.cost(2, both) > TWO) view.level--; LEVEL.two = view.level; view.level = LEVEL.one; dive.stop(); };
 const skip = n => { G.n = 0; G.order = wonders.map((_, k) => k).slice(0, n); for (const w of wonders.slice(0, n)) { w.lit = 60; w.called = w.cracked = true; G.n++; marks[G.n - 1].classList.add('lit'); } rig.follow(0); };
 const START = { shut: () => go('shut'), play: () => { go('play'); rig.follow(0); rig.behind(0); }, many: () => { START.play(); skip(+(params.get('lit') ?? 4)); }, look: () => { START.many(); go('look'); }, sky: () => { START.many(); go('sky'); }, mirror: () => { START.many(); opening.aim(); opening.run++; G.state = 'sky'; G.t = 31; opening.play(31, 0.01); go('mirror'); rig.k = 0; }, dark: () => { START.mirror(); G.shut = 1; opening.close(1, 0.01); go('dark'); }, out: () => { START.dark(); SKY.uLid.value = 0; G.stars = 1; S.seam = 0.2; go('out'); }, end: () => { START.out(); G.t = UPTO + 11.4; rig.show(restAt, 0); }, fall: () => { START.many(); G.after = true; go('fall'); }, thaw: () => { START.play(); skip(wonders.length); G.after = true; G.kept = G.n; go('thaw'); }, summer: () => { START.thaw(); G.there = true; lofi.put(...HOME, 0); lofi.yaw = opening.aim(); G.warm = true; season(true); go('play'); rig.follow(0); } };
 const W = { THREE, V, G, odd, S, U, SKY, SUM, EVER, view, scene, cam, lofi, giant, sky, land, meadow, woods, shade, trails, door, rig, wonders, by, sound, input, opening, dive, valleys, blocks, skySpot, lastSpot, restAt, step, go, start: START, light1, LEVEL, paused: params.has('hold') }; if (DEV || params.has('fps')) window.W = W;
@@ -377,7 +379,5 @@ const frame = now => {
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
 step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await view.warm(); view.cost(3);
 { const want = params.get('level'); let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
-  // Measured: with two valleys a frame takes about 2.4 times as long, and PART says what each level costs next to the third
-  const PART = [0.45, 0.5, 0.72, 1, 1.3], took = ms / PART[view.level]; LEVEL.one = LEVEL.two = view.level; while (LEVEL.two > 1 && took * PART[LEVEL.two] * 2.4 > 18) LEVEL.two--; }
-view.settle(); rehearse(); suit(); view.cost(1);
+  LEVEL.one = view.level; view.settle(); rehearse(want == null); suit(); view.cost(1); }
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });
