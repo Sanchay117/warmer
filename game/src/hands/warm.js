@@ -29,10 +29,10 @@ export const makeWarm = (view, scene) => {
   const warm = {
     get left() { return queue.length; }, get need() { return warm.second ? 0 : queue.reduce((n, q) => n + (q.soon !== false), 0); }, most: 0, get share() { return 1 - warm.need / Math.max(1, warm.most); }, // need: how many of those are missing that the first look over the valley shows. share: how far it has come with them, up to 1
     kinds: models, kindOf: kind, jobs: [], second: false, // kinds: one thing of each, in the order they were drawn. jobs: what else has to happen once. second: it has come to the part that only the scenes with two valleys need
-    // first: what the title shows. Resolves when it can be drawn.
-    async begin(first) {
+    // first: what the title shows. Resolves when it can be drawn. tell: is told how far it is, 0 to 1
+    async begin(first, tell = () => {}) {
       scene.traverse(o => { if (o.isLight) o.layers.enable(NOW); }); const mine = new Set(first.flatMap(things)); for (const o of things(scene)) if (!mine.has(o)) o.layers.set(WAITS);
-      const list = [...mine].map(o => ({ o })); view.link(); list.forEach(link); while (!view.linked() || !list.every(q => ready(q.o))) await pause(4);
+      const list = [...mine].map(o => ({ o })); view.link(); list.forEach(link); for (let n = 0; !view.linked() || n < list.length;) { await pause(4); n = list.filter(q => ready(q.o)).length; tell(n / list.length); }
       // Whatever the title draws is done with that. The rest of him, his face for one, goes to the front of the queue.
       const drawn = new Set(); for (const o of mine) { const was = o.onBeforeRender; o.onBeforeRender = () => drawn.add(o); o.userData.was = was; } view.draw(); for (const o of mine) { o.onBeforeRender = o.userData.was; delete o.userData.was; }
       for (const q of list) if (drawn.has(q.o)) known(q); for (const q of list) if (!drawn.has(q.o)) { if (done.has(q.kind)) known(q); else { q.o.layers.set(WAITS); queue.push(q); } }

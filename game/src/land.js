@@ -7,7 +7,7 @@ export const load = async name => {
   const r = await fetch(`/m/${name}.bin`); if (!r.ok) throw new Error(`${name} did not load`);
   const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
   const T = { Uint8Array, Int8Array, Uint16Array, Int16Array, Uint32Array, Float32Array };
-  head.arrays = Object.fromEntries(Object.entries(head.list).map(([k, v]) => [k, new T[v.type](b, 4 + n + v.at, v.n)])); return head;
+  head.arrays = Object.fromEntries(Object.entries(head.list).map(([k, v]) => [k, new T[v.type](b, 4 + n + v.at, v.n)])); load.got = (load.got ?? 0) + 1; load.tell?.(load.got); return head;
 };
 export const loadMesh = async name => {
   const f = await load(name), g = new THREE.BufferGeometry();

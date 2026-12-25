@@ -28,6 +28,7 @@ import { makePhone } from './phone.js';
 import { makeOdd } from './odd.js';
 import { makeValleys } from './valleys.js';
 import { makeWarm } from './warm.js';
+import { load } from '../land.js';
 import { makePath } from './path.js';
 import { makeTrails } from './trail.js';
 import { makeMeadow, makeWoods } from './meadow.js';
@@ -36,6 +37,9 @@ import { makeCrossing } from './through.js';
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
 const view = makeView($('c'), { air: AIR, join: JOIN, uniforms: { ...SKY, ...SUM }, far: 9000 }), { scene, cam, grade } = view, sound = makeSound(), input = makeInput($('c'), $('hold'));
 const valleys = makeValleys({ light: Math.trunc(+params.get('light')) || 0 }), asked = valleys.start(); // whose valley is in his hands. The answer comes while everything else loads.
+
+// The light on the loading screen grows with what is really there: the six files, then the title's shaders
+const far = k => $('load').style.setProperty('--p', k.toFixed(3)); far(0.1); load.tell = n => far(0.1 + n / 15);
 
 // ---------- the valley ----------
 const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
@@ -373,10 +377,10 @@ const W = { THREE, V, G, odd, S, U, SKY, SUM, EVER, view, scene, cam, lofi, gian
 if (params.has('at')) await Promise.race([asked, new Promise(r => setTimeout(r, 2500))]); // straight into the middle: then the answer has to be there already
 (START[params.get('at')] ?? START.shut)();
 const meter = params.has('fps') ? $('fps') : null; let last = 0, slow = 0, seen = 0, n = 0, busy = 0;
-// What is still missing: as fast as it goes while the title stands there, nothing while he wakes, and then quickly whenever nothing moves. If he never stands still it goes on in small bites, because the wonders need the first part soon and his hands the second after the fourth lantern. The timing at the end takes a tenth of a second, so it always waits until he stands still. He has to for a look into his hands.
+// What is still missing: as fast as it goes while the title stands there, nothing while he wakes, and then quickly whenever nothing moves and no key is down. If he never stands still it goes on in small bites, because the wonders need the first part soon and his hands the second after the fourth lantern. The timing at the end takes a tenth of a second, so it always waits until he stands still. He has to for a look into his hands.
 let bite = 0, after = 0; const behind = () => {
-  const title = G.state === 'shut', still = G.state === 'play' && !G.glide && !G.map && !odd.seed.held && lofi.vel.lengthSq() < 0.01 && rig.idle > 0.3, every = title ? 1 : still ? 2 : warm.need ? 3 : G.state === 'wake' ? 0 : !warm.second ? 5 : G.n > 2 ? 12 : 0;
-  if (!warm.left && warm.second) { if (title || still) { two(); after = 3; } } else if (every && ++bite % every === 0 && warm.next()) after = 3; // after: so many frames say nothing about how fast this machine is
+  const title = G.state === 'shut', stands = G.state === 'play' && !G.glide && !G.map && !odd.seed.held && lofi.vel.lengthSq() < 0.01, still = stands && !input.hold && rig.idle > 0.3, every = title ? 1 : still ? 2 : warm.need ? 3 : G.state === 'wake' ? 0 : !warm.second ? 5 : G.n > 2 ? 12 : 0;
+  if (!warm.left && warm.second) { if (title || still || (stands && G.n > 3)) { two(); after = 3; } } else if (every && ++bite % every === 0 && warm.next()) after = 3; // after: so many frames say nothing about how fast this machine is
 };
 const frame = now => {
   requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(G.state === 'shut' ? 0.2 : 0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); if (!LEVEL.sure) behind(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
@@ -384,7 +388,7 @@ const frame = now => {
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
-step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); if (params.has('bare')) { W.ready = true; await new Promise(() => {}); } await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m]); view.cost(3);
+step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); if (params.has('bare')) { W.ready = true; await new Promise(() => {}); } await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m], k => far(0.55 + 0.45 * k)); view.cost(3);
 { let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
   LEVEL.one = LEVEL.two = view.level; view.settle(); warm.rest(lofi.pos, ...view.samples); warm.jobs.push(sky.shade); if (whole) { await warm.all(); two(); } suit(); view.cost(1); }
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });
