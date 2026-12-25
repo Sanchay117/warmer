@@ -1,6 +1,6 @@
 // The valley in someone's hands
 import * as THREE from 'three';
-import { makeView } from '../view.js';
+import { makeView, LEVELS } from '../view.js';
 import { U } from '../glsl.js';
 import { makeSnow, makeSparks, makePrints } from '../props.js';
 import { makeSound, TUNE, CHORDS } from '../sound.js';
@@ -40,6 +40,8 @@ const valleys = makeValleys({ light: Math.trunc(+params.get('light')) || 0 }), a
 
 // The light on the loading screen grows with what is really there: the six files, then the title's shaders
 const far = k => $('load').style.setProperty('--p', k.toFixed(3)); far(0.1); load.tell = n => far(0.1 + n / 15);
+// How many ms this screen gives one picture: 16.7 at sixty a second, 8.3 at a hundred and twenty. While everything loads, the shortest gaps between two of them tell.
+const gaps = []; { let l = 0; const tick = t => { if (l) gaps.push(t - l); l = t; if (!gaps.done) requestAnimationFrame(tick); }; requestAnimationFrame(tick); } const beat = () => { gaps.done = true; return gaps.length < 8 ? 16.7 : gaps.sort((a, b) => a - b)[2]; };
 
 // ---------- the valley ----------
 const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
@@ -83,8 +85,8 @@ $('marks').innerHTML = wonders.map(() => '<i></i>').join(''); const marks = [...
 // ---------- what happens ----------
 const UPTO = 5.6, NEAR = 6.5, REACH = 2.6; // seconds to fly up to where the two hands meet. How far from a dark lantern he offers to light it, and how close he goes to do it.
 // How fine the picture is: one level for everything, and one for the way into his hands, the fall and the map, where two valleys are drawn at once
-const LEVEL = { one: 3, two: 3 }, twoAtOnce = () => G.state === 'look' || G.state === 'fall' || !!G.map, suit = () => { const l = twoAtOnce() ? LEVEL.two : LEVEL.one; if (view.level !== l) view.level = l; };
-const plainer = () => { view.level--; if (twoAtOnce()) LEVEL.two = view.level; else { LEVEL.one = view.level; LEVEL.two = Math.min(LEVEL.two, LEVEL.one); } };
+const LEVEL = { one: 3, two: 3, best: 3, again: 2, found: [] }, twoAtOnce = () => G.state === 'look' || G.state === 'fall' || !!G.map, suit = () => { const l = twoAtOnce() ? Math.min(LEVEL.two, LEVEL.one) : LEVEL.one; if (view.level !== l) view.level = l; }; // best: what this machine could do at the start. again: how often it may go back up to that. found: how many ms which level took, for ?fps
+const plainer = () => { view.level--; if (twoAtOnce()) LEVEL.two = view.level; else LEVEL.one = view.level; };
 const go = s => { G.state = s; G.t = 0; suit(); $('marks').classList.toggle('on', G.n > 0 && !G.warm && (s === 'play' || s === 'end')); enter[s]?.(); }; // nothing over the picture while the sky opens
 // A point beside him: to his right, up, in front
 const beside = (r, u, f, yaw = lofi.yaw) => V(lofi.pos.x + Math.cos(yaw) * r - Math.sin(yaw) * f, lofi.pos.y + u, lofi.pos.z - Math.sin(yaw) * r - Math.cos(yaw) * f);
@@ -328,8 +330,8 @@ const step = (dt, i = input.read()) => {
   }
 
   if (G.state === 'play') way.add(lofi.pos.x, lofi.pos.z);
-  { const g = SUM.uGate.value, sees = SUM.uGateBox.value.w > 0.5 && !door.eye, to = V(g.x, cam.position.y, g.y).sub(cam.position), far = to.length(), f = V(0, 0, -1).applyQuaternion(cam.quaternion).setY(0).normalize(); const on = SUM.uSide.value !== 0 || SUM.uThaw.value.z > 0 || (sees && far < 90 && to.dot(f) > -2), much = [0.4, 0.55, 0.75, 1, 1][view.level]; woods.update(on, much); leaves(on); by.tree.green.material.uniforms.uH.value = shade.leaves.material.uniforms.uH.value = view.size[1]; meadow.update(on && (door.eye || far < 60 || SUM.uThaw.value.z > 0), door.eye || !sees ? V().copy(cam.position).addScaledVector(f, 14) : V(g.x, 0, g.y).addScaledVector(to.normalize(), 17), // through the door only what lies behind it is seen
-     [0.3, 0.42, 0.6, 0.8, 1][view.level] * smooth(110, 40, cam.position.y) * (1 - 0.6 * (G.map?.k ?? 0)), S.day, view.size[1], cam.position, f); }
+  { const g = SUM.uGate.value, sees = SUM.uGateBox.value.w > 0.5 && !door.eye, to = V(g.x, cam.position.y, g.y).sub(cam.position), far = to.length(), f = V(0, 0, -1).applyQuaternion(cam.quaternion).setY(0).normalize(); const on = SUM.uSide.value !== 0 || SUM.uThaw.value.z > 0 || (sees && far < 90 && to.dot(f) > -2), much = [0.4, 0.55, 0.75][view.level] ?? 1; woods.update(on, much); leaves(on); by.tree.green.material.uniforms.uH.value = shade.leaves.material.uniforms.uH.value = view.size[1]; meadow.update(on && (door.eye || far < 60 || SUM.uThaw.value.z > 0), door.eye || !sees ? V().copy(cam.position).addScaledVector(f, 14) : V(g.x, 0, g.y).addScaledVector(to.normalize(), 17), // through the door only what lies behind it is seen
+     ([0.3, 0.42, 0.6, 0.8][view.level] ?? 1) * smooth(110, 40, cam.position.y) * (1 - 0.6 * (G.map?.k ?? 0)), S.day, view.size[1], cam.position, f); }
   // The wind is somebody breathing: out over the valley, and in again. When he picks up the telephone it holds its breath, and goes on at the other end of the line.
   G.held1 = ease(G.held1 ?? 0, tel.still ? 1 : 0, dt, tel.still ? 6 : 3.5); G.phase = tel.still && G.held1 > 0.97 ? 0 : (G.phase ?? 0) + dt * 0.72; const breath = GROUND.breath = tel.breath = Math.sin(G.phase) * (1 - G.held1), gust = smooth(0.42, 0.85, 0.5 + 0.5 * noise(T * 0.21, 3, 3)), cold = G.gutter ?? 0, quiet = G.state === 'sky' ? 1 - 0.75 * smooth(0, 1.5, G.t) : 1 - 0.85 * G.calm; G.wind = ease(G.wind, (0.35 + 0.3 * gust) * quiet + cold * 1.3 + 0.55 * tel.gale + 0.35 * odd.seed.air, dt, 1.5); U.uGust.value = 0.2 + G.wind * 0.8; lofi.own.uBlow.value.set(Math.sin(lofi.yaw), 0, Math.cos(lofi.yaw)).multiplyScalar(-breath * G.wind * 0.8);
   const N = snow.uniforms, flow = breath * (2.5 + 9 * G.wind); N.uAt.value.copy(cam.position).add(V(0, 0, -9).applyQuaternion(cam.quaternion)); N.uTravel.value -= dt * flow; N.uWind.value = -flow; N.uAmt.value = (0.55 + 0.6 * G.wind) * (1 - G.mild) * (G.state === 'sky' ? 1 - 0.9 * smooth(1, 4, G.t) : S.open > 0.3 ? 0.15 + cold * 0.6 : 1); N.uLight.value.set(lofi.cup.x, lofi.cup.y, lofi.cup.z, 0.5 * (1 - pose.shut)); snow.m.visible = !(G.state === 'look' && G.t > 2.5) && !(G.state === 'fall' && (G.fall.d < 1.2 || G.fall.d > 45));
@@ -371,17 +373,18 @@ const step = (dt, i = input.read()) => {
 // ---------- run ----------
 // The first time something is drawn costs far more than the next. So the title's few things come first, and all the rest is drawn once behind it (warm.js).
 const warm = makeWarm(view, scene), want = params.get('level'), whole = params.has('hold') || params.has('at'); // whole: everything before the loading screen goes, for tests and for going straight into the middle
-// The level for two valleys at once is found by timing them, always in the picture the title shows, with all of his fur close up. Elsewhere the same two take only half as long, and it would come out too fine. TWO: how many ms they may take there. The heaviest moments take a third longer, and have to fit into the 16 ms of one frame.
+// The level for two valleys at once is found by timing them, always in the picture the title shows, with all of his fur close up. Elsewhere the same two take only half as long, and it would come out too fine. TWO: how many ms they may take there. The heaviest moments take a quarter longer, and have to fit into the 16 ms of one frame.
 const TWO = 13, two = () => {
   const p = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov, a = closeUp(), put = (p, q, f) => { cam.position.copy(p); cam.quaternion.copy(q); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }; put(a.p, lookAt(a.p, a.l), cam.aspect < 1 ? a.fov * 1.25 : a.fov); lofi.thin(view.fur);
-  while (want == null && view.level > 1 && view.cost(4, () => dive.draw(1, 500, 1)) > TWO) view.level--; LEVEL.two = view.level; view.level = LEVEL.one; put(p, q, f); dive.stop(); LEVEL.sure = true;
+  let l = LEVEL.one; while (want == null && l > 1) { if (view.level !== l) view.level = l; const ms = view.cost(8, () => dive.draw(1, 500, 1), TWO), w = LEVELS[l].work; LEVEL.found.push(['two', l, Math.round(ms * 10) / 10]); if (ms <= TWO) break; do l--; while (l > 1 && ms * LEVELS[l].work / w > TWO * 1.1); } // past the levels that can't be it
+  LEVEL.two = l; if (view.level !== LEVEL.one) view.level = LEVEL.one; put(p, q, f); dive.stop(); LEVEL.sure = true;
 };
 const skip = n => { G.n = 0; G.order = wonders.map((_, k) => k).slice(0, n); for (const w of wonders.slice(0, n)) { w.lit = 60; w.called = w.cracked = true; G.n++; marks[G.n - 1].classList.add('lit'); } rig.follow(0); };
 const START = { shut: () => go('shut'), play: () => { go('play'); rig.follow(0); rig.behind(0); }, many: () => { START.play(); skip(+(params.get('lit') ?? 4)); }, after: () => { START.many(); G.after = true; }, look: () => { START.many(); go('look'); }, sky: () => { START.many(); go('sky'); }, mirror: () => { START.many(); opening.aim(); opening.run++; G.state = 'sky'; G.t = 31; opening.play(31, 0.01); go('mirror'); rig.k = 0; }, dark: () => { START.mirror(); G.shut = 1; opening.close(1, 0.01); go('dark'); }, out: () => { START.dark(); SKY.uLid.value = 0; G.stars = 1; S.seam = 0.2; go('out'); }, end: () => { START.out(); G.t = UPTO + 11.4; rig.show(restAt, 0); }, fall: () => { START.many(); G.after = true; go('fall'); }, thaw: () => { START.play(); skip(wonders.length); G.after = true; G.kept = G.n; go('thaw'); }, summer: () => { START.thaw(); G.there = true; lofi.put(...HOME, 0); lofi.yaw = opening.aim(); G.warm = true; season(true); go('play'); rig.follow(0); } };
 const W = { THREE, V, G, odd, S, U, SKY, SUM, EVER, view, scene, cam, lofi, giant, sky, land, meadow, woods, shade, trails, door, rig, wonders, by, sound, input, opening, dive, valleys, blocks, skySpot, lastSpot, restAt, step, go, start: START, light1, LEVEL, warm, two, paused: params.has('hold') }; if (DEV || params.has('fps')) window.W = W;
 if (params.has('at')) await Promise.race([asked, new Promise(r => setTimeout(r, 2500))]); // straight into the middle: then the answer has to be there already
 (START[params.get('at')] ?? START.shut)();
-const meter = params.has('fps') ? $('fps') : null; let last = 0, slow = 0, seen = 0, n = 0, busy = 0;
+const meter = params.has('fps') ? $('fps') : null; let last = 0, slow = 0, calm = 0, seen = 0, n = 0, busy = 0;
 // What is still missing: as fast as it goes while the title stands there, nothing while he wakes, and then quickly whenever nothing moves and no key is down. If he never stands still it goes on in small bites, because the wonders need the first part soon and his hands the second after the fourth lantern. The timing at the end takes a tenth of a second, so it always waits until he stands still. He has to for a look into his hands.
 let bite = 0, after = 0; const behind = () => {
   const title = G.state === 'shut', stands = G.state === 'play' && !G.glide && !G.map && !odd.seed.held && lofi.vel.lengthSq() < 0.01, still = stands && !input.hold && rig.idle > 0.3, every = title ? 1 : still ? 2 : warm.need ? 3 : G.state === 'wake' ? 0 : !warm.second ? 5 : G.n > 2 ? 12 : 0;
@@ -389,13 +392,16 @@ let bite = 0, after = 0; const behind = () => {
 };
 const frame = now => {
   requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(G.state === 'shut' ? 0.2 : 0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); if (!LEVEL.sure) behind(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
-  if (after > 0) after--; else if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
+  if (after > 0) after--; else if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(8, null, 15) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
+  calm = gap > 24 ? 0 : calm + gap; if (calm > 30000 && LEVEL.one < LEVEL.best && LEVEL.again > 0 && G.state === 'play' && !input.hold && !G.glide && !G.map && lofi.vel.lengthSq() < 0.01) { LEVEL.again--; LEVEL.one++; suit(); calm = 0; after = 3; } // it was only slow for a moment, because of something else: half a minute later it gets its finer picture back, while he stands still
   if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')} on ${view.full.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
 step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m], k => far(0.55 + 0.45 * k)); view.cost(3);
-{ let ms = 0; if (want != null) view.level = +want; else { ms = view.cost(5); if (ms < 5 && !input.touch) { view.level = 4; const fine = view.cost(5); if (fine > 8) view.level = 3; else ms = fine; } while (ms > 14 && view.level > 0) { view.level--; ms = view.cost(5); } }
-  LEVEL.one = LEVEL.two = view.level; view.settle(); warm.rest(lofi.pos, ...view.samples); warm.jobs.push(sky.shade); if (whole) { await warm.all(); two(); } suit(); view.cost(1); }
+// The finest picture this machine has the time for. The heaviest places take a sixth longer than the title. Above level 3 it has to keep up with a fast screen, too.
+{ const most = input.touch ? 3 : LEVELS.length - 1, room = Math.min(12, beat() * 0.85), fits = (l, ms) => { if (view.level !== l) view.level = l; const took = view.cost(8, null, ms); LEVEL.found.push([l, Math.round(took * 10) / 10]); return took <= ms; }; let l = 3; LEVEL.beat = room / 0.85; view.both();
+  if (want != null) l = +want; else if (fits(3, 13)) while (l < most && fits(l + 1, room)) l++; else do l--; while (l > 0 && !fits(l, 13)); if (view.level !== l) view.level = l;
+  LEVEL.one = LEVEL.two = LEVEL.best = l; view.settle(); warm.rest(lofi.pos, ...view.samples); warm.jobs.push(sky.shade); if (whole) { await warm.all(); two(); } suit(); view.cost(1); }
 $('load').classList.add('done'); W.ready = true; requestAnimationFrame(t => { last = t; frame(t); });
 // Opened in a tab behind another one it isn't drawn at all, so it uses that time to get everything ready
 const unseen = new MessageChannel(), prepare = () => { if (document.hidden && (warm.left || !warm.second) && !W.paused) unseen.port2.postMessage(0); }; unseen.port1.onmessage = () => { if (!document.hidden) return; if (warm.next(50)) prepare(); else setTimeout(prepare, 30); }; document.addEventListener('visibilitychange', prepare); prepare();

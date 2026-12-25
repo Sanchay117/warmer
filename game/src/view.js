@@ -5,12 +5,13 @@ import { U, VERT, AIR, JOIN, DOWN, UP, GRADE } from './glsl.js';
 import { FINE } from './fine.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
-export const LEVELS = [ // pixels in millions, samples, steps through the air and its pixels in millions, shadow size, draw every nth layer of fur, how many times as many pixels the last step makes of it at most
-  { mp: 0.35, msaa: 0, steps: 14, air: 0.09, shadow: 1024, fur: 2, more: 2 },
-  { mp: 0.6, msaa: 0, steps: 18, air: 0.15, shadow: 1024, fur: 2, more: 2.6 },
-  { mp: 1.0, msaa: 2, steps: 22, air: 0.25, shadow: 2048, fur: 1, more: 3.4 },
-  { mp: 1.6, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5 },
-  { mp: 2.3, msaa: 4, steps: 34, air: 0.3, shadow: 2048, fur: 1, more: 5 },
+export const LEVELS = [ // pixels in millions, samples, steps through the air and its pixels in millions, shadow size, draw every nth layer of fur, how many times as many pixels the last step makes of it at most, how much work all that is next to level 3
+  { mp: 0.35, msaa: 0, steps: 14, air: 0.09, shadow: 1024, fur: 2, more: 2, work: 0.5 },
+  { mp: 0.6, msaa: 0, steps: 18, air: 0.15, shadow: 1024, fur: 2, more: 2.6, work: 0.6 },
+  { mp: 1.0, msaa: 2, steps: 22, air: 0.25, shadow: 2048, fur: 1, more: 3.4, work: 0.76 },
+  { mp: 1.6, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5, work: 1 },
+  { mp: 2.4, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5, work: 1.2 },
+  { mp: 3.6, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5, work: 1.5 },
 ];
 
 const GRAIN = 0.014;
@@ -51,6 +52,7 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     cam.aspect = W / H;
   };
   let two = null; const second = k => { const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)); if (two?.hdr.width === w && two.hdr.height === h) return two; if (two) { two.main.depthTexture.dispose(); two.main.dispose(); two.low.dispose(); two.hdr.dispose(); } return two = { main: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(2, samples()), depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }), low: thin(w, h, LEVELS[level].air * 0.5), hdr: new THREE.WebGLRenderTarget(w, h, half) }; };
+  const steps = () => [[air, low], [join, hdr], [down, hdr], [up, hdr], [grade, hdr], [grade, null], [fine, null]]; // of the picture after the scene, and what they draw into
   const view = {
     // The same scene through another camera, as a texture: the valley as it looks from far above. k: how sharp. same: with the shadows of the last picture. hole: only this part of it will be seen, so nothing else is drawn: left, bottom, width, height, 0 to 1
     peep(other, k = 0.6, same = false, hole = null) {
@@ -78,14 +80,18 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
       pass(grade, done); if (done) pass(fine, null);
     },
     // Prepare the shaders of the picture itself. linked: whether they are ready
-    link() { for (const [m, to] of [[air, low], [join, hdr], [down, hdr], [up, hdr], [grade, done], ...(done ? [[fine, null]] : [])]) { quad.material = m; renderer.setRenderTarget(to); renderer.compile(quad._mesh, cam); } },
-    linked: () => [air, join, down, up, grade, ...(done ? [fine] : [])].every(m => renderer.properties.get(m).currentProgram.isReady()),
+    link() { for (const [m, to] of steps()) { quad.material = m; renderer.setRenderTarget(to); renderer.compile(quad._mesh, cam); } },
+    linked: () => steps().every(([m]) => [...renderer.properties.get(m).programs.values()].every(p => p.isReady())),
+    // Both ways of the last step once, with and without making it larger, so that no change of level has to wait for a shader
+    both() { const g = grade.uniforms, was = fine.uniforms.tCol.value; g.tCol.value = main.texture; pass(grade, low); g.tCol.value = hdr.texture; pass(grade, null); fine.uniforms.tCol.value = hdr.texture; pass(fine, null); fine.uniforms.tCol.value = was; },
     get samples() { return [samples(), Math.min(2, samples())]; }, // of the picture, and of peep()
     // From here on a plainer picture has fewer pixels, and never fewer than two samples if it had any. For a number of samples it hasn't seen yet, the graphics driver of a Mac or an iPhone builds every shader again, and the picture stands still for a second or more. Two it has seen: peep() uses them.
     settle() { held = LEVELS[level].msaa; },
-    // Wait for the graphics card and say how long a frame really takes
-    // How many ms one picture takes, the best of n. first: what has to be drawn before it, every time
-    cost(n = 6, first) { const gl = renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let best = 1e9; for (let i = 0; i <= n; i++) { const t = performance.now(); first?.(); this.draw(); wait(); if (i) best = Math.min(best, performance.now() - t); } return best; },
+    // How many ms one picture takes, and the graphics card is waited for. A card that had little to do runs slowly, and speeds up only after a dozen pictures. So this goes on until n in a row were no faster than the best one, or until one took no more than `most`, or none can any more. first: what has to be drawn before it, every time
+    cost(n = 6, first, most = 0) {
+      const gl = renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), began = performance.now(); let best = 1e9; renderer.setRenderTarget(null); wait();
+      for (let dry = 0, i = 0; dry < n && best > most && performance.now() - began < 450 && !(most && i > 5 && best > most * 1.4); dry++, i++) { const t = performance.now(); first?.(); this.draw(); wait(); const ms = performance.now() - t; if (ms < best * 0.97) dry = 0; best = Math.min(best, ms); } return best;
+    },
   };
   build(); addEventListener('resize', build);
   return view;

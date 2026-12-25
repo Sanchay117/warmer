@@ -63,7 +63,7 @@ export const furry = (shell, own, hand = null) => {
 const furOnly = geo => { const k = geo.attributes.kind, ix = geo.index.array, out = []; for (let i = 0; i < ix.length; i += 3) if (k.getX(ix[i]) < 0.5 || k.getX(ix[i + 1]) < 0.5 || k.getX(ix[i + 2]) < 0.5) out.push(ix[i], ix[i + 1], ix[i + 2]); const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(out); return g; };
 const coat = (geo, make, own, shells) => {
   const group = new THREE.Group(), hair = furOnly(geo); let every = 1;
-  for (let i = 0; i <= shells; i++) { const m = make(i ? hair : geo, furry(i / shells, own)); m.castShadow = i === 0; m.receiveShadow = true; m.frustumCulled = false; group.add(m); }
+  for (let i = 0; i <= shells; i++) { const m = make(i ? hair : geo, furry(i / shells, own)); m.castShadow = i === 0; m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = shells - i; group.add(m); } // the outermost layer first: what it covers needn't be painted
   return { group, thin(e) { if (e === every) return; every = e; group.children.forEach((m, i) => { m.visible = i === 0 || (e > 0 && (shells - i) % e === 0); }); } };
 };
 
