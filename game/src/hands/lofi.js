@@ -138,7 +138,7 @@ export const makeBody = (geo, skeleton, { shells = 13, fine = 1, headShells = sh
   const own = freshOwn(fine), group = new THREE.Group(), bind = (g, mat) => { const m = new THREE.SkinnedMesh(g, mat); m.bindMode = THREE.DetachedBindMode; m.bind(skeleton, M4()); return m; };
   const body = coat(geo.trunk, bind, own, shells), headAt = new THREE.Group(), hair = coat(geo[detail], (g, mat) => new THREE.Mesh(g, mat), own, headShells), face = makeFace(own), mitts = [makeMitt(geo.mitt, own, false), makeMitt(geo.mitt, own, true)]; // his right hand is on +x
   headAt.matrixAutoUpdate = false; headAt.add(hair.group, face.group); group.add(body.group, headAt, ...mitts.map(m => m.root));
-  return { group, own, body, hair, face, mitts, headAt, thin: (e, h = e) => { body.thin(e); hair.thin(h); }, seat() { headAt.matrix.copy(skeleton.bones[ID.head].matrixWorld).multiply(M4().makeTranslation(...HEAD)); headAt.matrixWorldNeedsUpdate = true; } };
+  return { group, own, body, hair, face, mitts, headAt, layers: [1, 1], thin(e, h = e) { this.layers = [e, h]; body.thin(e); hair.thin(h); }, seat() { headAt.matrix.copy(skeleton.bones[ID.head].matrixWorld).multiply(M4().makeTranslation(...HEAD)); headAt.matrixWorldNeedsUpdate = true; } };
 };
 
 // Both hands held together in front of him with something small in them. shut: 0 held open, 1 closed over it.

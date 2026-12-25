@@ -205,7 +205,7 @@ void main(){ vec3 c = texture2D(tCol, vUv).rgb * 4.; for (int j = -1; j < 2; j++
 
 // Last step: glow, colour, frost at the edges, and the ice he wakes up in
 export const GRADE = /* glsl */`
-precision highp float; varying vec2 vUv; uniform sampler2D tCol, tGlow; uniform vec2 uPx; uniform float uExp, uAspect, uTime, uFade, uFrost, uIce, uIceGlow; uniform vec3 uCrack[4]; uniform float uBreak;
+precision highp float; varying vec2 vUv; uniform sampler2D tCol, tGlow; uniform vec2 uPx; uniform float uExp, uAspect, uTime, uFade, uFrost, uIce, uIceGlow, uGrain; uniform vec3 uCrack[4]; uniform float uBreak;
 ${NOISE}
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
@@ -241,7 +241,7 @@ void main(){
   c = mix(c, pane, uIce * (1. - gone)); c += line * gone * uIce * .02;
   c = aces(c * uFade); float l = dot(c, vec3(.2126, .7152, .0722));
   c = mix(vec3(l), c, 1.1) + vec3(-.004, .001, .011) * (1. - l) * uFade;
-  c = pow(max(c, 0.), vec3(1. / 2.2)) + (h(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * .014;
+  c = pow(max(c, 0.), vec3(1. / 2.2)) + (h(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * uGrain;
   gl_FragColor = vec4(c, 1.);
 }`;
 

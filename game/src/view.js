@@ -1,17 +1,19 @@
-// Draws a frame: the scene, then air at half size, then glow and colour. Picks a resolution the machine can hold.
+// Draws a frame: the scene, then air much coarser, then glow and colour, and at last all of it as large as the screen. Picks a resolution the machine can hold.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { U, VERT, AIR, JOIN, DOWN, UP, GRADE } from './glsl.js';
+import { FINE } from './fine.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
-export const LEVELS = [ // pixels in millions, samples, steps through the air, shadow size, draw every nth layer of fur
-  { mp: 0.35, msaa: 0, steps: 14, shadow: 1024, fur: 2 },
-  { mp: 0.6, msaa: 0, steps: 18, shadow: 1024, fur: 2 },
-  { mp: 1.0, msaa: 2, steps: 22, shadow: 2048, fur: 1 },
-  { mp: 1.6, msaa: 4, steps: 28, shadow: 2048, fur: 1 },
-  { mp: 2.3, msaa: 4, steps: 34, shadow: 2048, fur: 1 },
+export const LEVELS = [ // pixels in millions, samples, steps through the air and its pixels in millions, shadow size, draw every nth layer of fur, how many times as many pixels the last step makes of it at most
+  { mp: 0.35, msaa: 0, steps: 14, air: 0.09, shadow: 1024, fur: 2, more: 2 },
+  { mp: 0.6, msaa: 0, steps: 18, air: 0.15, shadow: 1024, fur: 2, more: 2.6 },
+  { mp: 1.0, msaa: 2, steps: 22, air: 0.25, shadow: 2048, fur: 1, more: 3.4 },
+  { mp: 1.6, msaa: 4, steps: 28, air: 0.3, shadow: 2048, fur: 1, more: 5 },
+  { mp: 2.3, msaa: 4, steps: 34, air: 0.3, shadow: 2048, fur: 1, more: 5 },
 ];
 
+const GRAIN = 0.014;
 export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, uniforms: extra = {}, far = 3000 } = {}) => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV });
   renderer.setPixelRatio(1); renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.info.autoReset = false;
@@ -27,19 +29,20 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
   const join = mat(joinCode, { ...extra, tN: U.tN, uTime: U.uTime, tCol: col, tDepth: depth, tAir: { value: null }, uLow: { value: new THREE.Vector2() }, uInv: inv, uCam: eye, uMoon: U.uMoon, uStars: { value: 1 }, uDawn: U.uDawn, uFirst: U.uFirst, uNear: { value: cam.near }, uFar: { value: cam.far } });
   const down = mat(DOWN, { tCol: { value: null }, uPx: { value: new THREE.Vector2() }, uCut: { value: 0 } });
   const up = mat(UP, { tCol: { value: null }, uPx: { value: new THREE.Vector2() }, uGain: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-  const grade = mat(GRADE, { tN: U.tN, tCol: { value: null }, uPx: { value: new THREE.Vector2() }, tGlow: { value: null }, uExp: { value: 1.25 }, uAspect: { value: 1 }, uTime: U.uTime, uFade: { value: 1 }, uFrost: { value: 0 }, uIce: { value: 0 }, uIceGlow: { value: 0 }, uCrack: { value: Array.from({ length: 4 }, () => v3(0, 0, 0)) }, uBreak: { value: 0 } });
+  const grade = mat(GRADE, { tN: U.tN, tCol: { value: null }, uPx: { value: new THREE.Vector2() }, tGlow: { value: null }, uExp: { value: 1.25 }, uAspect: { value: 1 }, uTime: U.uTime, uFade: { value: 1 }, uFrost: { value: 0 }, uIce: { value: 0 }, uIceGlow: { value: 0 }, uCrack: { value: Array.from({ length: 4 }, () => v3(0, 0, 0)) }, uBreak: { value: 0 }, uGrain: { value: GRAIN } });
+  const fine = mat(FINE, { tCol: { value: null }, uIn: { value: new THREE.Vector2() }, uSharp: { value: 0.5 }, uGrain: { value: GRAIN }, uTime: U.uTime });
   const quad = new FullScreenQuad(), pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
 
-  let main, hdr, low, chain = [], level = 3, W = 0, H = 0, held = null;
+  let main, hdr, low, done, chain = [], level = 3, W = 0, H = 0, wide = 0, tall = 0, held = null; // done: the finished picture, if there is still a step to come that makes it larger
   const samples = () => held ? Math.max(2, Math.min(held, LEVELS[level].msaa)) : held ?? LEVELS[level].msaa;
-  const half = { type: THREE.HalfFloatType, depthBuffer: false };
+  const half = { type: THREE.HalfFloatType, depthBuffer: false }, thin = (w, h, mp) => { const k = Math.min(0.5, Math.sqrt(mp * 1e6 / (w * h))); return new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), half); }; // for the air: at most half as wide
   const build = () => {
     const q = LEVELS[level], box = canvas.getBoundingClientRect(), cw = Math.max(2, box.width || innerWidth), ch = Math.max(2, box.height || innerHeight);
-    const k = Math.min(devicePixelRatio || 1, Math.sqrt(q.mp * 1e6 / (cw * ch)));
-    W = Math.max(2, Math.round(cw * k)); H = Math.max(2, Math.round(ch * k));
-    renderer.setSize(W, H, false); for (const t of [main, hdr, low, ...chain]) { t?.depthTexture?.dispose(); t?.dispose(); }
+    const most = devicePixelRatio || 1, k = Math.min(most, Math.sqrt(q.mp * 1e6 / (cw * ch))), large = Math.min(most, k * Math.sqrt(q.more)), enlarge = large > k * 1.15;
+    W = Math.max(2, Math.round(cw * k)); H = Math.max(2, Math.round(ch * k)); wide = enlarge ? Math.round(cw * large) : W; tall = enlarge ? Math.round(ch * large) : H;
+    renderer.setSize(wide, tall, false); for (const t of [main, hdr, low, done, ...chain]) { t?.depthTexture?.dispose(); t?.dispose(); }
     main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: samples(), depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
-    hdr = new THREE.WebGLRenderTarget(W, H, half); low = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half); chain = [];
+    hdr = new THREE.WebGLRenderTarget(W, H, half); low = thin(W, H, q.air); chain = []; done = enlarge ? new THREE.WebGLRenderTarget(W, H, half) : null; fine.uniforms.tCol.value = done?.texture; fine.uniforms.uIn.value.set(W, H); grade.uniforms.uGrain.value = enlarge ? 0 : GRAIN;
     for (let i = 1; i < 6; i++) chain.push(new THREE.WebGLRenderTarget(Math.max(1, W >> i), Math.max(1, H >> i), half));
     depth.value = main.depthTexture; col.value = main.texture; join.uniforms.tAir.value = low.texture; join.uniforms.uLow.value.set(low.width, low.height);
     grade.uniforms.tCol.value = hdr.texture; grade.uniforms.tGlow.value = chain[0].texture; grade.uniforms.uAspect.value = W / H; grade.uniforms.uPx.value.set(1 / W, 1 / H);
@@ -47,16 +50,17 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     if (moon.shadow.mapSize.x !== q.shadow) { moon.shadow.mapSize.set(q.shadow, q.shadow); moon.shadow.map?.dispose(); moon.shadow.map = null; }
     cam.aspect = W / H;
   };
-  let two = null; const second = k => { const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)); if (two?.hdr.width === w && two.hdr.height === h) return two; if (two) { two.main.depthTexture.dispose(); two.main.dispose(); two.low.dispose(); two.hdr.dispose(); } return two = { main: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(2, samples()), depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }), low: new THREE.WebGLRenderTarget(w >> 1, h >> 1, half), hdr: new THREE.WebGLRenderTarget(w, h, half) }; };
+  let two = null; const second = k => { const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)); if (two?.hdr.width === w && two.hdr.height === h) return two; if (two) { two.main.depthTexture.dispose(); two.main.dispose(); two.low.dispose(); two.hdr.dispose(); } return two = { main: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(2, samples()), depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }), low: thin(w, h, LEVELS[level].air * 0.5), hdr: new THREE.WebGLRenderTarget(w, h, half) }; };
   const view = {
-    // The same scene through another camera, as a texture: the valley as it looks from far above. k: how sharp.
-    peep(other, k = 0.6) {
+    // The same scene through another camera, as a texture: the valley as it looks from far above. k: how sharp. same: with the shadows of the last picture. hole: only this part of it will be seen, so nothing else is drawn: left, bottom, width, height, 0 to 1
+    peep(other, k = 0.6, same = false, hole = null) {
+      const only = (t, on) => { t.scissorTest = on; if (on) t.scissor.set(Math.floor(hole[0] * t.width), Math.floor(hole[1] * t.height), Math.ceil(hole[2] * t.width), Math.ceil(hole[3] * t.height)); return t; };
       const t = second(k), j = join.uniforms, was = [j.tAir.value, j.uLow.value.clone(), j.uNear.value, j.uFar.value]; other.updateProjectionMatrix(); other.updateMatrixWorld(); inv.value.copy(other.projectionMatrix).multiply(other.matrixWorldInverse).invert(); eye.value = other.position; depth.value = t.main.depthTexture; col.value = t.main.texture; j.tAir.value = t.low.texture; j.uLow.value.set(t.low.width, t.low.height); j.uNear.value = other.near; j.uFar.value = other.far;
-      renderer.setRenderTarget(t.main); renderer.setClearColor(view.back, 1); renderer.clear(); renderer.render(scene, other); pass(air, t.low); pass(join, t.hdr);
+      renderer.setRenderTarget(only(t.main, false)); renderer.setClearColor(view.back, 1); renderer.clear(); renderer.setRenderTarget(only(t.main, !!hole)); if (same && moon.shadow.map) renderer.shadowMap.autoUpdate = false; renderer.render(scene, other); renderer.shadowMap.autoUpdate = true; pass(air, only(t.low, !!hole)); pass(join, only(t.hdr, !!hole));
       eye.value = cam.position; depth.value = main.depthTexture; col.value = main.texture; [j.tAir.value, , j.uNear.value, j.uFar.value] = was; j.uLow.value.copy(was[1]); return t.hdr.texture;
     },
-    renderer, scene, cam, moon, hemi, cut: 0.8, back: new THREE.Color(0), air: air.uniforms, sky: join.uniforms, grade: grade.uniforms,
-    get level() { return level; }, set level(n) { level = Math.max(0, Math.min(LEVELS.length - 1, n)); build(); }, get size() { return [W, H]; }, get fur() { return LEVELS[level].fur; },
+    renderer, scene, cam, moon, hemi, cut: 0.8, back: new THREE.Color(0), air: air.uniforms, sky: join.uniforms, grade: grade.uniforms, fine: fine.uniforms,
+    get level() { return level; }, set level(n) { level = Math.max(0, Math.min(LEVELS.length - 1, n)); build(); }, get size() { return [W, H]; }, get full() { return [wide, tall]; }, get fur() { return LEVELS[level].fur; },
     // Shadows cover a square around a point; it moves in whole texels so edges don't crawl
     shade(at, r, high = 500, slack = 0) { // slack: how far behind a surface, in metres, before it counts as shaded
       const s = moon.shadow, c = s.camera; if (c.right !== r || c.far !== high * 2.4) { Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 1, far: high * 2.4 }); c.updateProjectionMatrix(); }
@@ -71,11 +75,11 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
       let from = hdr;
       chain.forEach((t, i) => { down.uniforms.tCol.value = from.texture; down.uniforms.uPx.value.set(1 / from.width, 1 / from.height); down.uniforms.uCut.value = i ? 0 : view.cut; pass(down, t); from = t; });
       for (let i = chain.length - 1; i > 0; i--) { up.uniforms.tCol.value = chain[i].texture; up.uniforms.uPx.value.set(1 / chain[i].width, 1 / chain[i].height); up.uniforms.uGain.value = 0.85; pass(up, chain[i - 1]); }
-      pass(grade, null);
+      pass(grade, done); if (done) pass(fine, null);
     },
     // Prepare the shaders of the picture itself. linked: whether they are ready
-    link() { for (const [m, to] of [[air, low], [join, hdr], [down, hdr], [up, hdr], [grade, null]]) { quad.material = m; renderer.setRenderTarget(to); renderer.compile(quad._mesh, cam); } },
-    linked: () => [air, join, down, up, grade].every(m => renderer.properties.get(m).currentProgram.isReady()),
+    link() { for (const [m, to] of [[air, low], [join, hdr], [down, hdr], [up, hdr], [grade, done], ...(done ? [[fine, null]] : [])]) { quad.material = m; renderer.setRenderTarget(to); renderer.compile(quad._mesh, cam); } },
+    linked: () => [air, join, down, up, grade, ...(done ? [fine] : [])].every(m => renderer.properties.get(m).currentProgram.isReady()),
     get samples() { return [samples(), Math.min(2, samples())]; }, // of the picture, and of peep()
     // From here on a plainer picture has fewer pixels, and never fewer than two samples if it had any. For a number of samples it hasn't seen yet, the graphics driver of a Mac or an iPhone builds every shader again, and the picture stands still for a second or more. Two it has seen: peep() uses them.
     settle() { held = LEVELS[level].msaa; },

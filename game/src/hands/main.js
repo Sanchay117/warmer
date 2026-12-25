@@ -117,7 +117,7 @@ const LONG_AGO = () => 60 + U.uTime.value; // how long a lantern has burned that
 const dress = small => camera => {
   if (small.own) { // your own stays as it is, only its lights have to be seen from up there: the lanterns you lit, embers where they are dark, and you
     const side = SUM.uSide.value, up = smooth(262, 400, camera.position.length()); SUM.uSide.value = 0; G.glow /= G.dim; trails.view(true); lamps(0, camera, lofi.cup, lerp(0.4, 2.8, up), up); view.shade(V(), 150, 900, 0.06); dive.you(V(lofi.pos.x, lofi.pos.y + 2, lofi.pos.z), up * (G.summer ? 1.7 : 1), 26, U.uTime.value * 0.42);
-    return () => { trails.view(false); G.glow *= G.dim; SUM.uSide.value = side; lamps(0, cam); dive.you(lofi.pos, 0, 1, 0); };
+    return Object.assign(() => { trails.view(false); G.glow *= G.dim; SUM.uSide.value = side; lamps(0, cam); dive.you(lofi.pos, 0, 1, 0); }, { shadows: true }); // they have to be drawn again, for all of the valley
   }
   const was = wonders.map(w => [w.lit, w.called, w.cracked]), g = lofi.group, p = g.position.clone(), q = g.quaternion.clone(); wonders.forEach((w, k) => { w.lit = small.lit[k] && (small.mine?.[k] || trails.since(k) >= 0) ? w.lit || LONG_AGO() : 0; w.called = w.cracked = true; }); trails.view(true); const back = !!small.summer !== G.summer && turnTo(!!small.summer, small.at); const bug = odd.bug.as(!!small.summer); G.glow /= G.dim; const side = SUM.uSide.value; SUM.uSide.value = 0; lamps(0, camera, cupOf(small.at, small.yaw)); G.glow *= G.dim; if (!small.mine?.[7]) { const e = smooth(-0.1, 1.4, trails.since(7)); SKY.uAur.value.z *= e; SKY.uAur.value.w *= e; } g.position.copy(small.at); g.quaternion.setFromAxisAngle(V(0, 1, 0), small.yaw);
   return () => { trails.view(false); bug(); wonders.forEach((w, k) => { [w.lit, w.called, w.cracked] = was[k]; }); SUM.uSide.value = side; if (back) back(); lamps(0, cam); g.position.copy(p); g.quaternion.copy(q); };
@@ -390,7 +390,7 @@ let bite = 0, after = 0; const behind = () => {
 const frame = now => {
   requestAnimationFrame(frame); if (W.paused) return; const dt = Math.min(G.state === 'shut' ? 0.2 : 0.05, (now - last) / 1000 || 0.016), gap = now - last; last = now; const t0 = performance.now(); if (!LEVEL.sure) behind(); step(dt); view.draw(); busy += performance.now() - t0; seen += gap; n++;
   if (after > 0) after--; else if (gap < 120) slow = gap > 24 ? slow + gap : Math.max(0, slow - gap * 0.5); if (slow > 1400 && view.level > 0) { if (view.cost(2) > 15) { plainer(); slow = -1500; } else slow = -8000; } // a browser held at 30 fps would not get better with a plainer picture
-  if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
+  if (meter && seen > 500) { meter.textContent = `${Math.round(n * 1000 / seen)} fps, ${(busy / n).toFixed(1)} ms of work, ${view.size.join(' x ')} on ${view.full.join(' x ')}, level ${view.level}, ${view.renderer.info.render.triangles.toLocaleString()} triangles`; seen = n = busy = 0; }
 };
 if (DEV) W.dev = (await import('./dev.js')).makeDev(W);
 step(0.016, { x: 0, y: 0, dx: 0, dy: 0, hold: false, taps: [] }); await warm.begin([...land.meshes, lofi.group, snow.m, dive.halo.m], k => far(0.55 + 0.45 * k)); view.cost(3);
