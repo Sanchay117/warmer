@@ -1,5 +1,9 @@
 # Warmer
 
+**Play it: https://warmer-lofi.vercel.app**
+
+[![A small yeti stands in a frozen valley at night, before a snowflake as tall as a house](game/public/card.jpg)](https://warmer-lofi.vercel.app)
+
 A five-minute mystery you play as Lofi the Yeti, in the browser. No wallet, no sign-up, no download.
 
 Everything in the valley froze asleep. Ten lanterns can wake it, and two of them are hidden. Light one, and something wakes up. Light four, and you can find out what is wrong with the sky. Light all ten, and the valley changes for good.
@@ -12,7 +16,7 @@ Turn the sound on.
 | Look around | Mouse | Right thumb |
 | Everything else | Hold Space | Hold the round button |
 
-There is no model, texture or sound file in this repository, only one picture for shared links. Lofi, the valley and the music are all made by its code, and drawn with Three.js.
+There is no model, texture or sound file in this repository, only two pictures of the game: one for shared links, one for the Sui explorer. Lofi, the valley and the music are all made by its code, and drawn with Three.js.
 
 Made for the [CLAY Hackathon III](https://hackathon.lofitheyeti.com/), Lofi the Yeti x Sui.
 

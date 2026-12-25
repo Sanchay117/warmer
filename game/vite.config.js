@@ -36,7 +36,7 @@ const api = {
 };
 
 // What a shared link shows. Whoever makes that little card wants the picture's whole address, and Vercel says at build time where the site will be. No og:url: some apps would open that one, and lose whose light it was that somebody sent.
-const home = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'warmer-brown-iota.vercel.app'}`, meta = (property, content) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' });
+const home = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'warmer-lofi.vercel.app'}`, meta = (property, content) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' });
 const card = {
   name: 'card', apply: 'build',
   transformIndexHtml: () => [meta('og:image', `${home}/card.jpg`), meta('og:image:width', '1200'), meta('og:image:height', '630'), meta('og:image:alt', 'A small yeti stands in a frozen valley at night, before a snowflake as tall as a house.'), { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' }, injectTo: 'head' }],
