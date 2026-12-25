@@ -78,4 +78,4 @@ Tests: `pnpm test` in `game/` (11 of them need `pnpm sky`, and are skipped witho
 | `game/server/valley.js`, `game/api/valley.js` | The one small server piece that holds the key and pays the fee |
 | `game/tools/` | Makes the models, publishes the contract, runs the private network |
 
-The code is under the [MIT licence](LICENSE). Lofi the Yeti isn't ours: he belongs to the Lofi project, which runs this hackathon.
+The code is under the [MIT licence](LICENSE). The step that makes the finished picture as large as the screen reads edges the way AMD's FidelityFX Super Resolution 1 does, also under the MIT licence; its notice is at the top of `game/src/fine.js`. Lofi the Yeti isn't ours: he belongs to the Lofi project, which runs this hackathon.
