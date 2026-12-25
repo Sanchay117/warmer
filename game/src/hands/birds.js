@@ -80,7 +80,7 @@ export const makeBirds = (scene, nests, far, { x, y, z }, P, eye) => {
   const face = (fwd, up, q) => { a2.copy(fwd).negate().normalize(); a0.copy(up).cross(a2).normalize(); a1.copy(a2).cross(a0); return q.setFromRotationMatrix(M.makeBasis(a0, a1, a2)); };
   const LONG = { flock: 1.15, seat: 1.9, orbit: 2.2, through: 2.3, home: 9, crowd: 5, head: 3.2 }, crownQ = new THREE.Quaternion(), headV = V(), headWas = V(); let jolt = 0;
   const o = {
-    m, list, crowd: 0, az: 0, burst: false, late: false, guest: null, sunny: 0, // crowd: 1 everybody in here goes up, 2 the ones outside come in as well, 0.5 only those who sit on the moon stay up. late: once they have been in the ending, they live in the tree. Whoever slept through it still has the whole way to the moon ahead. guest: tells one of them where the top of his head is
+    m, list, crowd: 0, az: 0, burst: false, late: false, day: false, guest: null, sunny: 0, // day: there is no moon to sit on, so everybody is at home in the tree. crowd: 1 everybody in here goes up, 2 the ones outside come in as well, 0.5 only those who sit on the moon stay up. late: once they have been in the ending, they live in the tree. Whoever slept through it still has the whole way to the moon ahead. guest: tells one of them where the top of his head is
     // Where a bird of this kind should be now. Returns how large.
     place(kind, b, t, cam, him, to) {
       if (kind === 'flock') { const k = t - BURST - b.late, w = lerp(1, 4.2, smooth(OFF + 1.3, OUT, k)); way(k, to).addScaledVector(right, (b.r1 - 0.5) * 5 * w + 0.5 * Math.sin(k * 2.3 + b.turn)).addScaledVector(front, (b.r2 - 0.5) * 4 * w); to.y += (b.r3 - 0.5) * 6 * w + 0.6 * Math.sin(k * 1.9 + b.turn * 2); return Math.max(b.size * 1.15, to.distanceTo(cam.position) * 0.0092); }
@@ -106,7 +106,7 @@ export const makeBirds = (scene, nests, far, { x, y, z }, P, eye) => {
       for (const b of list) {
         if (b.kind === 'through' && b.s === 0 && o.crowd < 2 && !o.late && !(t > b.back && b.comes)) continue; // gone
         // What it wants to do now
-        const want = b.first && t > b.launch + 1.7 ? (o.guest ? 'head' : 'home') : t > 0 && (o.crowd === 2 || (o.crowd === 1 && b.kind !== 'through') || (o.crowd === 0.5 && b.seat != null)) ? 'crowd' : t < b.launch || (o.late && b.seat == null) ? 'home' : t < BURST + b.late + OUT ? 'flock' : b.seat != null ? 'seat' : t > b.back && b.comes ? 'home' : b.stay ? 'orbit' : 'through';
+        const want = b.first && t > b.launch + 1.7 ? (o.guest ? 'head' : 'home') : t > 0 && (o.crowd === 2 || (o.crowd === 1 && b.kind !== 'through') || (o.crowd === 0.5 && b.seat != null)) ? 'crowd' : o.day || t < b.launch || (o.late && b.seat == null) ? 'home' : t < BURST + b.late + OUT ? 'flock' : b.seat != null ? 'seat' : t > b.back && b.comes ? 'home' : b.stay ? 'orbit' : 'through';
         if (want !== b.kind) { o.go(b, want); if (t > 40 && first) b.t0 = -99; }
         const e0 = clamp((clock - b.t0) / b.T, 0, 1), e = b.kind === 'flock' ? 1 - (1 - e0) ** 2.2 : e0 * e0 * (3 - 2 * e0), size = o.place(b.kind, b, t, cam, him, to); if (b.live && e < 1) { b.s0 = o.place('flock', b, t, cam, him, live); a1.copy(live); } else a1.copy(b.from).addScaledVector(b.fv, 0.8 * (1 - Math.exp(-(clock - b.t0) / 0.8)));
         const perch = b.kind === 'home' || b.kind === 'seat' || b.kind === 'head'; was.copy(b.p); b.p.lerpVectors(a1, to, e).addScaledVector(b.arc, Math.sin(Math.PI * e)); b.s = b.kind === 'through' ? Math.min(b.s0, size) : lerp(b.s0, size, e);
