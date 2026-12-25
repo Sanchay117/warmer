@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { isReal, kept, PATTERNS } from './real.mjs';
 
 if (/^\d+$/.test(process.argv[2] ?? '')) { // somebody in the seat makes a move
   const r = await fetch(`http://127.0.0.1:${process.argv[2]}/`, { method: 'POST', body: JSON.stringify(process.argv.slice(3)), signal: AbortSignal.timeout(110000) }).catch(e => ({ text: () => `The seat did not answer: ${e.message}` }));
@@ -17,6 +18,8 @@ const opt = Object.fromEntries(process.argv.slice(3).map(a => a.replace(/^--/, '
 const phone = !!opt.phone, [w, h] = (opt.size ?? (phone ? '390x844' : '1280x720')).split('x').map(Number), port = +(opt.port ?? 6001), out = path.resolve(opt.out === true || !opt.out ? `.shots/seat-${port}` : opt.out), log = path.resolve(opt.log === true || !opt.log ? path.join(out, 'moves.log') : opt.log); fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(path.dirname(log), { recursive: true });
 const url = new URL(opt.url ?? 'http://127.0.0.1:5198/'); url.searchParams.set('hold', ''); url.searchParams.set('fps', ''); // hold: it starts standing still. fps: gives this script a way in. The numbers themselves are hidden below.
 
+const real = await isReal(url); if (real) console.log('This may be the real sky, where only people belong. Whoever sits here can play, but their valley is not sent, and the last screen knows no number.');
+
 // ---------- a Chrome nobody has used before ----------
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-seat-')), chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, `--window-size=${w},${h}`, '--use-angle=metal', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const stop = () => { chrome.kill(); setTimeout(() => { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); process.exit(0); }, 600); }; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, stop); process.on('exit', () => chrome.kill());
@@ -24,13 +27,14 @@ const socket = await new Promise((ok, no) => { let text = ''; chrome.stderr.on('
 const ws = new WebSocket(socket); await new Promise(r => { ws.onopen = r; }); let id = 0; const waiting = new Map(), problems = [];
 ws.onmessage = e => {
   const m = JSON.parse(e.data); if (m.id) { const { ok, no } = waiting.get(m.id); waiting.delete(m.id); return m.error ? no(new Error(m.error.message)) : ok(m.result); }
-  if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push(m.params.args.map(a => a.value ?? a.description).join(' ')); if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') problems.push(m.params.entry.text);
+  if (m.method === 'Fetch.requestPaused' && !(real && kept(send, m.params))) send('Fetch.continueRequest', { requestId: m.params.requestId });
+  if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push(m.params.args.map(a => a.value ?? a.description).join(' ')); if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !(real && /api\/valley/.test(m.params.entry.url))) problems.push(m.params.entry.text);
 };
 const call = (method, params, sessionId) => new Promise((ok, no) => { waiting.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 const tab = async () => { const { targetId } = await call('Target.createTarget', { url: 'about:blank' }), { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true }); return (method, params = {}) => call(method, params, sessionId); };
 const run = (send, expression) => send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }).then(r => { if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; });
 const send = await tab(), desk = await tab(), ask = x => run(send, x); // desk: an empty page to lay the pictures out on
-await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); if (real) await send('Fetch.enable', PATTERNS);
 await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: phone ? 3 : 2, mobile: phone }); if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 
 // ---------- what they hear, in words ----------

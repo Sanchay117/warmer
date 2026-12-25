@@ -62,9 +62,9 @@ pnpm bake   # makes the models, once
 pnpm dev    # http://127.0.0.1:5199
 ```
 
-Like this it reads the valleys on testnet, but it can't save yours: that takes the server's key. To play with everything on your own computer, install Sui's tool (`brew install sui`) and run `pnpm sky` in a second terminal. It starts a private network with the contract, our first valley and eight made-up ones, and deletes it all when it stops.
+Like this it reads the valleys on testnet, but it can't save yours: that takes the server's key. To play with everything on your own computer, install Sui's tool (`brew install sui`) and run `pnpm sky` in a second terminal. It starts a private network with the contract, our first valley and eight made-up ones, writes about a gigabyte an hour, and deletes it all when it stops.
 
-Tests: `pnpm test` in `game/` (11 of them need `pnpm sky`), and `sui move test --path contract --build-env testnet` for the contract. `node test/play.mjs`, with `pnpm dev` running, plays the whole game in a real Chrome and says how smooth it was.
+Tests: `pnpm test` in `game/` (11 of them need `pnpm sky`, and are skipped without it), and `sui move test --path contract --build-env testnet` for the contract. `node test/play.mjs`, with `pnpm dev` running, plays the whole game in a real Chrome and says how smooth it was. In the real sky it leaves no valley behind.
 
 | Where | What |
 |---|---|

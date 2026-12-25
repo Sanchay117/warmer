@@ -5,16 +5,17 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isReal, kept, PATTERNS } from './real.mjs';
 
-const url = new URL(process.argv[2] ?? 'http://127.0.0.1:5199/'), wait = ms => new Promise(r => setTimeout(r, ms)); url.search = '?fps&at=after&lit=6';
+const url = new URL(process.argv[2] ?? 'http://127.0.0.1:5199/'), wait = ms => new Promise(r => setTimeout(r, ms)); url.search = '?fps&at=after&lit=6'; const real = await isReal(url);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-map-')), chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, '--use-angle=metal', '--no-first-run', '--no-default-browser-check', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 process.on('exit', () => { chrome.kill(); try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* Chrome is still writing there */ } }); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
 const ws = new WebSocket(await new Promise((ok, no) => { let text = ''; chrome.stderr.on('data', d => { text += d; const m = text.match(/DevTools listening on (ws:\S+)/); if (m) ok(m[1]); }); setTimeout(() => no(new Error('Chrome did not start')), 15000); })); await new Promise(r => { ws.onopen = r; });
-let id = 0, session; const waiting = new Map(); ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const { ok, no } = waiting.get(m.id); waiting.delete(m.id); if (m.error) no(new Error(m.error.message)); else ok(m.result); } };
+let id = 0, session; const waiting = new Map(); ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const { ok, no } = waiting.get(m.id); waiting.delete(m.id); if (m.error) no(new Error(m.error.message)); else ok(m.result); } else if (m.method === 'Fetch.requestPaused' && !(real && kept(send, m.params))) send('Fetch.continueRequest', { requestId: m.params.requestId }); };
 const send = (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId: session })); });
 const ask = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
 const open = async phone => {
-  session = undefined; const { targetId } = await send('Target.createTarget', { url: 'about:blank' }); ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true })); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  session = undefined; const { targetId } = await send('Target.createTarget', { url: 'about:blank' }); ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true })); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); if (real) await send('Fetch.enable', PATTERNS);
   await send('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1024, height: phone ? 664 : 768, deviceScaleFactor: 2, mobile: !!phone }); if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.navigate', { url: url.href }); for (let i = 0; i < 300 && !await ask("!!(window.W?.ready && W.G.state === 'play' && W.G.t > 1.2 && W.valleys.below)").catch(() => false); i++) await wait(100); return targetId;
 };

@@ -5,10 +5,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isReal, kept, PATTERNS } from './real.mjs';
 
 const opt = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')).map(([k, ...v]) => [k, v.join('=') || true]));
 const [w, h] = (opt.size ?? (opt.phone ? '390x844' : '1280x720')).split('x').map(Number), goal = +(opt.goal ?? 4), wait = ms => new Promise(r => setTimeout(r, ms));
 const url = new URL(opt.url ?? 'http://127.0.0.1:5199/'); url.searchParams.set('fps', ''); for (const k of ['level', 'at', 'lit']) if (opt[k]) url.searchParams.set(k, opt[k]);
+const real = await isReal(url); if (real) console.log('This may be the real sky, where only people belong. The robot plays, but its valley is not sent.');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'warmer-')), chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, `--window-size=${w},${h}`, '--use-angle=metal', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 process.on('exit', () => { chrome.kill(); try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* Chrome is still writing there */ } }); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1)); // also when this script itself fails, or is stopped
 const stop = code => { chrome.kill(); setTimeout(() => { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); process.exit(code); }, 600); };
@@ -18,15 +20,15 @@ const ws = new WebSocket(socket); await new Promise(r => { ws.onopen = r; });
 let id = 0, asked = 0, session; const waiting = new Map(), problems = [];
 ws.onmessage = e => {
   const m = JSON.parse(e.data); if (m.id) { const { ok, no } = waiting.get(m.id); waiting.delete(m.id); return m.error ? no(new Error(m.error.message)) : ok(m.result); }
-  if (m.method === 'Fetch.requestPaused') { const { requestId } = m.params; asked++; if (opt.sui === 'gone' || (opt.sui === 'lost' && asked > 1)) send('Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' }); else if (opt.sui === 'off') send('Fetch.fulfillRequest', { requestId, responseCode: 501, body: Buffer.from('{"error":"not on Sui"}').toString('base64') }); else setTimeout(() => send('Fetch.continueRequest', { requestId }), opt.sui === 'slow' ? 7000 : 0); }
-  if (opt.sui && /api\/valley|Failed to load resource/.test(m.params?.entry?.text + m.params?.entry?.url)) return; // Chrome says so itself when an answer doesn't come, and here that is on purpose
+  if (m.method === 'Fetch.requestPaused' && !(real && kept(send, m.params))) { const { requestId } = m.params; asked++; if (opt.sui === 'gone' || (opt.sui === 'lost' && asked > 1)) send('Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' }); else if (opt.sui === 'off') send('Fetch.fulfillRequest', { requestId, responseCode: 501, body: Buffer.from('{"error":"not on Sui"}').toString('base64') }); else setTimeout(() => send('Fetch.continueRequest', { requestId }), opt.sui === 'slow' ? 7000 : 0); }
+  if ((opt.sui || real) && /api\/valley|Failed to load resource/.test(m.params?.entry?.text + m.params?.entry?.url)) return; // Chrome says so itself when an answer doesn't come, and here that is on purpose
   if (m.method === 'Runtime.exceptionThrown') problems.push('crash: ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
   if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) problems.push(m.params.type + ': ' + m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 300));
   if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') problems.push('page: ' + m.params.entry.text);
 };
 const send = (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId: session })); });
 const { targetId } = await send('Target.createTarget', { url: 'about:blank' }); ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }));
-await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); if (opt.sui) await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/valley*' }] });
+await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); if (opt.sui || real) await send('Fetch.enable', PATTERNS);
 await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: opt.phone ? 3 : 2, mobile: !!opt.phone }); if (opt.phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 const ask = async expression => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
 
