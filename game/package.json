@@ -8,19 +8,14 @@
   "scripts": {
     "dev": "vite --port 5199 --strictPort",
     "sky": "node tools/sky.mjs",
-    "bake": "rm -rf public/m; mkdir -p public/m; for m in head headlow trunk mitt snowman horse; do node tools/bake-hands.mjs $m & done; wait",
+    "bake": "rm -rf public/m; mkdir -p public/m; p=; for m in head headlow trunk mitt snowman horse; do node tools/bake-hands.mjs $m & p=\"$p $!\"; done; for q in $p; do wait $q || exit 1; done",
     "build": "pnpm bake && vite build",
     "test": "node --test test/*.test.js",
     "test:play": "node test/play.mjs"
   },
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "12.30.1",
-      "onFail": "download"
-    }
+  "engines": {
+    "node": "24.x"
   },
-  "packageManager": "pnpm@12.30.1",
   "dependencies": {
     "@mysten/sui": "^3.2.0",
     "three": "^0.188.0"
