@@ -34,14 +34,14 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
   const fine = mat(FINE, { tCol: { value: null }, uIn: { value: new THREE.Vector2() }, uSharp: { value: 0.5 }, uGrain: { value: GRAIN }, uTime: U.uTime });
   const quad = new FullScreenQuad(), pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
 
-  let main, hdr, low, done, chain = [], level = 3, W = 0, H = 0, wide = 0, tall = 0, held = null; // done: the finished picture, if there is still a step to come that makes it larger
+  let main, hdr, low, done, chain = [], level = 3, W = 0, H = 0, wide = 0, tall = 0, held = null, kept = 0; // done: the finished picture, if there is still a step to come that makes it larger. held, kept: the samples and the level it settled on
   const samples = () => held ? Math.max(2, Math.min(held, LEVELS[level].msaa)) : held ?? LEVELS[level].msaa;
   const half = { type: THREE.HalfFloatType, depthBuffer: false }, thin = (w, h, mp) => { const k = Math.min(0.5, Math.sqrt(mp * 1e6 / (w * h))); return new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), half); }; // for the air: at most half as wide
   const build = () => {
     const q = LEVELS[level], box = canvas.getBoundingClientRect(), cw = Math.max(2, box.width || innerWidth), ch = Math.max(2, box.height || innerHeight);
-    const most = devicePixelRatio || 1, k = Math.min(most, Math.sqrt(q.mp * 1e6 / (cw * ch))), large = Math.min(most, k * Math.sqrt(q.more)), enlarge = large > k * 1.15;
+    const most = devicePixelRatio || 1, per = mp => Math.min(most, Math.sqrt(mp * 1e6 / (cw * ch))), k = per(q.mp), as = LEVELS[Math.max(level, kept)], large = per(as.mp * as.more), enlarge = large > k * 1.15; // the canvas stays as large as on the level it settled on, however plain the picture gets
     W = Math.max(2, Math.round(cw * k)); H = Math.max(2, Math.round(ch * k)); wide = enlarge ? Math.round(cw * large) : W; tall = enlarge ? Math.round(ch * large) : H;
-    renderer.setSize(wide, tall, false); for (const t of [main, hdr, low, done, ...chain]) { t?.depthTexture?.dispose(); t?.dispose(); }
+    if (canvas.width !== wide || canvas.height !== tall) renderer.setSize(wide, tall, false); for (const t of [main, hdr, low, done, ...chain]) { t?.depthTexture?.dispose(); t?.dispose(); }
     main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: samples(), depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
     hdr = new THREE.WebGLRenderTarget(W, H, half); low = thin(W, H, q.air); chain = []; done = enlarge ? new THREE.WebGLRenderTarget(W, H, half) : null; fine.uniforms.tCol.value = done?.texture; fine.uniforms.uIn.value.set(W, H); grade.uniforms.uGrain.value = enlarge ? 0 : GRAIN;
     for (let i = 1; i < 6; i++) chain.push(new THREE.WebGLRenderTarget(Math.max(1, W >> i), Math.max(1, H >> i), half));
@@ -86,7 +86,7 @@ export const makeView = (canvas, { air: airCode = AIR, join: joinCode = JOIN, un
     both() { const g = grade.uniforms, was = fine.uniforms.tCol.value; g.tCol.value = main.texture; pass(grade, low); g.tCol.value = hdr.texture; pass(grade, null); fine.uniforms.tCol.value = hdr.texture; pass(fine, null); fine.uniforms.tCol.value = was; },
     get samples() { return [samples(), Math.min(2, samples())]; }, // of the picture, and of peep()
     // From here on a plainer picture has fewer pixels, and never fewer than two samples if it had any. For a number of samples it hasn't seen yet, the graphics driver of a Mac or an iPhone builds every shader again, and the picture stands still for a second or more. Two it has seen: peep() uses them.
-    settle() { held = LEVELS[level].msaa; },
+    settle() { held = LEVELS[level].msaa; kept = level; },
     // How many ms one picture takes, and the graphics card is waited for. A card that had little to do runs slowly, and speeds up only after a dozen pictures. So this goes on until n in a row were no faster than the best one, or until one took no more than `most`, or none can any more. first: what has to be drawn before it, every time
     cost(n = 6, first, most = 0) {
       const gl = renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), began = performance.now(); let best = 1e9; renderer.setRenderTarget(null); wait();

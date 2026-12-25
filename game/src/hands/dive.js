@@ -33,7 +33,8 @@ export const makeDive = (view, scene, lofi, land, hide, wonders) => {
     disc, halo, sparks, deep: false, same: false, // same: he looks into his own valley (main.js). deep: past the point where the small valley has become the real one
     // small: the valley in his hands. at: where somebody stands in it, lit: which lanterns burn. null: nobody was here before, there is only the light.
     held(k, dt, small) { // k: how bright
-      const e = clamp(1 - own.uK.value, 0, 1); halo.set(lofi.cup, k * lerp(0.25, 1, e), 0.42); dots.uK.value = k * e; dots.uH.value = view.size[1];
+      const e = clamp(1 - own.uK.value, 0, 1); halo.set(lofi.cup, k * lerp(0.25, 1, e), 0.42, 0, 0.2 * smooth(0.2, 0.9, lofi.shut)); // around closed hands, not across half of the fingers
+      dots.uK.value = k * e; dots.uH.value = view.size[1];
       for (let i = 0; i < n; i++) { if (small) { shrink(t0.copy(i ? wonders[i - 1].at : small.at), t1); t1.y = lofi.cup.y + 0.004; t1.toArray(pos, i * 3); } on[i] += ((!small ? 0 : i ? (small.lit[i - 1] ? 1 : 0) : 0.7) - on[i]) * (1 - Math.exp(-dt * 3)); }
       g.attributes.position.needsUpdate = g.attributes.aOn.needsUpdate = true; sparks.visible = halo.m.visible = k > 0.003 && !D.deep;
     },
