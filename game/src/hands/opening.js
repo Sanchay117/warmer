@@ -21,7 +21,7 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
   // How much higher he has to be so that the hills don't hide his mouth
   const clear = () => { const c = cam.position, m = V(0, -0.20, -0.30).applyMatrix4(giant.g.headAt.matrixWorld), dx = m.x - c.x, dz = m.z - c.z, d = Math.hypot(dx, dz), a0 = Math.atan2(dx, dz); let top = -1; for (const a of [-0.2, -0.1, 0, 0.1, 0.2]) for (let r = 8; r < 440; r *= 1.14) top = Math.max(top, (land.H(c.x + Math.sin(a0 + a) * r, c.z + Math.cos(a0 + a) * r) - c.y) / r); return c.y + (top + 0.015) * d - m.y; };
   const o = {
-    az: 0, sun: V(-0.16, 0.74, -0.65).normalize(), choir: 0, t: 0, fallen: 0, beat: 0, look: null, // look: something nearer to him than the valley
+    az: 0, sun: V(-0.16, 0.74, -0.65).normalize(), choir: 0, t: 0, fallen: 0, beat: 0, late: 0, look: null, // look: something nearer to him than the valley. late: how much of his smile is still there from the scene before
     // Which way he turns to see the place where the two hands meet. p: from where.
     aim(p = lofi.pos) { o.az = Math.atan2(p.x - crack.x, p.z - crack.z); o.sun.copy(crack).sub(p).normalize(); return o.az; },
     // The direction to keep clear, seen from p: between the place where they meet and where his whole face will be
@@ -41,14 +41,14 @@ export const makeOpening = ({ S, SKY, sky, giant, lofi, land, cam, sound, rig, s
       once(5, 11, () => { sound.whoosh(0.5, 1.2); sound.thud(0.6); }); for (let i = 0; i < 4; i++) once(6 + i, 12.4 + i * 1.05, () => { sound.tone({ f: 54, slideTo: 38, v: 0.34, a: 0.01, d: 0.3, wet: 0.3 }); sound.tone({ f: 48, slideTo: 36, v: 0.24, a: 0.01, d: 0.3, at: 0.26, wet: 0.3 }); }); once(10, 14.3, () => { f.blink = 1; });
       once(11, 16.7, () => { sound.rumble(0.9, 6); rig.shake = 0.10; [38, 45, 50, 57, 62, 66, 69, 74, 78, 81].forEach((m, i) => sound.note(m, { v: 0.15, warm: 1, long: 4, at: 0.3 + i * 0.34 })); }); once(12, 18.6, () => { sound.glitter(0.05, 8); }); once(13, 24.6, () => { sound.breathe(0.35, 1.6, false); }); once(14, 27.8, () => { [50, 57, 62, 66, 74, 78].forEach((m, i) => sound.note(m, { v: 0.16, warm: 1, long: 4, at: i * 0.14 })); });
       if (t > 1.6 && t < 5.2 && Math.random() < dt * 60) { const p = lofi.pos; sparks.spawn(V(p.x + (Math.random() - 0.5) * 16, p.y + 7 + Math.random() * 5, p.z + (Math.random() - 0.7) * 16), V((Math.random() - 0.5) * 0.4, -1.5, 0), 2.6, 0.12 + Math.random() * 0.2, [0.16, 0.2, 0.28], -2.2); } // snow shaken off the sky
-      if (t < 10.4) { giant.root.visible = false; return; }
+      o.late = 1; if (t < 10.64) { giant.root.visible = false; return; } // from then on he slides in from the side
       const found = smooth(12.7, 13.1, t), peek = OPEN.peek(t); o.face(dt, peek, { carry: true, lift: 1, bow: 0.35 }); const look = lofi.cup.clone(); look.x += (1 - found) * 260 * Math.sin((t - 11.3) * 3.4); look.z += (1 - found) * 120; giant.watch(look, peek > 0.5 ? 1 : 0);
       f.shared.uPupil.value = lerp(0.42, 0.55, smooth(13, 14, t)); f.lid = lerp(lerp(1.0, 1.32, found), 1.55, smooth(17, 20, t)); f.kind = lerp(0.1, 0.36, smooth(17, 20, t)); f.open = OPEN.wide(t); f.smile = OPEN.smile(t); f.shared.uBowl.value = smooth(17, 22, t);
     },
     // p: how far the two of them have closed their hands, 0 to 1
     close(p, dt, big) {
       o.t = 99; o.shut = p; o.knobs(SHUT, p); o.choir = 0.5 * (1 - p); const f = giant.face, peek = SHUT.peek(p); if (p >= 1) { giant.root.visible = false; return; }
-      o.face(dt, peek, { carry: true, lift: 1, bow: 0.35, ...big }); giant.watch(lofi.cup, peek > 0.5 ? 1 : 0); f.lid = lerp(lerp(1.4, 1.25, peek), 0.0, smooth(0.86, 0.98, p)); f.kind = lerp(0.36, 0.16, peek); f.open = 0; f.smile = 0.09; f.shared.uPupil.value = 0.56; f.shared.uBowl.value = 1 - smooth(0.2, 0.7, p);
+      o.face(dt, peek, { carry: true, lift: 1, bow: 0.35, ...big }); giant.watch(lofi.cup, peek > 0.5 ? 1 : 0); o.late *= Math.exp(-dt * 3); f.lid = lerp(lerp(1.4 + 0.15 * o.late, 1.25, peek), 0.0, smooth(0.86, 0.98, p)); f.kind = lerp(0.36, 0.16, peek); f.open = OPEN.wide(99) * o.late; f.smile = 0.09 + 0.01 * o.late; f.shared.uPupil.value = 0.56; f.shared.uBowl.value = 1 - smooth(0.2, 0.7, p);
     },
     // t: seconds since the light came. quiet: straight to how it is afterwards, without a sound
     warm(t, dt, quiet) {

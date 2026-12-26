@@ -205,9 +205,9 @@ void main(){ vec3 c = texture2D(tCol, vUv).rgb * .5; for (int i = 0; i < 4; i++)
 export const UP = /* glsl */`precision highp float; varying vec2 vUv; uniform sampler2D tCol; uniform vec2 uPx; uniform float uGain;
 void main(){ vec3 c = texture2D(tCol, vUv).rgb * 4.; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) if (i != 0 || j != 0) c += texture2D(tCol, vUv + vec2(i, j) * uPx).rgb * (i == 0 || j == 0 ? 2. : 1.); gl_FragColor = vec4(c / 16. * uGain, 1.); }`;
 
-// Last step: glow, colour, frost at the edges, and the ice he wakes up in
+// Last step: glow, colour, frost at the edges, and the ice he wakes up in. uWhite: light that floods the picture from just below the middle outwards
 export const GRADE = /* glsl */`
-precision highp float; varying vec2 vUv; uniform sampler2D tCol, tGlow; uniform vec2 uPx; uniform float uExp, uAspect, uTime, uFade, uFrost, uIce, uIceGlow, uGrain; uniform vec3 uCrack[4]; uniform float uBreak;
+precision highp float; varying vec2 vUv; uniform sampler2D tCol, tGlow; uniform vec2 uPx; uniform float uExp, uAspect, uTime, uFade, uWhite, uFrost, uIce, uIceGlow, uGrain; uniform vec3 uCrack[4]; uniform float uBreak;
 ${NOISE}
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
@@ -241,7 +241,7 @@ void main(){
   c *= uExp; c *= 1. - .5 * smoothstep(.25, .95, length((vUv - .5) * vec2(uAspect * .72, 1.)));
   float fr = uFrost * smoothstep(.30, .62, length((vUv - .5) * vec2(1.25, 1.)) + (N1(vec3(q * 6., 3.)) - .5) * .35); c = mix(c, vec3(.10,.17,.27) * (.6 + N1(vec3(q * 22., 5.))), fr * .75);
   c = mix(c, pane, uIce * (1. - gone)); c += line * gone * uIce * .02;
-  c = aces(c * uFade); float l = dot(c, vec3(.2126, .7152, .0722));
+  q.y += .13; c = aces(c * uFade + uWhite * vec3(1., .78, .50) / (dot(q, q) + .012)); float l = dot(c, vec3(.2126, .7152, .0722));
   c = mix(vec3(l), c, 1.1) + vec3(-.004, .001, .011) * (1. - l) * uFade;
   c = pow(max(c, 0.), vec3(1. / 2.2)) + (h(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * uGrain;
   gl_FragColor = vec4(c, 1.);
