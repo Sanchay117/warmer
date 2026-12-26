@@ -317,7 +317,7 @@ const lamps = (dt, camera, cup = lofi.cup, ember = G.state === 'play' ? 1 : 0.4,
 // ---------- every frame ----------
 const topAt = new THREE.Matrix4(), one = V(), crown = (p, q) => { lofi.group.updateWorldMatrix(false, false); topAt.multiplyMatrices(lofi.group.matrixWorld, lofi.headAt.matrix).decompose(p, q, one); p.add(V(0, 0.285, 0.05).applyQuaternion(q)); }; // the top of his head
 const step = (dt, i = input.read()) => {
-  U.uTime.value += dt; G.time += dt; G.t += dt; const T = U.uTime.value; pose.want.set(0, 0, 0); pose.face = null; pose.shut = pose.lift = pose.bow = pose.roll = pose.offer = pose.lean = pose.twist = 0; pose.spin = false; pose.tel = pose.air = null; G.gaze = null;
+  U.uTall.value = view.size[1]; U.uTime.value += dt; G.time += dt; G.t += dt; const T = U.uTime.value; pose.want.set(0, 0, 0); pose.face = null; pose.shut = pose.lift = pose.bow = pose.roll = pose.offer = pose.lean = pose.twist = 0; pose.spin = false; pose.tel = pose.air = null; G.gaze = null;
   i.press = i.y > 0.5 && !G.ahead; if (i.y > 0.5) G.ahead = true; else if (i.y < 0.3) G.ahead = false; // press: he has just now pushed forward
   if (G.focus && !i.hold) { if (!input.touch) document.querySelector(G.focus)?.focus({ preventScroll: true }); G.focus = null; }
   G.stroll = G.free && !G.glide && lofi.vel.lengthSq() > 9 ? (G.stroll ?? 0) + dt : 0; // how long he has been walking without a break: then he takes longer steps

@@ -45,7 +45,7 @@ export const makeWaterfall = (scene, land, [x, z]) => {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aOwn', new THREE.Float32BufferAttribute(own, 4)); geo.setAttribute('aRoot', new THREE.Float32BufferAttribute(root, 3)); geo.setIndex(idx); geo.computeVertexNormals();
   { const n = geo.attributes.normal, a = V(), b = V(); for (const [o, NQ, NL] of seams) for (let k = 0; k <= NL; k++) { const i = o + k * (NQ + 1), j = i + NQ; a.fromBufferAttribute(n, i).add(b.fromBufferAttribute(n, j)).normalize(); n.setXYZ(i, a.x, a.y, a.z); n.setXYZ(j, a.x, a.y, a.z); } }
 
-  const uni = { uT: { value: 0 }, uClimb: { value: -9 }, uFront: { value: -9 }, uCrown: { value: -9 }, uRise: { value: 0 }, uFlow: { value: 0 }, uLan: { value: new THREE.Vector4(0, 2, 8, 0) }, uMoon: U.uMoon, uNight: SKY.uMoonK, uDay: SKY.uOut, uLow: { value: 0 }, uH: { value: 720 }, uTime: U.uTime, tN: U.tN, ...SUM };
+  const uni = { uT: { value: 0 }, uClimb: { value: -9 }, uFront: { value: -9 }, uCrown: { value: -9 }, uRise: { value: 0 }, uFlow: { value: 0 }, uLan: { value: new THREE.Vector4(0, 2, 8, 0) }, uMoon: U.uMoon, uNight: SKY.uMoonK, uDay: SKY.uOut, uLow: { value: 0 }, uH: U.uTall, uTime: U.uTime, tN: U.tN, ...SUM };
   const ice = only(new THREE.MeshStandardMaterial({ roughness: 0.3, side: THREE.DoubleSide }), 'here');
   ice.onBeforeCompile = s => {
     Object.assign(s.uniforms, uni);
@@ -122,7 +122,7 @@ export const makeWaterfall = (scene, land, [x, z]) => {
       sound.tone({ f: 70, slideTo: 34, v: 0.42, a: 0.01, d: 1.1, at: GO, wet: 0.4 }); [50, 57, 62, 66, 69, 73, 76, 81, 86, 90, 93].forEach((m, i) => sound.note(m, { v: 0.13, warm: 0.8, long: 2.4, at: over - 0.5 + i * 0.16 }));
     },
     update(dt, T, cam, sparks, sound, lofi) {
-      const t = w.lit, day = SKY.uOut.value; uni.uT.value = t; uni.uClimb.value = t > 0 ? lerp(-6, 30, smooth(0.5, 5.8, t)) : -9; uni.uFront.value = t > 0 ? front(t) : -9; uni.uCrown.value = t > GO ? crown(t) - 2 : -9; uni.uFlow.value = smooth(GO, GO + 0.9, t); uni.uRise.value = 0.16 * smooth(2.4, 5.6, t) + 0.84 * smooth(GO, over, t); uni.uLan.value.w = lantern.power * 2.2; uni.uH.value = innerHeight; uni.uLow.value = smooth(0, 0.5, day); // when the sky opens it sinks, or it would run right across his face
+      const t = w.lit, day = SKY.uOut.value; uni.uT.value = t; uni.uClimb.value = t > 0 ? lerp(-6, 30, smooth(0.5, 5.8, t)) : -9; uni.uFront.value = t > 0 ? front(t) : -9; uni.uCrown.value = t > GO ? crown(t) - 2 : -9; uni.uFlow.value = smooth(GO, GO + 0.9, t); uni.uRise.value = 0.16 * smooth(2.4, 5.6, t) + 0.84 * smooth(GO, over, t); uni.uLan.value.w = lantern.power * 2.2; uni.uLow.value = smooth(0, 0.5, day); // when the sky opens it sinks, or it would run right across his face
       fall.visible = t < over + 3; fall.castShadow = t < GO + 1.5; water.visible = t > GO; w.light1 = smooth(1.5, 6, t) * 0.35 + 0.65 * smooth(GO, over, t); GROUND.uFall.value.set(x, y0 + 5.5, z + 1, 1.25 * w.light1 * (1 - day));
       SKY.uAur.value.set(x, z, 620 * smooth(over + 0.7, over + 9.5, t), smooth(over + 0.7, over + 5, t) * (1 - day) * (1 - smooth(0.02, 0.4, SKY.uSeam.value)));
       const d = Math.hypot(cam.position.x - x, cam.position.y - y0 - 4, cam.position.z - z); w.near = uni.uFlow.value / (1 + (d / 15) ** 2);

@@ -24,6 +24,7 @@ const noiseBlock = () => {
 
 // Values every shader shares. Lights in the air: xyz and strength, then colour.
 export const U = {
+  uTall: { value: 720 }, // how many pixels tall the picture is drawn. Points of light need it, and it isn't the height of the window: a sharp screen draws more than that
   tN: { value: noiseBlock() }, uTime: { value: 0 }, uGust: { value: 0.4 }, uDawn: { value: 0 }, uFirst: { value: 0 },
   uMoon: { value: new THREE.Vector3(-0.8, 0.5, 0.3).normalize() },
   uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -999, 0, 0)) },

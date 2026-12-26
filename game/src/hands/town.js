@@ -69,7 +69,7 @@ export const makeTown = (scene, land, [x, z]) => {
 
   // Smoke. Every chimney has its own few puffs, and they have no memory: where one is follows from the time.
   const NP = 30, sp = [], ss = []; for (const t of tops) for (let i = 0; i < NP; i++) { sp.push(t.p.x, t.p.y, t.p.z); ss.push((i + rnd() * 0.6) / NP, rnd(), t.when, t.base); }
-  const sg = new THREE.BufferGeometry(), puff = { uTime: U.uTime, uLit: { value: 0 }, uH: { value: 720 }, uBlow: { value: 0 }, uOut: SKY.uOut, ...SUM }; sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 4));
+  const sg = new THREE.BufferGeometry(), puff = { uTime: U.uTime, uLit: { value: 0 }, uH: U.uTall, uBlow: { value: 0 }, uOut: SKY.uOut, ...SUM }; sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 4));
   const smoke = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: puff, transparent: true, depthWrite: false, vertexShader: `attribute vec4 aS; uniform float uTime, uLit, uH, uBlow, uOut; varying vec4 vC; varying float vS; ${GATE}
     void main(){ float age = fract(uTime * .072 + aS.x), a = aS.y * 40., on = max(aS.w, .9 * smoothstep(0., 2.5, uLit - aS.z)); vec3 p = position + vec3(0., age * (3.6 + 1.2 * aS.y), 0.); p.xz += vec2(sin(a + age * 4.), cos(a * 1.3 + age * 3.4)) * (.03 + .40 * age * age) + vec2(.10, .85) * uBlow * age * age * 2.6;
       float b = beyond(p), day = max(b, uOut), warm = smoothstep(.16, 0., age) * smoothstep(0., 1., uLit - aS.z); vC = vec4(mix(vec3(.115,.150,.235), vec3(.74,.78,.84), day) + vec3(.55,.24,.07) * warm * (1. - day), on * smoothstep(0., .05, age) * pow(1. - age, 1.3) * mix(.34, .26, day)); vS = a;
@@ -84,7 +84,7 @@ export const makeTown = (scene, land, [x, z]) => {
     stand: feet, gaze: first, least: 11.6,
     light(sound) { for (const t of tops) { const m = [62, 66, 69, 71, 74, 78, 81][Math.floor(t.when * 1.7) % 7]; sound.note(m, { v: 0.085, warm: 0.7, long: 2.2, at: t.when }); } for (let i = 0; i < 4; i++) sound.bell(10.2 + i * 2.1, i ? 0.8 : 1); },
     update(dt, T, cam) {
-      GROUND.uTown.value.set(y, w.lit); puff.uLit.value = w.lit; puff.uH.value = innerHeight; const wind = GROUND.breath; puff.uBlow.value = wind; glow.value[0].set(lamp.x, lamp.y, lamp.z, lantern.power * 2.2); glassM.emissiveIntensity = 0.28 * smooth(1, 4, w.lit);
+      GROUND.uTown.value.set(y, w.lit); puff.uLit.value = w.lit; const wind = GROUND.breath; puff.uBlow.value = wind; glow.value[0].set(lamp.x, lamp.y, lamp.z, lantern.power * 2.2); glassM.emissiveIntensity = 0.28 * smooth(1, 4, w.lit);
       turned = lerp(turned, clamp(wind * 3, -1, 1), 1 - Math.exp(-dt * 2.2)); cock.rotation.y = turned * Math.PI / 2 + 0.16 * Math.sin(T * 3.1) * (1 - Math.abs(turned) * 0.6);
     } };
   return w;

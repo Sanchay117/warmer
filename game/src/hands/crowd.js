@@ -91,7 +91,7 @@ export const makeCrowd = (scene, land, geo, [x, z], sky) => {
     mesh.userData.left = of; }
 
   // The small lights in their hands
-  const lg = new THREE.BufferGeometry(), lp = new THREE.BufferAttribute(new Float32Array(n * 3), 3), lk = new THREE.BufferAttribute(new Float32Array(n), 1), dots = { uH: { value: 720 }, uTime: U.uTime, ...SUM }; lg.setAttribute('position', lp); lg.setAttribute('aK', lk);
+  const lg = new THREE.BufferGeometry(), lp = new THREE.BufferAttribute(new Float32Array(n * 3), 3), lk = new THREE.BufferAttribute(new Float32Array(n), 1), dots = { uH: U.uTall, uTime: U.uTime, ...SUM }; lg.setAttribute('position', lp); lg.setAttribute('aK', lk);
   const lights = new THREE.Points(lg, new THREE.ShaderMaterial({ uniforms: dots, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float aK; uniform float uH; varying float vK; ${GATE} void main(){ vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; vK = aK * (1. - beyond(position)) * mix(.35, 1., smoothstep(420., 60., -v.z)); gl_PointSize = max(.95 * uH / -v.z, 2.5) * step(.001, vK); }`, fragmentShader: 'varying float vK; void main(){ float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4((vec3(1., .84, .56) * exp(-r * r * 90.) * 6. + vec3(1., .5, .18) * exp(-r * 6.) * .38) * vK * smoothstep(1., .7, r), 1.); }' })); lights.frustumCulled = false; lights.renderOrder = 4; scene.add(lights);
   // What they throw on the snow, painted from above
   const PX = 128, WIDE = 27, paint = new Uint8Array(PX * PX), sum = new Float32Array(PX * PX), tex = new THREE.DataTexture(paint, PX, PX, THREE.RedFormat, THREE.UnsignedByteType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true; GROUND.tCrowd.value = tex; let painted = -1;
@@ -109,7 +109,7 @@ export const makeCrowd = (scene, land, geo, [x, z], sky) => {
       for (const [m, a] of [[38, 0], [50, 0.05], [57, 0.12], [62, 0.2], [69, 0.3], [74, 0.42]]) sound.note(m, { v: 0.17, warm: 0.9, long: 3.6, at: UP + 0.35 + a });
     },
     update(dt, T, cam, sparks, sound, lofi) {
-      const t = w.lit, him = lofiHead.copy(lofi.pos); him.y += 1.75; dots.uH.value = innerHeight; let all = 0; const raise = 1.15 * w.raise, cx = cam.position.x, cz = cam.position.z, hx = lofi.pos.x - cx, hz = lofi.pos.z - cz, hh = hx * hx + hz * hz || 1;
+      const t = w.lit, him = lofiHead.copy(lofi.pos); him.y += 1.75; let all = 0; const raise = 1.15 * w.raise, cx = cam.position.x, cz = cam.position.z, hx = lofi.pos.x - cx, hz = lofi.pos.z - cz, hh = hx * hx + hz * hz || 1;
       if (t > 0 && !w.cracked && t > TURN) { w.cracked = true; for (let i = 0; i < 4; i++) sound.step('snow', 1); }
       if (t > UP + 2.6 && !w.sighed && t < UP + 4) { w.sighed = true; sound.breathe(0.5, 3); }
       const sigh = t > UP + 2.6 && t < UP + 7 ? t - UP - 2.6 : -1; // his breath goes over them, and every flame bends
