@@ -24,6 +24,7 @@ test('closing your hands sends the lanterns in order and whole metres, and the e
 test('holding ours, or your own from before, is said as it is', async () => {
   const at = async (below, was) => { const w = world(m => m === 'GET' ? [200, { ...base, newest: below, me: was ? of(was, { holder: null }) : null }] : [200, { ...base, me: of(below.number + 1), below }], was ? { sky: '0xa', number: was } : {}); await w.v.start(); await w.v.keep([0, 1, 2, 3], 0, 0); return w.v.ending; };
   assert.match(await at(of(1)), /In your hands is number 1\. We lit that one ourselves/); assert.match(await at(of(9), 9), /In your hands is number 9, your own, from 2 hours ago\./);
+  assert.match(await at(of(9, { lanterns: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], summer: NOW })), /Somebody lit all ten lanterns there, 2 hours ago, and then summer came\. Whoever/, 'he has just seen it in the snow');
 });
 
 test('coming back: somebody holds yours, or nobody does yet', async () => {
