@@ -2,6 +2,8 @@
 
 **Play it: https://warmer-lofi.vercel.app**
 
+**Watch it: https://youtu.be/jUaQlADBGnI** (3:40, and it gives away the ending, so play first)
+
 [![A small yeti stands in a frozen valley at night, before a snowflake as tall as a house](game/public/card.jpg)](https://warmer-lofi.vercel.app)
 
 A five-minute mystery you play as Lofi the Yeti, in the browser. No wallet, no sign-up, no download.
@@ -43,6 +45,9 @@ The light in Lofi's hands is a valley: the one the player before you left behind
 | Published on 25 Dec 2026 | [6RhxMaHR...8gCqZh75](https://suiscan.xyz/testnet/tx/6RhxMaHRastNktWEgYn1FU2i6VRx3zK7cVHw8gCqZh75) |
 | The sky: the one object everybody shares. It holds the newest valley. | [0xbaadffa1...2aba075b](https://suiscan.xyz/testnet/object/0xbaadffa1a0000361e5627aa2d5740dc3b2e17be759570409ae57d6852aba075b) |
 | Valley 1. It is ours, and it says so. | [0x22688a7a...5a215e19](https://suiscan.xyz/testnet/object/0x22688a7ad26283b2ad8c379d232d0d1a200cea8b149a74011a288bf05a215e19) |
+| Valleys 2, 3 and 4, from the first games on the live site. We played there too. | [0xb8cf4071...b3b3eb2c](https://suiscan.xyz/testnet/object/0xb8cf407183ee6d96be501a3e5d614cfc4544e20c483b99de891d0e69b3b3eb2c)<br>[0xc7144a3b...7f0f08f3](https://suiscan.xyz/testnet/object/0xc7144a3b96ca64926138e6b7bc517f932f403a4bc559ee0ed6e38ab37f0f08f3)<br>[0x91b194bb...4c8f2683](https://suiscan.xyz/testnet/object/0x91b194bb78333af72a9dc0eb63ca7d9f5e3480ce1e0ef8131e6afee54c8f2683) |
+
+Open valley 1, 2 or 3 and look at its owner: it is the address of the next one.
 
 The same address also published [a second copy](https://suiscan.xyz/testnet/object/0xf72ffb7a96a9ffc0892d553be444edcd32d67e083c37aecc99e2c10f2ceda6c8), which we test with. The valleys in that one come from test runs, and the game never shows them.
 
