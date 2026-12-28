@@ -26,9 +26,10 @@ export const worn = (color, { rough = 0.9, snow = 0.8, grain = [1.2, 0.35, 1.2],
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, own, { tN: U.tN, uTime: U.uTime }, more?.uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vWN; ${more?.vary ?? ''}`).replace('#include <fog_vertex>', `#include <fog_vertex>\nvP = position; vWN = normalize(mat3(modelMatrix) * objectNormal); ${more?.vertex ?? ''}`);
+    if (more?.normal) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${more.normal}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vWN; uniform float uSnowK, uDrift, uTime; uniform vec3 uGrain; ${n ? `uniform vec4 uGl[${n}];` : ''} ${more?.head ?? ''} float gSnow;\n${NOISE}`)
       .replace('#include <color_fragment>', `float n1 = N1(vP * uGrain), n2 = N1(vP * 1.3 + 5.), n3 = vn(vP * uGrain * 11.); diffuseColor.rgb *= (.50 + .85 * n1) * (.80 + .40 * n3); vec3 wn = normalize(vWN)${side === THREE.DoubleSide ? ' * (gl_FrontFacing ? 1. : -1.)' : ''}; ${more?.color ?? ''}
-        gSnow = max(smoothstep(.40, .68, wn.y + (n2 - .47) * .7) * uSnowK, uDrift * smoothstep(-.30, .02, wn.y) * smoothstep(.42, .78, dot(wn, normalize(vec3(.35, .30, .9))) * .55 + (n2 - .47) * 1.3 + (n1 - .47) * .5)); gSnow *= 1. - gW; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80,.86,.95), gSnow);`) // gW: 1 where it is summer (sky.js)
+        gSnow = max(smoothstep(.40, .68, wn.y + (n2 - .47) * .7) * uSnowK, uDrift * smoothstep(-.30, .02, wn.y) * smoothstep(.42, .78, dot(wn, normalize(vec3(.35, .30, .9))) * .55 + (n2 - .47) * 1.3 + (n1 - .47) * .5)); gSnow *= 1. - gW; ${more?.melt ?? ''} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80,.86,.95), gSnow);`) // gW: 1 where it is summer (sky.js)
       .replace('#include <opaque_fragment>', `${n ? `vec3 near = vec3(0.); for (int i = 0; i < ${n}; i++) if (uGl[i].w > .001) { vec3 q = uGl[i].xyz - vP; near += vec3(1., .50, .19) * uGl[i].w / (.35 + dot(q, q) * .9); } outgoingLight += diffuseColor.rgb * near;` : ''} ${more?.light ?? ''}\n#include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `worn${n}${side}${more?.key ?? ''}`; return mat;
@@ -37,12 +38,12 @@ export const solid = (parent, geo, mat, cast = true) => { const m = new THREE.Me
 
 // ---------- the lanterns ----------
 // A bent iron post with a lamp hanging from it. at: the lamp. turn: which side the post stands on. In summer nobody needs one, so beyond the door there are none.
-const iron = only(new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6, metalness: 0.5 }), 'here'), white = only(new THREE.MeshStandardMaterial({ color: 0xdde6f5, roughness: 1 }), 'snow');
+const iron = only(new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6, metalness: 0.5 }), 'here'), WHITE = only(new THREE.MeshStandardMaterial({ color: 0xdde6f5, roughness: 1 }), 'snow'); export { WHITE as white };
 export const HANG = 1.62; // how high the lamp hangs, at size 1
 export const makeLantern = (scene, at, { size = 1, turn = 0 } = {}) => {
   const glass = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), g = new THREE.Group(); g.position.copy(at); g.rotation.y = turn; g.scale.setScalar(size); scene.add(g);
   solid(g, lump([new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-0.42, -1.75, 0), V(-0.42, -0.4, 0), V(-0.4, 0.45, 0), V(-0.24, 0.72, 0), V(-0.04, 0.66, 0), V(0, 0.44, 0)]), 40, 0.034, 8), put(new THREE.ConeGeometry(0.24, 0.17, 6), 0, 0.29, 0), put(new THREE.CylinderGeometry(0.17, 0.19, 0.05, 6), 0, -0.22, 0), ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU + 0.52; return put(new THREE.CylinderGeometry(0.011, 0.011, 0.42, 5), Math.cos(a) * 0.165, 0, Math.sin(a) * 0.165); })]), iron);
-  const cap = new THREE.SphereGeometry(0.2, 14, 8, 0, TAU, 0, Math.PI / 2); solid(g, lump([put(cap.clone().scale(1.05, 0.55, 1.05), 0, 0.31, 0), put(cap.clone().scale(0.42, 0.4, 0.42), -0.24, 0.735, 0), put(cap.clone().scale(1.7, 0.9, 1.7), -0.42, -1.72, 0)]), white);
+  const cap = new THREE.SphereGeometry(0.2, 14, 8, 0, TAU, 0, Math.PI / 2); solid(g, lump([put(cap.clone().scale(1.05, 0.55, 1.05), 0, 0.31, 0), put(cap.clone().scale(0.42, 0.4, 0.42), -0.24, 0.735, 0), put(cap.clone().scale(1.7, 0.9, 1.7), -0.42, -1.72, 0)]), WHITE);
   const pane = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.4, 6, 1, true), glass); g.add(pane);
   const flame = makeFlame(scene, 0.3 * size), halo = makeHalo(scene), low = V(at.x, at.y - 0.2 * size, at.z);
   return { at, group: g, heat: 0, power: 0, seed: at.x * 1.7,
