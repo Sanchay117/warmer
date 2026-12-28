@@ -284,7 +284,7 @@ const ride = (dt, i) => {
   if (had === 'fly' && s.mode === 'off') { hush(); G.note = song.i; f.lid = 1; f.open = 0; f.smile = 0.012; rig.rest = 0.02; const [x, z] = s.STOPS[s.spot].see; rig.aim = Math.atan2(lofi.pos.x - x, lofi.pos.z - z) - 0.2; }
   return on;
 };
-const onNose = () => V(0.010, -0.014, -0.327).applyMatrix4(giant.g.headAt.matrixWorld);
+const onNose = () => V(0.010, -0.014, -0.3253).applyMatrix4(giant.g.headAt.matrixWorld);
 
 // Small wrong things in the sky. One after each lantern, and each is harder to explain away.
 const omen = (dt, i) => {
