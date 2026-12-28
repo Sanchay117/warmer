@@ -6,7 +6,7 @@ import { makeSnow, makeSparks, makePrints } from '../props.js';
 import { makeSound, TUNE, CHORDS } from '../sound.js';
 import { makeInput } from '../input.js';
 import { V, TAU, clamp, lerp, smooth, noise } from './stuff.js';
-import { AIR, JOIN } from './air.js';
+import { AIR, JOIN, makeOutside, lightHidesNothing } from './air.js';
 import { SKY, makeSky, underHands } from './sky.js';
 import { SUM, EVER, only } from './summer.js';
 import { makeGround, SPOT, GROUND, ROAM } from './ground.js';
@@ -44,7 +44,7 @@ const far = k => $('load').style.setProperty('--p', k.toFixed(3)); far(0.1); loa
 const gaps = []; { let l = 0; const tick = t => { requestAnimationFrame(tick); if (l) gaps.push(t - l); l = t; if (gaps.length > 120) gaps.shift(); }; requestAnimationFrame(tick); } const beat = () => { if (gaps.length < 8) return 16.7; const a = [...gaps].sort((a, b) => a - b), short = Math.max(4, a[a.length / 10 | 0]), like = a.filter(g => g > short * 0.8 && g < short * 1.25); return like.length ? like.reduce((x, y) => x + y) / like.length : 16.7; };
 
 // ---------- the valley ----------
-const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), lake = makeLake(scene, land, SPOT.whale);
+const [geo, snowman, horse] = await Promise.all([loadLofi(), loadCrowd(), loadHorse()]), land = makeGround(scene), sky = makeSky(view, scene), unhide = makeOutside(view), lake = makeLake(scene, land, SPOT.whale);
 const wonders = [lake, makeLighthouse(scene, land, SPOT.light), makeShip(scene, land, SPOT.ship), makeDoor(scene, land, SPOT.door), makeTree(scene, land, SPOT.tree), makeCrowd(scene, land, snowman, SPOT.yetis, sky.line(2.5, 0.742)), makeCarousel(scene, land, horse, SPOT.carousel), makeWaterfall(scene, land, SPOT.water), makeTown(scene, land, SPOT.town), makePhone(scene, land, SPOT.phone, sky)], by = Object.fromEntries(wonders.map(w => [w.name, w])), ENOUGH = 4; // lit lanterns before he may look closer
 const odd = makeOdd(scene, land);
 const meadow = makeMeadow(scene, land), woods = makeWoods(scene, land), shade = (p => makeShadeTree(scene, land, by.tree, [p.x, p.z], 1.15, 2.2))(by.door.P(4.6, 0, -25)), FEET = { value: new THREE.Vector4() }, lofi = makeLofi(geo, land, { detail: 'headlow', shells: 26 }), giant = makeGiant(geo, scene, {}), sparks = makeSparks(scene, 500), snow = makeSnow(scene), trails = makeTrails(scene, land, wonders, U.uTime), prints = makePrints(scene, land, { max: 260, blur: 0.12, lamps: SKY.uLamp, feet: FEET }); scene.add(lofi.group); lofi.put(...SPOT.start, 0);
@@ -62,7 +62,7 @@ const S = { from: 3000, block: 0, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam
 const opening = makeOpening({ S, SKY, sky, giant, lofi, land, cam, sound, rig, sparks }), dive = makeDive(view, scene, lofi, land, [sky.mesh, sky.pts, giant.root, snow.m, sparks.m, prints.mesh, by.tree.birds.m, by.phone.wire.m, meadow.grass, meadow.fine, meadow.flowers], wonders);
 // There is one lamp for the moon and the sun. The moon has to be gone before it changes over, or the hills jump from one picture to the next.
 const light = () => {
-  const k = smooth(0, 1, S.day) * (1 - 0.94 * S.block), night = SKY.uMoonK.value * (1 - 0.93 * SKY.uLid.value), fog = SKY.uFog.value, near = Math.max(S.open, S.block); SKY.uOut.value = S.out; SKY.uSunK.value = k; SKY.uReal.value = S.real; SKY.uSeam.value = S.seam; SKY.uFrom.value = S.from; SKY.uOpen.value = SKY.uBank.value = S.open;
+  const k = smooth(0, 1, S.day) * (1 - 0.94 * S.block), night = SKY.uMoonK.value * (1 - 0.93 * SKY.uLid.value), fog = SKY.uFog.value, near = Math.max(S.open, S.block); SKY.uOut.value = S.out; unhide.visible = S.out > 0; SKY.uSunK.value = k; SKY.uReal.value = S.real; SKY.uSeam.value = S.seam; SKY.uFrom.value = S.from; SKY.uOpen.value = SKY.uBank.value = S.open;
   SKY.uThin.value = lerp(0.00022, lerp(0.0009, 0.00002, near), S.day); view.air.uHaze.value.x = lerp(0.0042, 0.0007, S.out * near); view.cut = lerp(lerp(0.8, 1.75, G.scope), 1.9, S.out * S.open) / G.wide; view.back.setRGB(fog.x, fog.y, fog.z).multiplyScalar(S.out); SKY.uSun.value.copy(opening.sun).lerp(SIDE, S.sun).normalize(); grade.uExp.value = lerp(1.25, 0.95, S.out * S.open) * G.expo * (1 - 0.56 * G.scope);
   if (k > 0.001) { U.uMoon.value.copy(SKY.uSun.value); view.moon.color.setRGB(1, 0.80, 0.56); view.moon.intensity = 2.7 * k; } else { U.uMoon.value.copy(SKY.uMoonAt.value).normalize(); view.moon.color.setHex(0x9dbcf2); view.moon.intensity = 0.8 * night * smooth(0.015, 0, S.out); }
   view.hemi.color.setRGB(lerp(0.10, 0.36, S.out), lerp(0.21, 0.56, S.out), lerp(0.53, 1.0, S.out)); view.hemi.intensity = lerp(0.2 * (0.35 + 0.65 * night), 0.62 * S.open + 0.05, S.out); { const a = SKY.uAur.value.w; view.hemi.color.g += 0.24 * a; view.hemi.color.b -= 0.05 * a; view.hemi.intensity += 0.06 * a; } // the northern lights on the snow
@@ -73,7 +73,7 @@ const light = () => {
 // It is winter in everybody's valley, with his hands closed over it, but not where all ten lanterns burn.
 const CLOSED = { from: 3000, block: 1, sun: 0, day: 0, part: 0, lift: 0, fan: 0, seam: 0.12, real: 0.26, open: 0, out: 0 };
 const season = on => { G.summer = on; SUM.uThaw.value.z = on ? EVER : 0; if (on) opening.stay(0); else { Object.assign(S, CLOSED); giant.root.visible = false; if (sky.falling) sky.refreeze(); } };
-const leaves = on => { lake.swim.show = lake.raft.visible = on; by.tree.green.visible = shade.leaves.visible = shade.wood.visible = on; for (const o of woods.all) o.visible = on; };
+const leaves = on => { lake.swim.show = lake.raft.visible = by.town.arm.visible = on; by.tree.green.visible = shade.leaves.visible = shade.wood.visible = on; for (const o of woods.all) o.visible = on; };
 // Only for one picture: the light and the snow of the other season. Gives back the way to undo it
 const turnTo = (on, at) => { const s = { ...S }, z = SUM.uThaw.value.z, green = woods.all[0].visible; Object.assign(S, on ? opening.opened : CLOSED); SUM.uThaw.value.z = on ? EVER : 0; light(); SKY.uSunK.value = 0; view.shade(at, 90, 900, 0.06); leaves(on); return () => { Object.assign(S, s); SUM.uThaw.value.z = z; light(); leaves(green); }; };
 
@@ -375,7 +375,7 @@ const step = (dt, i = input.read()) => {
 
 // ---------- run ----------
 // The first time something is drawn costs far more than the next. So the title's few things come first, and all the rest is drawn once behind it (warm.js).
-const warm = makeWarm(view, scene), want = params.get('level'), whole = params.has('hold') || params.has('at'); // whole: everything before the loading screen goes, for tests and for going straight into the middle
+lightHidesNothing(scene); const warm = makeWarm(view, scene), want = params.get('level'), whole = params.has('hold') || params.has('at'); // whole: everything before the loading screen goes, for tests and for going straight into the middle
 // The level for two valleys at once is found by timing them, always in the picture the title shows, with all of his fur close up. Elsewhere the same two take only half as long, and it would come out too fine. TWO: how many ms they may take there. The heaviest moments take a quarter longer, and have to fit into the 16 ms of one frame.
 const TWO = 13, two = () => {
   const p = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov, a = closeUp(), put = (p, q, f) => { cam.position.copy(p); cam.quaternion.copy(q); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }; put(a.p, lookAt(a.p, a.l), cam.aspect < 1 ? a.fov * 1.25 : a.fov); lofi.thin(view.fur);

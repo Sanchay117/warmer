@@ -1,6 +1,7 @@
 // The first time a thing is drawn, the graphics driver stops for about a twentieth of a second to finish its shader, and there are a hundred of them. A computer that has seen the game has kept them all. A new visitor's has none, and would wait ten seconds for the title.
 // So the title gets its own few first. Everything else stays out of the picture until it has been drawn once where nobody sees it, one thing at a time, behind the title and whenever he stands still.
 import * as THREE from 'three';
+import { LATE } from './summer.js';
 
 const SEEN = 0, WAITS = 29, NOW = 30; // layers: in the picture, not ready for it yet, being drawn aside
 const things = root => { const l = []; root.traverse(o => { if (o.material) l.push(o); }); return l; }, all = o => [o.material].flat(), pause = ms => new Promise(r => setTimeout(r, ms));
@@ -39,7 +40,7 @@ export const makeWarm = (view, scene) => {
     },
     // from: where he stands. samples: of the picture, and of the one with two valleys in it
     rest(from, samples, small) {
-      to = tiny(samples); if (small !== samples) second = tiny(small); const seen = new Set(queue.map(q => q.o)), late = o => all(o).some(m => m.userData.only === 'summer' || m.userData.only === 'beyond');
+      to = tiny(samples); if (small !== samples) second = tiny(small); const seen = new Set(queue.map(q => q.o)), late = o => o.userData.late || all(o).some(m => LATE.includes(m.userData.only));
       queue.push(...things(scene).filter(o => o.layers.mask === 1 << WAITS && !seen.has(o)).map(o => ({ o, soon: shown(o) && !late(o), at: (shown(o) ? 0 : 10) + (late(o) ? 20 : 0) - Math.min(9, size(o, from)) })).sort((a, b) => a.at - b.at)); warm.unlinked = queue.filter(q => !q.kind); warm.most = warm.need;
     },
     // One thing. True if it has drawn something. ms: how long it may prepare others, and never more than two of them in one picture: handed all of them at once, the browser's graphics process stops for half a second.

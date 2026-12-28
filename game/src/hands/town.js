@@ -2,7 +2,7 @@
 // Its houses are really down there. In winter their light comes up through the snow (ground.js), and in summer he can walk between them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { V, TAU, put, box, worn, solid, makeLantern, HANG, clamp, lerp, smooth } from './stuff.js';
+import { V, TAU, put, box, rod, lump, worn, solid, ironwork, makeLantern, HANG, clamp, lerp, smooth } from './stuff.js';
 import { U } from '../glsl.js';
 import { SUM, GATE } from './summer.js';
 import { GROUND, WAKES } from './ground.js';
@@ -77,9 +77,14 @@ export const makeTown = (scene, land, [x, z]) => {
     fragmentShader: `varying vec4 vC; varying float vS; void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = length(q), a = atan(q.y, q.x), e = r + .10 * sin(a * 3. + vS) + .07 * sin(a * 5. - vS * 2.); gl_FragColor = vec4(vC.rgb, vC.a * smoothstep(1., .15, e)); }` })); smoke.frustumCulled = false; smoke.renderOrder = 4; scene.add(smoke);
 
   // The lantern hangs beside the one chimney that smokes. P: from the middle of the town, along the street, up from the snow, across
-  const P = (u, h, v) => { const [a, b] = fromTown(u, v); return V(a, y + h, b); }, near = (a, b) => V(chimney.x + a, 0, chimney.z + b), spot = near(1.25, -0.75), lamp = V(spot.x, up(spot.x, spot.z) + HANG * 1.1, spot.z), lantern = makeLantern(scene, lamp, { size: 1.1, turn: 0.4 }), feet = near(2.5, 0.6), first = near(1.7, 1.6); feet.y = up(feet.x, feet.z); first.y = up(first.x, first.z);
+  const P = (u, h, v) => { const [a, b] = fromTown(u, v); return V(a, y + h, b); }, near = (a, b) => V(chimney.x + a, 0, chimney.z + b), spot = near(1.25, -0.75), lamp = V(spot.x, up(spot.x, spot.z) + HANG * 1.1, spot.z), lantern = makeLantern(scene, lamp, { size: 1.1, turn: 0.4 }), feet = near(2.5, 0.6), first = near(1.7, 1.6); let arm; feet.y = up(feet.x, feet.z); first.y = up(first.x, first.z);
+  { // When the snow has gone the street is far below it. Then an iron arm holds it, on two bands round the chimney.
+    const foot = V(-0.42, -1.75, 0).multiplyScalar(1.1).applyAxisAngle(V(0, 1, 0), 0.4).add(lamp), at = h => V(chimney.x, foot.y + h, chimney.z), to = h => V(foot.x, foot.y + h, foot.z), out = foot.clone().sub(at(0)).normalize(), turn = YAW - (LONE.turn ? Math.PI / 2 : 0), wall = h => at(h).addScaledVector(out, 0.2), LOW = 0.10, HIGH = 0.82, list = [rod(wall(HIGH), to(HIGH), 0.030, 0.026, 8), rod(wall(LOW), to(LOW), 0.026, 0.022, 8), new THREE.SphereGeometry(0.062, 10, 8).scale(1, 1.5, 1).translate(foot.x, foot.y - 0.04, foot.z)];
+    for (const h of [LOW, HIGH]) list.push(put(new THREE.BoxGeometry(0.65, 0.075, 0.65), chimney.x, foot.y + h, chimney.z, 0, turn, 0), new THREE.CylinderGeometry(0.052, 0.052, 0.11, 10).translate(foot.x, foot.y + h, foot.z));
+    const curl = new THREE.CatmullRomCurve3(Array.from({ length: 22 }, (_, i) => { const s = i / 21, a = lerp(-1.9, 7.2, s), r = lerp(0.30, 0.055, s); return at(LOW + 0.36 + Math.sin(a) * r).addScaledVector(out, 0.66 - Math.cos(a) * r); })); list.push(new THREE.TubeGeometry(curl, 60, 0.017, 6));
+    arm = solid(scene, lump(list), ironwork('thawed')); arm.visible = false; }
   const stumps = tops.filter(t => t.h.stack > 6.3).map(t => ({ x: t.p.x, z: t.p.z, r: 0.4 })); stumps.push({ x: tip.x, z: tip.z, r: 0.34 }); let turned = 0;
-  const w = { name: 'town', hidden: true, lantern, at: lamp, lit: 0, cock, smoke, chimney, tip, P, WALLS, get block() { return land.over ? WALLS : stumps; },
+  const w = { name: 'town', hidden: true, lantern, arm, at: lamp, lit: 0, cock, smoke, chimney, tip, P, WALLS, get block() { return land.over ? WALLS : stumps; },
     shots: () => flow([[0, V(feet.x + 2.3, feet.y + 1.5, feet.z + 3.0), V(lamp.x - 0.2, lamp.y - 0.65, lamp.z), 48], [1.3, V(feet.x + 2.2, feet.y + 1.6, feet.z + 2.9), V(lamp.x - 0.1, lamp.y - 0.8, lamp.z), 48], [3.6, V(feet.x + 2.5, feet.y + 4.2, feet.z + 3.7), V(first.x + 0.4, first.y - 0.8, first.z - 0.4), 54], [6, P(12.5, 7, 9), P(3.5, -2.5, 1.5), 56], [11, P(19.5, 16.5, 5.5), P(-1.5, -4, -0.2), 52], [17, P(22, 20.5, 2), P(-2, -5, -0.3), 50]]), long: 17,
     stand: feet, gaze: first, least: 11.6,
     light(sound) { for (const t of tops) { const m = [62, 66, 69, 71, 74, 78, 81][Math.floor(t.when * 1.7) % 7]; sound.note(m, { v: 0.085, warm: 0.7, long: 2.2, at: t.when }); } for (let i = 0; i < 4; i++) sound.bell(10.2 + i * 2.1, i ? 0.8 : 1); },

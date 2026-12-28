@@ -1,4 +1,5 @@
 // The air inside the hands, and what is outside them
+import * as THREE from 'three';
 import { NOISE } from '../glsl.js';
 import { LAMPS } from './sky.js';
 import { GATE, SUMMER } from './summer.js';
@@ -60,18 +61,10 @@ void main(){
   gl_FragColor = vec4(acc, T);
 }`;
 
-// Puts the air over the picture without bleeding across edges. Where there is nothing at all, you see out.
+// Puts the air over the picture without bleeding across edges
 export const JOIN = /* glsl */`
-precision highp float; varying vec2 vUv; uniform sampler2D tCol, tDepth, tAir; uniform vec2 uLow; uniform mat4 uInv; uniform vec3 uCam, uSun, uFog; uniform float uNear, uFar, uOut, uTime;
-#define EYE uCam
-${NOISE}${GATE}${SUMMER}
+precision highp float; varying vec2 vUv; uniform sampler2D tCol, tDepth, tAir; uniform vec2 uLow; uniform float uNear, uFar, uOut;
 float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
-vec3 sky(vec3 d){
-  float h = max(d.y, 0.), s = max(dot(d, uSun), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55));
-  vec3 day = mix(uFog, vec3(.13,.27,.60), smoothstep(.0, .80, h)); float c = N1(vec3(d.xz / (d.y + .35) * 2.2, uTime * .01)), c2 = N1(vec3(d.xz / (d.y + .35) * 5.5 + 3., uTime * .015)); day = mix(day, vec3(1.05,.86,.72), smoothstep(.44, .72, c * .7 + c2 * .35) * .50 * smoothstep(-.02, .2, d.y));
-  day += vec3(1.2,.70,.30) * pow(s, 12.) * .60 + vec3(2.6,2.0,1.2) * pow(s, 110.) + vec3(26.,21.,14.) * smoothstep(.9994, .9998, s);
-  return night * max(1. - uOut, 0.) + day * uOut;
-}
 void main(){
   float z = texture2D(tDepth, vUv).x, Z = lin(z);
   vec2 g = vUv * uLow - .5, b = floor(g), f = g - b; vec4 air = vec4(0.); float sum = 0.;
@@ -79,7 +72,31 @@ void main(){
     vec2 q = (b + vec2(i, j) + .5) / uLow, r = abs(vec2(i, j) - f); float k = max(0., 1. - r.x * .5) * max(0., 1. - r.y * .5) / (.02 + abs(lin(texture2D(tDepth, q).x) - Z) / Z);
     air += texture2D(tAir, q) * k; sum += k;
   }
-  air /= max(sum, 1e-5); vec3 c = texture2D(tCol, vUv).rgb;
-  if (z >= .999999) { vec4 w = uInv * vec4(vUv * 2. - 1., 1., 1.); vec3 d = normalize(w.xyz / w.w - uCam); float b = beyond(uCam + d * 1200.); c = sky(d); if (b > .001) c = mix(c, summerSky(d), b); }
-  gl_FragColor = vec4(max(c * air.a + air.rgb, 0.), 1.);
+  air /= max(sum, 1e-5); vec4 c = texture2D(tCol, vUv); vec3 l = c.rgb * air.a + air.rgb;
+  if (uOut > 0.) l = mix(l, c.rgb, clamp(c.a, 0., 1.) * min(uOut * 4., 1.) * (z >= .999999 ? 1. : smoothstep(250., 600., Z))); // the air up to the sky, or up to his face, has the mist on the hills in it, and what can be seen through is much nearer than that. How much it hides is in alpha (makeOutside)
+  gl_FragColor = vec4(max(l, 0.), 1.);
 }`;
+
+// What is outside the hands, wherever nothing is in front of it. It belongs to the scene and is drawn before all that can be seen through. Were it put in at the end, like the air, there would be no water, no smoke, no spray and no wings in front of the sky.
+const OUTSIDE = /* glsl */`
+varying vec2 vUv; uniform mat4 uInv; uniform vec3 uCam, uSun, uFog; uniform float uOut, uTime;
+#define EYE uCam
+${NOISE}${GATE}${SUMMER}
+vec3 sky(vec3 d){
+  float h = max(d.y, 0.), s = max(dot(d, uSun), 0.); vec3 night = mix(vec3(.030,.062,.125), vec3(.0045,.010,.028), pow(clamp(h * 1.5, 0., 1.), .55));
+  vec3 day = mix(uFog, vec3(.13,.27,.60), smoothstep(.0, .80, h)); float c = N1(vec3(d.xz / (d.y + .35) * 2.2, uTime * .01)), c2 = N1(vec3(d.xz / (d.y + .35) * 5.5 + 3., uTime * .015)); day = mix(day, vec3(1.05,.86,.72), smoothstep(.44, .72, c * .7 + c2 * .35) * .50 * smoothstep(-.02, .2, d.y));
+  day += vec3(1.2,.70,.30) * pow(s, 12.) * .60 + vec3(2.6,2.0,1.2) * pow(s, 110.) + vec3(26.,21.,14.) * smoothstep(.9994, .9998, s);
+  return night * max(1. - uOut, 0.) + day * uOut;
+}
+void main(){
+  vec4 w = uInv * vec4(vUv * 2. - 1., 1., 1.); vec3 d = normalize(w.xyz / w.w - uCam), c = sky(d); float b = beyond(uCam + d * 1200.); if (b > .001) c = mix(c, summerSky(d), b); gl_FragColor = vec4(c, 0.);
+}`;
+export const makeOutside = ({ scene, sky }) => {
+  const all = new THREE.BufferGeometry(); all.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 1, 3, -1, 1, -1, 3, 1], 3)); // one triangle over the whole picture, as far away as anything can be
+  const over = (order, mat) => { const m = new THREE.Mesh(all, new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 1., 1.); }', depthWrite: false, ...mat })); m.frustumCulled = false; m.renderOrder = order; m.userData.late = true; scene.add(m); return m; };
+  over(1000, { uniforms: sky, fragmentShader: OUTSIDE }); // after all that is solid: hidden places cost nothing
+  // By day alpha says how much of what is far away is hidden by something near that can be seen through. Nothing is, before the first of those is drawn. The colour stays.
+  return over(1001, { fragmentShader: 'void main(){ gl_FragColor = vec4(0.); }', depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
+};
+// Light that is only added hides nothing, so it leaves alpha as it is. For everything there is, once it is all there
+export const lightHidesNothing = scene => scene.traverse(o => { for (const m of [o.material ?? []].flat()) if (m.blending === THREE.AdditiveBlending) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: m.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); });

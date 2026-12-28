@@ -21,9 +21,9 @@ const leaves = (scene, list, mid, R, size, seed) => {
       float face = dot(n, dir) * .5 + .5; gl_FragColor = vec4(c * (sun * (face * face * 1.5 + .85 * pow(max(dot(view, dir), 0.), 3.) * (.3 + .7 * deep)) * mix(.22, 1., deep) + air * (.7 + .5 * n.y) * mix(.35, 1., deep)), 1.); }` }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m;
 };
-// The same tree once more, only beyond the door, for somebody to sit under
+// The same tree once more, only where it is summer, for somebody to sit under
 export const makeShadeTree = (scene, land, tree, [x, z], size, turn) => {
-  const y = land.H(x, z) - 0.2, M = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), turn), V(size, size, size)), wood = new THREE.Mesh(tree.wood, only(worn(0x4a3828, { drift: 0, snow: 0, grain: [4, 0.7, 4] }), 'beyond')); wood.applyMatrix4(M); wood.receiveShadow = true; wood.frustumCulled = wood.visible = false; scene.add(wood);
+  const y = land.H(x, z) - 0.2, M = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), turn), V(size, size, size)), wood = new THREE.Mesh(tree.wood, only(worn(0x4a3828, { drift: 0, snow: 0, grain: [4, 0.7, 4] }), 'summer')); wood.applyMatrix4(M); wood.receiveShadow = true; wood.frustumCulled = wood.visible = false; scene.add(wood);
   const m = leaves(scene, tree.buds.map(b => b.p.clone().applyMatrix4(M)), V(0, 5.6, 0).applyMatrix4(M), 5.4 * size, 0.78, 5); return { wood, leaves: m, block: { x, z, r: 0.95 * size } };
 };
 export const wink = (t, a, k = 1) => smooth(a, a + 0.22 * k, t) * smooth(a + 0.62 * k, a + 0.36 * k, t); // k: how many times slower

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { PLACE, MARK, way, nearest, clamp, lerp, smooth, noise } from './shape.js';
 import { U, NOISE, FLAME, snowRock } from './glsl.js';
 import { coat } from './lofi.js';
-import { SUM, GATE } from './hands/summer.js';
+import { SUM, GATE, cut } from './hands/summer.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -85,8 +85,8 @@ export const makeSledLines = (scene, land, a, b) => {
 // ---------- fire ----------
 const flameGeo = new THREE.PlaneGeometry(1.7, 1.5).translate(0, 0.72, 0);
 export const makeFlame = (scene, size = 1) => {
-  const uniforms = { ...U, uGain: { value: 4 }, uLean: { value: 0.34 }, uSeed: { value: Math.random() * 50 } };
-  const m = new THREE.Mesh(flameGeo, new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: FLAME, uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const uniforms = { ...U, ...SUM, uGain: { value: 4 }, uLean: { value: 0.34 }, uSeed: { value: Math.random() * 50 } };
+  const m = new THREE.Mesh(flameGeo, new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; varying vec3 vWorld; void main(){ vUv = uv; vWorld = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }', fragmentShader: `varying vec3 vWorld; ${GATE}\n${FLAME.replace('void main(){', `void main(){ ${cut('here')}`)}`, uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   m.frustumCulled = false; scene.add(m);
   return { m, set(at, k, cam, lean = 0) { m.visible = k > 0.01; if (!m.visible) return; m.position.copy(at); m.scale.setScalar(size * (0.25 + 0.75 * k)); m.rotation.set(0, Math.atan2(cam.position.x - at.x, cam.position.z - at.z), 0); uniforms.uLean.value = lean; uniforms.uGain.value = 1.3 + 1.7 * k; } };
 };

@@ -4,7 +4,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { U, NOISE } from '../glsl.js';
 import { makeFlame, makeHalo } from '../props.js';
 import { clamp, lerp, smooth, noise } from './shape.js';
-import { only } from './summer.js';
+import { SUM, GATE, only, cut } from './summer.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 // Move a shape into place, then join many into one
@@ -38,16 +38,17 @@ export const solid = (parent, geo, mat, cast = true) => { const m = new THREE.Me
 
 // ---------- the lanterns ----------
 // A bent iron post with a lamp hanging from it. at: the lamp. turn: which side the post stands on. In summer nobody needs one, so beyond the door there are none.
-const iron = only(new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6, metalness: 0.5 }), 'here'), WHITE = only(new THREE.MeshStandardMaterial({ color: 0xdde6f5, roughness: 1 }), 'snow'); export { WHITE as white };
+export const ironwork = when => only(new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6, metalness: 0.5 }), when);
+const iron = ironwork('here'), WHITE = only(new THREE.MeshStandardMaterial({ color: 0xdde6f5, roughness: 1 }), 'snow'); export { WHITE as white };
 export const HANG = 1.62; // how high the lamp hangs, at size 1
 export const makeLantern = (scene, at, { size = 1, turn = 0 } = {}) => {
-  const glass = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), g = new THREE.Group(); g.position.copy(at); g.rotation.y = turn; g.scale.setScalar(size); scene.add(g);
+  const color = new THREE.Color(0), glass = new THREE.ShaderMaterial({ uniforms: { uColor: { value: color }, ...SUM }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, vertexShader: 'varying vec3 vWorld; void main(){ vWorld = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }', fragmentShader: `varying vec3 vWorld; uniform vec3 uColor; ${GATE} void main(){ ${cut('here')} gl_FragColor = vec4(uColor, .5); }` }), g = new THREE.Group(); g.position.copy(at); g.rotation.y = turn; g.scale.setScalar(size); scene.add(g);
   solid(g, lump([new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-0.42, -1.75, 0), V(-0.42, -0.4, 0), V(-0.4, 0.45, 0), V(-0.24, 0.72, 0), V(-0.04, 0.66, 0), V(0, 0.44, 0)]), 40, 0.034, 8), put(new THREE.ConeGeometry(0.24, 0.17, 6), 0, 0.29, 0), put(new THREE.CylinderGeometry(0.17, 0.19, 0.05, 6), 0, -0.22, 0), ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU + 0.52; return put(new THREE.CylinderGeometry(0.011, 0.011, 0.42, 5), Math.cos(a) * 0.165, 0, Math.sin(a) * 0.165); })]), iron);
   const cap = new THREE.SphereGeometry(0.2, 14, 8, 0, TAU, 0, Math.PI / 2); solid(g, lump([put(cap.clone().scale(1.05, 0.55, 1.05), 0, 0.31, 0), put(cap.clone().scale(0.42, 0.4, 0.42), -0.24, 0.735, 0), put(cap.clone().scale(1.7, 0.9, 1.7), -0.42, -1.72, 0)]), WHITE);
   const pane = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.4, 6, 1, true), glass); g.add(pane);
   const flame = makeFlame(scene, 0.3 * size), halo = makeHalo(scene), low = V(at.x, at.y - 0.2 * size, at.z);
   return { at, group: g, heat: 0, power: 0, seed: at.x * 1.7,
     // k: how bright. Far off, the glow round it grows, so it can be found from the other end of the valley. ember: what is left in one that has gone out. coal: how red that is, and how large, so that nobody takes it for one that burns
-    set(k, cam, lean = 0, ember = 0, coal = 0) { const T = U.uTime.value + this.seed, f = k * (1 + 0.08 * Math.sin(T * 11) * Math.sin(T * 6.3)), d = at.distanceTo(cam.position); this.heat = k; this.power = f; flame.set(low, f, cam, lean * 0.2); glass.color.setRGB(1.2 * f, 0.5 * f, 0.13 * f); halo.set(at, Math.max(f * (0.35 + 0.65 * smooth(12, 60, d)), ember * (1 - k) * (0.30 + 0.22 * Math.sin(T * 1.9))), lerp((0.5 + d * 0.026) * (1 + 0.7 * coal), 0.7 + d * 0.035, k), coal * (1 - k)); } };
+    set(k, cam, lean = 0, ember = 0, coal = 0) { const T = U.uTime.value + this.seed, f = k * (1 + 0.08 * Math.sin(T * 11) * Math.sin(T * 6.3)), d = at.distanceTo(cam.position); this.heat = k; this.power = f; flame.set(low, f, cam, lean * 0.2); color.setRGB(1.2 * f, 0.5 * f, 0.13 * f); halo.set(at, Math.max(f * (0.35 + 0.65 * smooth(12, 60, d)), ember * (1 - k) * (0.30 + 0.22 * Math.sin(T * 1.9))), lerp((0.5 + d * 0.026) * (1 + 0.7 * coal), 0.7 + d * 0.035, k), coal * (1 - k)); } };
 };
 export { clamp, lerp, smooth, noise, makeHalo };

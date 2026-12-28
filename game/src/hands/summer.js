@@ -51,8 +51,9 @@ vec3 meadow(vec3 w, float far, out float fl){
   fl = step(1. - .42 * bed, r) * smoothstep(.20, .12, dd) * exp(-far * .020) * smoothstep(13., 24., far); g = mix(g, c, fl); return mix(g, mix(g, vec3(.30,.40,.13), bed * .35), 1. - exp(-far * .02));
 }`;
 
-// Every lit material in the valley knows both sides (underHands in sky.js, and the snow in ground.js). only: 'snow' is gone in summer, 'summer' is only there then, 'beyond' only through the door, 'here' only on this side of it.
+// Every lit material in the valley knows both sides (underHands in sky.js, and the snow in ground.js). only: 'snow' is gone in summer, 'summer' is only there then, 'beyond' only through the door, 'here' only on this side of it, 'thawed' only on this side and only once its snow has gone.
 export const only = (mat, when) => { mat.userData.only = when; return mat; };
-export const LEAVE = { snow: 'if (gW > .5) discard;', summer: 'if (gW < .5) discard;', beyond: 'if (gB < .5) discard;', here: 'if (gB > .5) discard;' };
+export const LEAVE = { snow: 'if (gW > .5) discard;', summer: 'if (gW < .5) discard;', beyond: 'if (gB < .5) discard;', here: 'if (gB > .5) discard;', thawed: 'if (gW < .5 || gB > .5) discard;' };
+export const LATE = ['summer', 'beyond', 'thawed']; // none of these can be seen while it is winter and the door is shut
 // The same for materials that work out their own light: vWorld is where the point is
 export const cut = when => ({ snow: 'if (thawed(vWorld, beyond(vWorld)) > .5) discard;', summer: 'if (thawed(vWorld, beyond(vWorld)) < .5) discard;', beyond: 'if (beyond(vWorld) < .5) discard;', here: 'if (beyond(vWorld) > .5) discard;' }[when]);
