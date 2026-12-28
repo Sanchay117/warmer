@@ -1,5 +1,5 @@
-// A test, not part of the game yet: a whale asleep under a frozen lake. The whale is drawn by the ice itself: every pixel of
-// ice looks down through it, bent the way ice bends light, until it meets the whale or the dark.
+// A whale asleep under a frozen lake. It is drawn by the ice itself: every pixel of ice looks down through it, bent the way ice bends light, until it meets the whale or the dark.
+// In summer the open water draws it the same way, awake, and small enough to have room in there. What comes up out of the water is in hands/whale.js.
 import * as THREE from 'three';
 import { clamp, lerp, smooth, noise } from './shape.js';
 import { U, NOISE, snowRock } from './glsl.js';
@@ -8,39 +8,25 @@ import { SUM, GATE, SUMMER } from './hands/summer.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 
-const ICE = /* glsl */`
-precision highp float;
-#include <common>
-#include <bsdfs>
-#include <lights_pars_begin>
-#include <shadowmap_pars_fragment>
-#include <shadowmask_pars_fragment>
-varying vec3 vW; uniform vec3 uAt, uLamp, uMoon, uFoot; uniform vec4 uHand, uAur; uniform vec2 uLook; uniform float uHeat, uMelt, uTime, uOpen, uTurn, uMoonK, uDay;
-${NOISE}${GATE}${SUMMER}
-#define STEPS 56
+export const LONG = 30, SIZE = 0.36, ROUND = 10.5; // how long it is in its own space, how large that is in summer, and how wide the circle is that it swims in then
+// What it looks like, in its own space: x from snout to tail, y towards its back, z towards the side that faces up. gSwim: 1 in summer, when both of its sides are the same, its flippers are held out and its eyes are open
+export const WHALE = /* glsl */`
+const float LONG = 30.; float gSwim = 0., gSide = 1.; // gSide: which of its sides this is, so that one doesn't mirror the other
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float ell(vec3 p, vec3 r){ float a = length(p / r), b = length(p / (r * r)); return a * (a - 1.) / max(b, 1e-4); }
-float girth(float s){ return 3.35 * smoothstep(-.09, .33, s) * (1. - .93 * smoothstep(.36, 1.03, s)) + .30; }
-
-// Into the whale's own space: x from snout to tail, y towards its back, z towards the side that faces up
-const float LONG = 30.; float gSwim = 0.; // 1 in summer: then it is awake, and swims round and round
-vec3 own(vec3 p){
-  p -= uAt + vec3(0., -5.4, 0.);
-  if (gSwim > .5) { p.y += .4 - .8 * sin(uTime * .21); p.xz = rot(uTime * .075) * p.xz; p.z += .017 * p.x * p.x - 5.2; float s = clamp((p.x + LONG * .5) / LONG, 0., 1.4); p.y += 1.5 * s * s * sin(uTime * 1.25 - s * 2.4); p.yz = rot(-.45) * p.yz; return p; }
-  p.xz = rot(uTurn) * p.xz; p.x -= 7.2; float s = clamp((p.x + LONG * .5) / LONG, 0., 1.4);
-  p.z -= 3.6 * sin(s * 2.7 - .75) + 1.2; p.y += 3.4 * s * s; p.yz = rot(-1.12) * p.yz; return p;
-}
+float even(float a, float b, float x){ x = clamp((x - a) / (b - a), 0., 1.); return x * x * x * (x * (x * 6. - 15.) + 10.); }
+float girth(float s){ return gSwim > .5 ? 3.35 * smoothstep(-.09, .36, s) * (1. - .93 * even(.26, 1.08, s)) + .30 : 3.35 * smoothstep(-.09, .33, s) * (1. - .93 * smoothstep(.36, 1.03, s)) + .30; } // in summer the light runs over its back, and would show any place where the curve changes too suddenly
 float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
-// The long flipper on this side, lying back along the body with its broad face up
+// The long flipper on this side, lying back along the body with its broad face up. In summer it stands out from it like a wing
 float flipper(vec3 q){
-  vec3 f = q - vec3(-5.4, -1.1, 2.7); f.xy = rot(-.36) * f.xy; f.xz = rot(.07) * f.xz; float w = clamp(f.x / 9., 0., 1.);
-  return ell(f - vec3(4., -.5 * w * w, 0.), vec3(5.3, 1.25 - .5 * w + .05 * sin(f.x * 4.), .30));
+  vec3 f; if (gSwim > .5) { f = q - vec3(-5.6, -1.3, 1.9); f.xz = rot(.95) * f.xz; f = f.xzy; f.z += .035 * f.x * max(f.x, 0.); } else { f = q - vec3(-5.4, -1.1, 2.7); f.xy = rot(-.36) * f.xy; f.xz = rot(.07) * f.xz; }
+  float w = clamp(f.x / 9., 0., 1.); return ell(f - vec3(4., -.5 * w * w * (1. - 2. * gSwim), 0.), vec3(5.3, 1.25 - .5 * w + .05 * sin(f.x * 4.), .30));
 }
 float whale(vec3 q){
   float s = clamp((q.x + LONG * .5) / LONG, 0., 1.), r = girth(s) * (1. + .012 * sin(uTime * .7)); vec3 c = vec3(q.x - (s * LONG - LONG * .5), q.y, q.z);
   c.y *= 1. + .22 * smoothstep(.26, .02, s) * step(0., c.y);                               // a flat brow
   float d = length(c) - r;
-  d = smin(d, length(vec3(q.x + 10., q.y + .95, q.z * .85)) - 1.75, 2.2);                  // the heavy lower jaw
+  d = smin(d, gSwim > .5 ? ell(q - vec3(-10.5, -.95, 0.), vec3(4.9, 2.05, 2.45)) : length(vec3(q.x + 10., q.y + .95, q.z * .85)) - 1.75, 2.2); // the heavy lower jaw. In summer all of the head can be seen, and it is as blunt in front as theirs are
   d = smin(d, flipper(q), .35);
   vec3 k = q - vec3(LONG * .5 + .4, .05, 0.); k.z = abs(k.z); k.xz = rot(-.42) * k.xz; d = min(d, ell(k - vec3(.5, 0., 2.0), vec3(1.05, .16, 2.75))); // the tail
   vec3 h = q - vec3(5.6, girth(.69) + .05, 0.); h.xy = rot(.5) * h.xy; d = min(d, ell(h, vec3(1.0, .55, .16)));   // the small fin on its back
@@ -51,17 +37,18 @@ vec3 bump(vec3 q){ vec2 e = vec2(.03, 0.); return normalize(vec3(whale(q + e.xyy
 // Its skin, by where on the body we are. Returns colour; eye says how much of it is the eye, wet where the lantern shines in it.
 float wet = 0.;
 vec3 skin(vec3 q, out float eye, out float lid){
-  float s = (q.x + LONG * .5) / LONG, a = atan(q.z, q.y), n = N1(q * .55), m = N1(q * 2.2 + 5.);
+  vec3 w = vec3(q.xy, q.z * gSide); float s = (q.x + LONG * .5) / LONG, a = atan(q.z, q.y), n = N1(w * .55), m = N1(w * 2.2 + 5.);
   float belly = smoothstep(1.72, 2.05, abs(a) + (n - .47) * .7) * smoothstep(.66, .5, s + (n - .5) * .2);
   float fold = smoothstep(.80, .985, abs(sin(a * 25. + .5 * sin(q.x * .35) + (n - .47) * 1.6))) * smoothstep(.02, .09, s) * smoothstep(.58, .40, s + (m - .47) * .25);
   vec3 c = mix(vec3(.075,.098,.125) * (.5 + 1.1 * m), vec3(.50,.55,.58) * (.62 + .7 * n), belly); c *= 1. - .62 * belly * fold;
-  c = mix(c, vec3(.42,.46,.48), smoothstep(.70, .80, N1(q * 1.1 + 9.) + .10 * m) * .7);        // old scars, barnacles
-  c = mix(c, vec3(.50,.52,.50), smoothstep(.76, .9, vn(q * 6.)) * smoothstep(.24, .02, s) * .8);
-  float flip = smoothstep(.10, .0, flipper(q)); c = mix(c, vec3(.44,.49,.52) * (.35 + 1.1 * m), flip * .9);
+  c = mix(c, vec3(.42,.46,.48), smoothstep(.70, .80, N1(w * 1.1 + 9.) + .10 * m) * .7);        // old scars, barnacles
+  c = mix(c, vec3(.50,.52,.50), smoothstep(.76, .9, vn(w * 6.)) * smoothstep(.24, .02, s) * .8);
+  float flip = smoothstep(.10, .0, flipper(q)); c = mix(c, vec3(.44,.49,.52) * (.35 + 1.1 * m), flip * (.9 - .5 * gSwim));
+  if (gSwim > .5) c = mix(c, vec3(.50,.55,.58) * (.5 + .8 * n), smoothstep(.985, 1.03, s) * smoothstep(.0, -.12, q.y + .35 * pow(q.z / 4.7, 2.)) * smoothstep(4.6, 3.9, q.z + 1.6 * m) * .85); // white under its tail
   float line = -.62 - 1.15 * smoothstep(.02, .27, s) + .25 * sin(s * 20.); c *= 1. - .85 * smoothstep(.10, .03, abs(q.y - line)) * smoothstep(.255, .235, s) * step(0., q.z); // the mouth
   vec2 e = vec2(q.x + 7.25, q.y + .62); e = rot(.22) * e * 1.18; float R = length(e * vec2(1., 1.25)); eye = lid = 0.;
   if (q.z > 0. && R < 2.) {
-    float open = max(uOpen, .02), rim = pow(1. - pow(min(abs(e.x) / .78, 1.), 2.3), .72) * .47, up = rim * (-.47 + 1.47 * open), dn = -rim * (.46 + .48 * open); // the lower lid barely moves
+    float open = max(max(uOpen, .9 * gSwim), .02), rim = pow(1. - pow(min(abs(e.x) / .78, 1.), 2.3), .72) * .47, up = rim * (-.47 + 1.47 * open), dn = -rim * (.46 + .48 * open); // the lower lid barely moves
     eye = smoothstep(.02, -.02, e.y - up) * smoothstep(-.02, .02, e.y - dn) * step(abs(e.x), .78);
     float ring = min(abs(e.y - up), abs(e.y - dn)) + max(abs(e.x) - .78, 0.);
     for (float i = 1.; i < 4.; i++) lid += (1. - smoothstep(.0, .05, abs(R - .70 - i * .19 - .03 * n))) * (.5 - .1 * i);
@@ -71,6 +58,29 @@ vec3 skin(vec3 q, out float eye, out float lid){
       wet = eye * (smoothstep(.085, .045, length(g - vec2(-.13, .13))) + .35 * smoothstep(.05, .02, length(g - vec2(.12, -.11)))); }
   }
   return c;
+}`;
+
+const ICE = /* glsl */`
+precision highp float;
+#include <common>
+#include <bsdfs>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
+varying vec3 vW; uniform vec3 uAt, uLamp, uMoon, uFoot; uniform vec4 uHand, uAur; uniform vec2 uLook; uniform float uHeat, uMelt, uTime, uOpen, uTurn, uMoonK, uDay; uniform vec4 uSwim, uRing[4]; uniform vec3 uRise, uSink; // uSwim: where on its circle it is, how deep its middle swims, how far its tail is lifted, where that is in its stroke. uRise, uSink: how far ahead of it, how high, how wide. uRing: rings on the water, x, z, how long ago, how strong
+${NOISE}${GATE}${SUMMER}
+#define STEPS 56
+float gNear = 1.; // near the middle of the lake its circle is short, and what looks far away along it is not
+${WHALE}
+// From the valley into that space. In summer it goes round the middle of the lake: f is how far ahead of its own middle a point is, along that circle. Its back follows a path that rises and dips, and there is less of a stretch in it if a point is seen square to that
+vec3 own(vec3 p){
+  p -= uAt;
+  if (gSwim > .5) {
+    float f = atan(p.z, p.x) - uSwim.x; f = (f - 6.2831853 * floor(f / 6.2831853 + .5)) * ${ROUND.toFixed(2)}; vec2 u = vec2(f - uRise.x, f - uSink.x) / vec2(uRise.z, uSink.z), b = max(1. - u * u, 0.); float k = max(-f - 1., 0.) / ${(LONG / 2 * SIZE).toFixed(2)}, m = -4. * (uRise.y / uRise.z * u.x * b.x + uSink.y / uSink.z * u.y * b.y) - 2. * uSwim.z * k / ${(LONG / 2 * SIZE).toFixed(2)}, c = 1. / (1. + m * m), h = p.y + uSwim.y - uRise.y * b.x * b.x - uSink.y * b.y * b.y - uSwim.z * k * k;
+    float r = length(p.xz); gNear = clamp(r / ${ROUND.toFixed(2)}, .4, 1.); gSide = r < ${ROUND.toFixed(2)} ? -1. : 1.; vec3 q = vec3(-f - h * m * c, h * sqrt(c), abs(r - ${ROUND.toFixed(2)})) / ${SIZE.toFixed(2)}; float s = clamp((q.x + LONG * .5) / LONG, 0., 1.4); q.y -= 1.1 * s * s * sin(uSwim.w - s * 2.4); return q;
+  }
+  p.y += 5.4; p.xz = rot(uTurn) * p.xz; p.x -= 7.2; float s = clamp((p.x + LONG * .5) / LONG, 0., 1.4);
+  p.z -= 3.6 * sin(s * 2.7 - .75) + 1.2; p.y += 3.4 * s * s; p.yz = rot(-1.12) * p.yz; return p;
 }
 // Cracks run fairly straight from one break to the next, and fade in and out
 float veins(vec2 p, float w, float k){
@@ -85,15 +95,19 @@ vec3 sky(vec3 d){ float h = max(d.y, 0.), m = max(dot(d, uMoon), 0.), e = max(do
 vec3 above(vec3 r){ vec3 c = sky(r); if (uDay < .01) return c; float n = max(dot(normalize(r.xz + 1e-5), vec2(0., -1.)), 0.); c = mix(c, mix(vec3(.50,.58,.74), vec3(.17,.33,.72), smoothstep(0., .55, r.y)), .75 * uDay); return mix(c, vec3(.15,.26,.62), .8 * uDay * smoothstep(.72, .92, n) * smoothstep(.10, .18, r.y) * smoothstep(.85, .6, r.y)); }
 // Open water. b: 1 beyond the door, where the sun is; 0 on this side, where the light is what the hands let in
 vec3 lake(vec3 I, float far, float edge, float b, float sh){
-  vec3 g = NG(vec3(vW.x * .5 + uTime * .16, vW.z * .5, uTime * .11)) * .6 + NG(vec3(vW.x * 1.7, vW.z * 1.7 + uTime * .3, uTime * .25 + 5.)) * .4; float soft = .085 / (1. + far * .03); vec3 N = normalize(vec3(g.x * soft, 1., g.z * soft));
+  vec3 g = NG(vec3(vW.x * .5 + uTime * .16, vW.z * .5, uTime * .11)) * .6 + NG(vec3(vW.x * 1.7, vW.z * 1.7 + uTime * .3, uTime * .25 + 5.)) * .4; float soft = .085 / (1. + far * .03), froth = 0.; vec2 swell = vec2(0.);
+  for (int i = 0; i < 4; i++) { vec4 o = uRing[i]; if (o.w <= 0.) continue; vec2 to = vW.xz - o.xy; float d = length(to), R = .5 + 2.1 * o.z, w = d - R; swell += to / max(d, .05) * cos(w * 3.4) * exp(-w * w * .45) * o.w * exp(-o.z * .5); froth += o.w * smoothstep(R * .7 + .8, R * .15, d) * exp(-o.z * .75) + .5 * o.w * exp(-w * w * 1.6 - o.z * 1.3); }
+  vec3 N = normalize(vec3(g.x * soft + swell.x * .24, 1., g.z * soft + swell.y * .24));
   vec3 sun = mix(vec3(2.7,2.1,1.5) * uDay, SUNLIGHT, b) * mix(.25, 1., sh), dir = mix(uMoon, uSunny, b), air = mix(vec3(.30,.46,.80) * uDay, SKYLIGHT, b), K = vec3(.26,.070,.052), rd = refract(I, N, 1. / 1.33), col;
-  gSwim = 1.; float bed = .6 + 9. * smoothstep(21., 9., edge), end = bed / max(-rd.y, .15), t = .02, d = 1.; vec3 q; bool hit = false;
-  for (int i = 0; i < STEPS; i++) { q = own(vW + rd * t); d = whale(q); if (d < .012 + t * .0012) { hit = true; break; } t += max(d * .78, .02); if (t > end) break; }
+  gSwim = 1.; float bed = .6 + 9. * smoothstep(21., 9., edge), end = bed / max(-rd.y, .15), t = .02, d = 1., skim = 9.; vec3 q; bool hit = false;
+  for (int i = 0; i < STEPS; i++) { q = own(vW + rd * t); d = whale(q) * ${SIZE.toFixed(2)}; if (i == 0) skim = d; if (d < .006 + t * .0012) { hit = true; break; } t += max(d * .72 * gNear, .015); if (t > end) break; }
   t = min(t, end); vec3 p = vW + rd * t; float down = max(uAt.y - p.y, 0.), web = pow(max(0., 1. - abs(N1(vec3(p.x * .8 + uTime * .13, p.z * .8, uTime * .16)) - .47) * 8.), 2.) * exp(-down * .22); // the net of light the waves throw on whatever lies below
   if (hit) { vec3 n = bump(q); float eye, lid; vec3 alb = skin(q, eye, lid) * 1.9; float nl = max(dot(n, normalize(own(p + dir * .05) - q)), 0.); col = alb * (sun * nl * (.30 + .5 * web) * exp(-down * K * .8) + air * .34 * exp(-down * K)); }
   else { vec3 sand = mix(vec3(.16,.20,.10), vec3(.46,.40,.25), N1(vec3(p.xz * .45, 3.)) * .7 + .3 * smoothstep(3.5, 0., bed)); col = sand * (sun * (.22 + .55 * web) + air * .3) * exp(-down * K); }
   vec3 T = exp(-t * K); col = col * T + vec3(.014,.092,.115) * (dot(sun, vec3(.13)) + dot(air, vec3(.12))) * (1. - T);
-  float F = .02 + .98 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); R.y = abs(R.y); float ridge = .10 + .11 * N1(vec3(normalize(R.xz) * 1.3, 2.)) + .012 * vn(vec3(normalize(R.xz) * 60., 1.)); vec3 up1 = b > .5 ? mix(mix(vec3(.10,.17,.085), vec3(.34,.42,.22), smoothstep(.0, .10, R.y)), summerSky(R), smoothstep(ridge - .008, ridge + .008, R.y)) : mix(mix(vec3(.008,.018,.012), mix(vec3(.10,.16,.07), vec3(.26,.34,.17), smoothstep(0., .10, R.y)), uDay), above(R), smoothstep(ridge - .008, ridge + .008, R.y)); col = mix(col, up1, F); return col + sun * (pow(max(dot(R, dir), 0.), 1400.) * 6. + pow(max(dot(R, dir), 0.), 90.) * .10);
+  float F = .02 + .98 * pow(1. - max(dot(-I, N), 0.), 5.); vec3 R = reflect(I, N); R.y = abs(R.y); float ridge = .10 + .11 * N1(vec3(normalize(R.xz) * 1.3, 2.)) + .012 * vn(vec3(normalize(R.xz) * 60., 1.)); vec3 up1 = b > .5 ? mix(mix(vec3(.10,.17,.085), vec3(.34,.42,.22), smoothstep(.0, .10, R.y)), summerSky(R), smoothstep(ridge - .008, ridge + .008, R.y)) : mix(mix(vec3(.008,.018,.012), mix(vec3(.10,.16,.07), vec3(.26,.34,.17), smoothstep(0., .10, R.y)), uDay), above(R), smoothstep(ridge - .008, ridge + .008, R.y)); col = mix(col, up1, F);
+  { float lace = max(1. - abs(N1(vec3(vW.xz * 1.35, uTime * .10)) - .47) * 7.5, 0.) * .62 + max(1. - abs(N1(vec3(vW.xz * 3.7 + 3., uTime * .22)) - .47) * 6., 0.) * .42; froth += .84 * smoothstep(.46, .0, skim); float white = smoothstep(.0, .62, froth * 1.45 - 1.12 + lace); col = mix(col, vec3(.88,.94,1.) * (sun * .27 + air * .42), white * .88); } // white where its back or something it did has broken the surface
+  return col + sun * (pow(max(dot(R, dir), 0.), 1400.) * 6. + pow(max(dot(R, dir), 0.), 90.) * .10);
 }
 
 void main(){
@@ -142,7 +156,7 @@ export const makeWhale = (scene, land, [x, z], turn = -0.16, { shore = snowRock(
   land.H = (X, Z) => close(X, Z) ? height(X, Z) : ground(X, Z); const N = land.N; for (const k of ['summerH', 'winterH']) { const under = land[k]; if (under) land[k] = (X, Z) => close(X, Z) ? height(X, Z, under) : under(X, Z); }
   land.N = (X, Z, e = 0.35, out = V()) => close(X, Z) ? out.set(height(X - e, Z) - height(X + e, Z), 2 * e, height(X, Z - e) - height(X, Z + e)).normalize() : N(X, Z, e, out);
   const at = V(x, top, z), lamp = V(x - 3.2, top + hang, z + 0.4);
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...U, ...SUM, uAt: { value: at }, uLamp: { value: lamp }, uHand: { value: new THREE.Vector4() }, uAur: { value: new THREE.Vector4() }, uFoot: { value: V(x, -99, z) },uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 }, uDay: { value: 0 } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...U, ...SUM, uAt: { value: at }, uLamp: { value: lamp }, uHand: { value: new THREE.Vector4() }, uAur: { value: new THREE.Vector4() }, uFoot: { value: V(x, -99, z) },uHeat: { value: 0 }, uMelt: { value: 0 }, uOpen: { value: 0 }, uLook: { value: new THREE.Vector2(0.03, 0.02) }, uTurn: { value: turn }, uMoonK: { value: 1 }, uDay: { value: 0 }, uSwim: { value: new THREE.Vector4(0, 2, 0, 0) }, uRise: { value: V(0, 0, 6) }, uSink: { value: V(0, 0, 6) }, uRing: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 99, 0)) } };
   const ice = new THREE.Mesh(new THREE.CircleGeometry(R0 + 2.5, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms, lights: true, vertexShader: 'varying vec3 vW;\n#include <common>\n#include <shadowmap_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <project_vertex>\n#include <worldpos_vertex>\n#include <shadowmap_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz; }', fragmentShader: ICE })); ice.position.copy(at).setY(top + 0.01); ice.receiveShadow = true; scene.add(ice);
   const bank = (mat, under, near) => { // the shore: a low bank of snow round the ice. It goes on down under the ice at an even slope, or the line where they meet would be a saw.
     const nr = 26, ns = 160, pos = [], idx = [], some = []; for (let i = 0; i <= nr; i++) for (let k = 0; k <= ns; k++) { const a = k / ns * TAU, r = lerp(R0 - 3, R1 + 3, i / nr), X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, inside = R0 - r - 2.2 * noise(X * 0.12, 7, Z * 0.12); pos.push(X, inside > 0 ? top + 0.03 - 0.12 * inside : height(X, Z, under) + 0.03, Z); if (i < nr && k < ns) { const o = i * (ns + 1) + k, two = [o, o + 1, o + ns + 1, o + 1, o + ns + 2, o + ns + 1]; idx.push(...two); if (near?.(X, Z)) some.push(...two); } }
