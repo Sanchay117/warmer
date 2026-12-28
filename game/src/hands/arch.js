@@ -52,7 +52,7 @@ const skin = own => ({ key: 'door', uniforms: own, vary: 'attribute vec4 aT; var
     diffuseColor.rgb = c;`, melt: 'if (gKind > .5 && gKind < 1.5) gSnow *= .45; gSnow *= 1. - smoothstep(1.9, .7, length(inDoor(vSun) - vec3(0., .6, 0.))) * min(uDay, 1.);',
   normal: `roughnessFactor = mix(gRough, .92, gSnow); metalnessFactor = (1. - gSnow) * (gKind > 1.5 && gKind < 3.5 ? .7 : 0.);
     { float near = exp(-length(vSun - cameraPosition) * .06); vec3 g = gKind < .5 ? NG(vP * 2.6) * .15 + NG(vP * 9.) * .24 * near + NG(vP * 31.) * .20 * near * near : gKind < 1.5 ? NG(vP * vec3(17., .8, 17.)) * .075 * near : gKind < 2.5 ? NG(vP * 9.) * .16 * near : vec3(0.); normal = normalize(normal + (viewMatrix * vec4(g * (1. - .7 * gSnow), 0.)).xyz); }`,
-  light: `{ vec3 nn = inverseTransformDirection(normal, viewMatrix); outgoingLight += diffuseColor.rgb * dayOut(vSun, nn);
+  light: `{ vec3 nn = inverseTransformDirection(normal, viewMatrix); outgoingLight += diffuseColor.rgb * (dayOut(vSun, nn) + vec3(.46,.45,.40) * (gKind < .5 ? .5 : 1.) * gW * (1. - gB)); // and once there is grass all round it, its dark side isn't black
     if (uLeak > .001) { vec3 q = inDoor(vSun); float e = q.y < ${S.toFixed(2)} ? abs(q.x) - ${R.toFixed(2)} : length(vec2(q.x, q.y - ${S.toFixed(2)})) - ${R.toFixed(2)}, side = exp(-abs(e) * (e > 0. ? 24. : 70.)) * exp(-abs(q.z - .03) * 13.) * smoothstep(-.02, .05, q.y), low = exp(-max(q.y, 0.) * 42.) * smoothstep(1.02, .80, abs(q.x)) * exp(-abs(q.z - .03) * 4.2) * (.2 + .8 * max(nn.y, 0.));
       outgoingLight += vec3(1.,.78,.36) * uLeak * (side * .50 + low * .50) * (.35 + 2.2 * dot(diffuseColor.rgb, vec3(.33))); } } // while it is shut a little of the summer gets out all the same, round the edges and under it` });
 
